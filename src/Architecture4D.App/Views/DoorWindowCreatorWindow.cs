@@ -25,7 +25,7 @@ namespace Architecture4D.App.Views;
 /// </summary>
 public sealed class DoorWindowCreatorWindow : Window
 {
-    private enum Tool { None, TraceOutline, TracePanes, PickCorners }
+    private enum Tool { None, TraceOutline, TracePanes, PickCorners, Measure }
 
     private readonly MainWindow _main;
     private readonly Document _doc;
@@ -60,6 +60,8 @@ public sealed class DoorWindowCreatorWindow : Window
     private readonly ToggleButton _traceOutline = new() { Content = "Trace outline", ToolTip = "Click the outline's corners over the scan; click the first point, double-click or press Enter to close it" };
     private readonly ToggleButton _tracePanes = new() { Content = "Trace panes", ToolTip = "Trace each pane of glass; Apply panes replaces the sash grid with them" };
     private readonly ToggleButton _arc = new() { Content = "Arc", ToolTip = "The next segment is an arc: click a point on it, then its end" };
+    private readonly ToggleButton _measure = new() { Content = "Measure", ToolTip = "Click two points on the scan to read the distance between them, then type it into a parameter. It attaches to nothing." };
+    private readonly Slider _overlay = new() { Minimum = 0.15, Maximum = 1, Value = 0.7, Width = 90, VerticalAlignment = VerticalAlignment.Center, ToolTip = "How solid the design is drawn over the scan" };
     private readonly CheckBox _showScan = new() { Content = "Scan", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0) };
 
     // catalog
@@ -213,8 +215,12 @@ public sealed class DoorWindowCreatorWindow : Window
         clear.Click += (_, _) => { CancelTrace(); _panes.Clear(); _canvas.Traced.Clear(); _canvas.InvalidateVisual(); };
         bar.Children.Add(clear);
         bar.Children.Add(Sep());
+        _measure.Margin = new Thickness(3, 4, 3, 4); _measure.Padding = new Thickness(8, 2, 8, 2);
+        bar.Children.Add(_measure);
         _showScan.Foreground = Res("TextBrush");
         bar.Children.Add(_showScan);
+        bar.Children.Add(new TextBlock { Text = "Design", Foreground = Res("TextSubtleBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 0) });
+        bar.Children.Add(_overlay);
         var fit = Btn("Fit"); fit.Margin = new Thickness(3, 4, 8, 4);
         fit.Click += (_, _) => _canvas.Fit();
         bar.Children.Add(fit);
@@ -307,6 +313,9 @@ public sealed class DoorWindowCreatorWindow : Window
         _catalog.MouseDoubleClick += (_, _) => StartFromSelectedPreset();
         _showScan.Checked += (_, _) => { _canvas.ShowSnapshot = true; _canvas.InvalidateVisual(); };
         _showScan.Unchecked += (_, _) => { _canvas.ShowSnapshot = false; _canvas.InvalidateVisual(); };
+        _overlay.ValueChanged += (_, _) => { _canvas.DesignOpacity = _overlay.Value; _canvas.InvalidateVisual(); };
+        _measure.Checked += (_, _) => SetTool(Tool.Measure);
+        _measure.Unchecked += (_, _) => { if (_tool == Tool.Measure) SetTool(Tool.None); };
         _traceOutline.Checked += (_, _) => SetTool(Tool.TraceOutline);
         _tracePanes.Checked += (_, _) => SetTool(Tool.TracePanes);
         _traceOutline.Unchecked += (_, _) => { if (_tool == Tool.TraceOutline) SetTool(Tool.None); };
@@ -325,7 +334,8 @@ public sealed class DoorWindowCreatorWindow : Window
         };
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && _canvas.Trace.Count > 0) { CancelTrace(); e.Handled = true; }
+            if (e.Key == Key.Escape && _canvas.MeasurePoints.Count > 0) { _canvas.MeasurePoints.Clear(); _canvas.InvalidateVisual(); e.Handled = true; }
+            else if (e.Key == Key.Escape && _canvas.Trace.Count > 0) { CancelTrace(); e.Handled = true; }
             else if (e.Key == Key.Escape && _canvas.Corners.Count > 0 && _tool == Tool.PickCorners) { _canvas.Corners.Clear(); _canvas.InvalidateVisual(); e.Handled = true; }
             else if (e.Key == Key.Enter && _canvas.Trace.Count >= 3 && Keyboard.FocusedElement is not TextBox) { CloseTrace(); e.Handled = true; }
         };
@@ -930,14 +940,18 @@ public sealed class DoorWindowCreatorWindow : Window
     private void SetTool(Tool t)
     {
         if (_creator == null && t is Tool.TraceOutline or Tool.TracePanes) { Status("Start a design first."); _traceOutline.IsChecked = _tracePanes.IsChecked = false; return; }
+        if (_tool == Tool.PickCorners && t == Tool.Measure) { _measure.IsChecked = false; Status("Pick the opening's corners first."); return; }
         CancelTrace();
+        _canvas.MeasurePoints.Clear();
         _tool = t;
         if (t != Tool.TraceOutline) _traceOutline.IsChecked = false;
         if (t != Tool.TracePanes) _tracePanes.IsChecked = false;
+        if (t != Tool.Measure) _measure.IsChecked = false;
         Status(t switch
         {
             Tool.TraceOutline => "Trace the outline: click each corner; Arc for a curved head. Click the first point or press Enter to close.",
             Tool.TracePanes => "Trace each pane, closing each one; then Apply panes.",
+            Tool.Measure => "Measure: click two points on the scan. Read the size, type it into the parameter.",
             _ => "Ready",
         });
     }
@@ -947,6 +961,16 @@ public sealed class DoorWindowCreatorWindow : Window
         switch (_tool)
         {
             case Tool.PickCorners: CornerPicked(w); return;
+            case Tool.Measure:
+                if (_canvas.MeasurePoints.Count == 2) _canvas.MeasurePoints.Clear();
+                _canvas.MeasurePoints.Add(w);
+                if (_canvas.MeasurePoints.Count == 2)
+                {
+                    var (a, b) = (_canvas.MeasurePoints[0], _canvas.MeasurePoints[1]);
+                    Status($"Measured {_canvas.MeasureText(a, b).Replace("\n", ", ")}. Heights above the floor: {Length.Format(a.Y, _units)} and {Length.Format(b.Y, _units)}.");
+                }
+                _canvas.InvalidateVisual();
+                return;
             case Tool.TraceOutline:
             case Tool.TracePanes:
                 break;

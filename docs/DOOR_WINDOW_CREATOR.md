@@ -33,6 +33,14 @@ Open it from the ribbon: **Architecture › Openings**.
 The design is drawn with dimensions, and hovering names the part under the cursor. The wheel
 zooms; the right or middle button pans.
 
+**Matching the scan by eye.** The snapshot is only a picture under the design. Nothing snaps or
+attaches to it. You match the model to it with the ordinary parameters: the lever's height, the
+stile and rail widths, the row heights, the mullion count. Two tools help:
+
+- **Design** slider: fades the design so the scan shows through.
+- **Measure**: click two points on the scan to read the distance, how far across, how far up, and
+  each point's height above the floor. Type the number into the parameter. Esc clears it.
+
 **Tracing.** These tools work on the canvas:
 
 - **Trace outline:** click the corners. **Arc** makes the next segment a three-click arc. Click
@@ -235,7 +243,7 @@ fault, and `Resize` offers the nearest size that does build.
 ## Not done yet
 
 - **Run the creator window on Windows.** It compiles but has not been opened.
-- **Undo inside the creator, and snapping** to scan edges while tracing.
+- **Undo inside the creator.**
 - **Phase 5:** assisted detection of edges, panels and glazing from the scan.
 - **Exports:**
   - IFC export of creator families as `IfcDoor` and `IfcWindow` with their parts. Today they

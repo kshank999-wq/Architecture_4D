@@ -33,6 +33,10 @@ public sealed class ElevationCanvas : FrameworkElement
     public List<SketchSegment> TraceSegments { get; } = new();
     public Vec2? ArcThrough { get; set; }
     public List<Vec2> Corners { get; } = new();
+    /// <summary>A two-click measurement read off the snapshot; it attaches to nothing.</summary>
+    public List<Vec2> MeasurePoints { get; } = new();
+    /// <summary>How solid the design is drawn over the scan, so the scan shows through while it is matched by eye.</summary>
+    public double DesignOpacity { get; set; } = 0.7;
     /// <summary>Loops already traced (panes), drawn dashed.</summary>
     public List<List<Vec2>> Traced { get; } = new();
     public OpeningPiece? Hover { get; private set; }
@@ -175,20 +179,22 @@ public sealed class ElevationCanvas : FrameworkElement
 
         if (Layout != null && ShowDesign)
         {
-            if (Banner != null) dc.PushOpacity(0.35);
+            bool overScan = Snapshot != null && ShowSnapshot && !PlanMode;
+            dc.PushOpacity(Banner != null ? 0.35 : overScan ? DesignOpacity : 1);
             if (PlanMode) DrawPlan(dc, Layout, ToScreen, 1);
             else
             {
                 DrawElevation(dc, Layout, ToScreen, 1, translucent: Snapshot != null && ShowSnapshot);
                 DrawDimensions(dc, Layout);
             }
-            if (Banner != null) dc.Pop();
+            dc.Pop();
             if (Hover != null)
                 dc.DrawGeometry(null, HoverPen, Poly(ElevationOutline(Hover), ToScreen, true));
         }
 
         foreach (var loop in Traced) dc.DrawGeometry(null, TracedPen, Poly(loop, ToScreen, true));
         DrawTrace(dc);
+        DrawMeasure(dc);
 
         foreach (var c in Corners)
         {
@@ -243,6 +249,28 @@ public sealed class ElevationCanvas : FrameworkElement
             dc.DrawEllipse(null, TracePen, s, 4, 4);
         }
     }
+
+    private static readonly Pen MeasurePen = FrozenPen(Color.FromRgb(0xFF, 0x7A, 0x9A), 1.4);
+
+    private void DrawMeasure(DrawingContext dc)
+    {
+        if (MeasurePoints.Count == 0) return;
+        var a = MeasurePoints[0]; var b = MeasurePoints.Count > 1 ? MeasurePoints[1] : _mouse;
+        var sa = ToScreen(a); var sb = ToScreen(b);
+        // the run and rise as well as the straight line, since a size is usually one or the other
+        var corner = ToScreen(new Vec2(b.X, a.Y));
+        dc.DrawLine(FrozenPen(Color.FromArgb(0x99, 0xFF, 0x7A, 0x9A), 0.8, dashed: true), sa, corner);
+        dc.DrawLine(FrozenPen(Color.FromArgb(0x99, 0xFF, 0x7A, 0x9A), 0.8, dashed: true), corner, sb);
+        dc.DrawLine(MeasurePen, sa, sb);
+        foreach (var s in new[] { sa, sb }) dc.DrawEllipse(null, MeasurePen, s, 3.5, 3.5);
+        var t = Text(MeasureText(a, b), 12, Brushes.White);
+        var at = new Point(Math.Max(sa.X, sb.X) + 10, Math.Min(sa.Y, sb.Y));
+        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(0xD0, 0x5A, 0x1F, 0x33)), null, new Rect(at.X - 5, at.Y - 3, t.Width + 10, t.Height + 6), 3, 3);
+        dc.DrawText(t, at);
+    }
+
+    public string MeasureText(Vec2 a, Vec2 b) =>
+        $"{Length.Format(a.DistanceTo(b), Units)}\nacross {Length.Format(Math.Abs(b.X - a.X), Units)}\nup {Length.Format(Math.Abs(b.Y - a.Y), Units)}";
 
     private void DrawDimensions(DrawingContext dc, OpeningLayout L)
     {
