@@ -1,0 +1,114 @@
+# Architecture
+
+Architecture 4D is the building-design companion to Civil Survey 4D. The two programs share a look
+and a coordinate system, and they exchange data. Each one owns its own data.
+
+```
+ src/Architecture4D.Core     net8.0, no UI. The building model and everything that reads or writes it.
+   Geometry/                 vectors, matrices, meshes, polygons (ear clipping, offsets)
+   Units/                    lengths: feet-inches and millimetres, parse and format
+   Parameters/               formula language and parameter resolution
+   Families/                 declarative families (JSON) and their geometry
+   Library/families/*.json   the built-in library (embedded)
+   Model/                    project, levels, elements, walls, roofs, stairs..., Document (transactions, undo, regen)
+   Interiors/                cabinets, casework runs, furniture creator
+   Interop/                  Civil Survey 4D link (read only), TIN, coordination package
+   AsBuilt/                  scan readers (LAS, XYZ), plane fitting, walls from scans
+   Schedules/                schedules and quantities
+   Export/                   glTF/GLB, OBJ, IFC4
+   Render/                   Blender Cycles bridge, sun position
+ src/Architecture4D.Cli      "a4d" command line: export, schedules, publish, render, fit-wall
+ src/Architecture4D.App      WPF desktop program (Windows), the same shell as Civil Survey 4D
+ tests/Architecture4D.CoreTests   console harness, like Civil Survey 4D's TinTests
+```
+
+## Why the core library is separate
+
+Civil Survey 4D is a single WPF project of about 200,000 lines. Its geometry, file formats and UI
+are all in that one project. Architecture 4D keeps everything except the screens in a plain .NET 8
+library, for three reasons:
+
+- **It can be tested anywhere.** The model, exporters and civil reader run on Linux in CI. The
+  WPF program only builds on Windows.
+- **The command line, the desktop program and any future service share the same code.**
+- **It is the seed of the shared kernel.** Code that both programs need should live in one library,
+  not two copies.
+
+## What came from Civil Survey 4D
+
+| From Civil Survey 4D | In Architecture 4D | How |
+|---|---|---|
+| Shell layout: top bar and QAT, ribbon, panels, command line, status bar | `App/MainWindow.xaml` | Same structure and styles. Ribbon buttons carry a command name, and the command line accepts the same names. |
+| `Themes/Palette.xaml`, `Themes/Controls.xaml` | `App/Themes/` | Copied. Namespace renamed. The brand plate is recoloured terracotta and reads "A4D". |
+| `Icons/VxIcon`, `Icons/RibbonIcon` | `App/Icons/` | Copied. The civil-only design-line badges were removed, and architectural icons were added in `ArchIcons.cs` in the same style. |
+| Drawing companion format (`IO/DrawingData.cs`) | `Interop/CivilSurvey.cs` | Read through matching DTOs. The civil code is not referenced, so Architecture 4D never depends on Civil's build. |
+| Console test harness style | `tests/Architecture4D.CoreTests` | Same approach: plain checks, non-zero exit code on failure. |
+| Windows build-output redirect (`Directory.Build.props`) | Root `Directory.Build.props` | Same fix for sources kept on Google Drive. |
+
+The copies are deliberate and temporary. The plan is to move the theme, icons, geometry, TIN and
+point-cloud readers (E57 included) into a shared `VX.Kernel` / `VX.UI` library that both
+repositories reference. Until then, a change to the shared look should be made in both places.
+
+## Units and axes
+
+- **Model units are feet**, with Z up and X east, Y north in plan. This matches Civil Survey 4D's
+  canonical feet. Metric projects only change how lengths are shown and typed.
+- **Survey coordinates.** `ProjectLocation` holds the survey point of the model origin (easting,
+  northing, elevation) and the angle to true north. `ToSurvey` and `FromSurvey` convert between
+  the two, and a test checks the round trip.
+- **Civil Survey 4D's drawing space is (easting, −northing).** DXF Y points down, so survey
+  points are stored by North/East, while surface data points, breaklines and solids are in drawing
+  space. The reader flips Y back and re-winds the solid triangles. "Metric" drawings are in metres
+  and are scaled to feet.
+- **glTF** is metres with Y up: (x, z, −y) × 0.3048, and the origin is moved to the model's centre
+  at ground level. IFC is metres with Z up.
+
+## The building model
+
+- **Elements** (`Model/Element.cs`) are plain data: an id, a level, a phase, parameters and their
+  own fields. `Generate(RegenContext)` turns an element into geometry: meshes by material, plan
+  linework, lights, quantities, warnings and cut lists. Geometry is never saved. It is always
+  regenerated, so the model cannot disagree with its own drawings.
+- **Families** are JSON (`Library/families/*.json`). Each one has parameters (type or instance,
+  with formulas), types, parts (box, cylinder, sphere or extrusion, with sizes given as formulas),
+  a plan symbol, an opening for hosted families, and a light. `FurnitureCreator.Validate` resolves
+  every type and builds its geometry before the family can be used. A family with a broken formula
+  is refused, not drawn wrong.
+- **Formulas** (`Parameters/Formula.cs`) read lengths the way people write them, such as
+  `3'-6"`, `1 1/2"` and `900mm`. They support `if`, `min`, `max`, `round`, trigonometry in degrees,
+  and `[Names With Spaces]`. Circular references are reported with their path, and the last good
+  value is kept.
+- **Document** (`Model/Document.cs`) wraps a project with transactions. `Edit(name, action)`
+  snapshots the project, runs the action, rolls back if it throws, and diffs element hashes into a
+  ChangeSet. It also bumps the revision, writes the audit log, pushes the undo stack, and
+  invalidates only the elements that read a changed one. Undo is itself a new revision, so history
+  never runs backwards.
+
+## Civil Survey 4D link
+
+- **Architecture reads civil data.** `CivilLink` points at a civil drawing's `.cs4d`. That file is
+  usually the single-file drawing: a zip of `manifest.json`, `drawing.dxf` and `data.json`, and
+  `data.json` is what gets read. It can also be an older drawing's JSON companion, which sits beside
+  its `.dxf`. Both kinds are read. A drawing from a newer version is refused.
+  - The file is checksummed with SHA-256, and re-read only when the checksum changes.
+  - The civil file is never written; a test checks this.
+- **Architecture publishes to civil.** `CoordinationPackage` writes `<name>.a4d-civil.json`, which
+  holds:
+  - the ground-floor footprint and finished-floor elevations, in survey coordinates;
+  - utility ports from plumbing fixtures. Their ids derive from the element, so re-publishing
+    updates the same ports instead of creating new ones.
+
+  Civil Survey 4D reads it with IMPORTARCH (kshank999-wq/civil-survey-4d#15, in review). It draws
+  the footprint and floor labels, links the package by path and checksum, and offers sanitary
+  service points to its sewer lateral.
+- **Nothing is merged automatically.** Each side decides what to take from the other.
+
+## Rendering
+
+See `docs/RENDERING.md`.
+
+## Rules and limits
+
+The program checks some things against rule values, for example stair risers and treads. Those
+values are sample limits from the spec's examples. Each warning carries the rule's source and the
+words "not verified". The program never says a design complies with a code.

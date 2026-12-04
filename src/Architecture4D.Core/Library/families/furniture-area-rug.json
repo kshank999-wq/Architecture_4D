@@ -1,0 +1,60 @@
+{
+  "name": "Furniture - Area Rug",
+  "category": "Furniture",
+  "description": "Area rug; set the material to a patterned texture for renders.",
+  "tags": [
+    "rug",
+    "carpet",
+    "textile",
+    "furniture"
+  ],
+  "parameters": [
+    {
+      "name": "Length",
+      "kind": "Length",
+      "isType": true,
+      "default": "8'"
+    },
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "5'"
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Fabric - Linen",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "5' x 8'": {},
+    "8' x 10'": {
+      "Length": "10'",
+      "Width": "8'"
+    },
+    "9' x 12' Charcoal": {
+      "Length": "12'",
+      "Width": "9'",
+      "Material": "Carpet - Charcoal"
+    }
+  },
+  "parts": [
+    {
+      "name": "Rug",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Length/2",
+      "y": "-Width/2",
+      "z": "0",
+      "sx": "Length",
+      "sy": "Width",
+      "sz": "3/8\""
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

@@ -1,0 +1,151 @@
+{
+  "name": "Furniture - Bookshelf",
+  "category": "Furniture",
+  "description": "Open shelving unit; shelves are spaced evenly and counted by type.",
+  "tags": [
+    "bookshelf",
+    "bookcase",
+    "shelving",
+    "storage",
+    "furniture"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "36\""
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "72\""
+    },
+    {
+      "name": "Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "12\""
+    },
+    {
+      "name": "Shelves",
+      "kind": "Integer",
+      "isType": true,
+      "default": "4",
+      "group": "Construction",
+      "min": 0,
+      "max": 20
+    },
+    {
+      "name": "Board",
+      "kind": "Length",
+      "isType": true,
+      "default": "3/4\""
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Plywood - Birch",
+      "group": "Materials"
+    },
+    {
+      "name": "Spacing",
+      "kind": "Length",
+      "formula": "(Height - 2*Board) / (Shelves + 1)",
+      "group": "Construction"
+    }
+  ],
+  "types": {
+    "36\" x 72\"": {},
+    "30\" x 84\"": {
+      "Width": "30\"",
+      "Height": "84\"",
+      "Shelves": "5"
+    },
+    "48\" x 36\" Low": {
+      "Width": "48\"",
+      "Height": "36\"",
+      "Shelves": "1"
+    }
+  },
+  "parts": [
+    {
+      "name": "Side",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Width/2",
+      "y": "-Depth/2",
+      "z": "0",
+      "sx": "Board",
+      "sy": "Depth",
+      "sz": "Height",
+      "cut": true
+    },
+    {
+      "name": "Side",
+      "shape": "box",
+      "material": "=Material",
+      "x": "Width/2 - Board",
+      "y": "-Depth/2",
+      "z": "0",
+      "sx": "Board",
+      "sy": "Depth",
+      "sz": "Height",
+      "cut": true
+    },
+    {
+      "name": "Top",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Width/2 + Board",
+      "y": "-Depth/2",
+      "z": "Height - Board",
+      "sx": "Width - 2*Board",
+      "sy": "Depth",
+      "sz": "Board",
+      "cut": true
+    },
+    {
+      "name": "Bottom",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Width/2 + Board",
+      "y": "-Depth/2",
+      "z": "0",
+      "sx": "Width - 2*Board",
+      "sy": "Depth",
+      "sz": "Board",
+      "cut": true
+    },
+    {
+      "name": "Shelf",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Width/2 + Board",
+      "y": "-Depth/2",
+      "z": "Board + (i+1)*Spacing - Board/2",
+      "sx": "Width - 2*Board",
+      "sy": "Depth - 1/4\"",
+      "sz": "Board",
+      "repeat": "Shelves",
+      "cut": true
+    },
+    {
+      "name": "Back",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Width/2 + Board",
+      "y": "Depth/2 - 1/4\"",
+      "z": "Board",
+      "sx": "Width - 2*Board",
+      "sy": "1/4\"",
+      "sz": "Height - 2*Board",
+      "cut": true
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

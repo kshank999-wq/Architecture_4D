@@ -1,0 +1,154 @@
+{
+  "name": "Column - Steel Wide Flange",
+  "category": "Columns",
+  "description": "W-shape steel column with base plate. Nominal AISC dimensions; sizing is the engineer's.",
+  "tags": [
+    "column",
+    "steel",
+    "wide flange",
+    "W shape",
+    "structural"
+  ],
+  "parameters": [
+    {
+      "name": "d",
+      "kind": "Length",
+      "isType": true,
+      "default": "8\"",
+      "description": "depth"
+    },
+    {
+      "name": "bf",
+      "kind": "Length",
+      "isType": true,
+      "default": "8\"",
+      "description": "flange width"
+    },
+    {
+      "name": "tf",
+      "kind": "Length",
+      "isType": true,
+      "default": "0.435\""
+    },
+    {
+      "name": "tw",
+      "kind": "Length",
+      "isType": true,
+      "default": "0.285\""
+    },
+    {
+      "name": "Top Offset",
+      "kind": "Length",
+      "default": "0",
+      "group": "Constraints"
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "formula": "LevelHeight + [Top Offset]",
+      "group": "Constraints"
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Steel",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "W8x31": {
+      "d": "8\"",
+      "bf": "8\"",
+      "tf": "0.435\"",
+      "tw": "0.285\""
+    },
+    "W10x49": {
+      "d": "10\"",
+      "bf": "10\"",
+      "tf": "0.56\"",
+      "tw": "0.34\""
+    },
+    "W12x65": {
+      "d": "12.1\"",
+      "bf": "12\"",
+      "tf": "0.605\"",
+      "tw": "0.39\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Flange",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-bf/2",
+      "y": "-d/2",
+      "z": "1\"",
+      "sx": "bf",
+      "sy": "tf",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Flange",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-bf/2",
+      "y": "d/2 - tf",
+      "z": "1\"",
+      "sx": "bf",
+      "sy": "tf",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Web",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-tw/2",
+      "y": "-d/2 + tf",
+      "z": "1\"",
+      "sx": "tw",
+      "sy": "d - 2*tf",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Base Plate",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-bf/2 - 2\"",
+      "y": "-d/2 - 2\"",
+      "z": "0",
+      "sx": "bf + 4\"",
+      "sy": "d + 4\"",
+      "sz": "1\""
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-bf/2",
+      "y": "-d/2",
+      "sx": "bf",
+      "sy": "tf",
+      "style": "Cut"
+    },
+    {
+      "type": "rect",
+      "x": "-bf/2",
+      "y": "d/2 - tf",
+      "sx": "bf",
+      "sy": "tf",
+      "style": "Cut"
+    },
+    {
+      "type": "rect",
+      "x": "-tw/2",
+      "y": "-d/2 + tf",
+      "sx": "tw",
+      "sy": "d - 2*tf",
+      "style": "Cut"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

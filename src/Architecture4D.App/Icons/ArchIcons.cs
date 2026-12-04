@@ -1,0 +1,160 @@
+using System.Windows;
+using System.Windows.Media;
+
+namespace Architecture4D.App.Icons;
+
+/// <summary>
+/// The architectural icons, drawn in the same hand-built style and palette as Civil Survey 4D's set
+/// (24×24 canvas, gradient fills, strokes from the deep end of each hue). Each building category
+/// owns a hue: walls and structure grey-blue, openings ice, interiors amber, systems gold, as-built
+/// violet, rendering coral.
+/// </summary>
+public partial class VxIcon
+{
+    private static readonly Brush Wood     = F("#C98E52");
+    private static readonly Brush WoodFil  = G("#E7B77E", "#B57A3E");
+    private static readonly Brush Wall     = F("#AEB8C4");
+    private static readonly Brush WallFil  = G("#8E9AA8", "#5E6A78");
+    private static readonly Brush Roofing  = G("#6C7686", "#3B4350");
+
+    private bool BuildArchitectural()
+    {
+        switch (Kind)
+        {
+            case "ArchWall":
+                AddFace(new[] { new Point(3, 9), new Point(15, 5), new Point(21, 8), new Point(9, 12) }, IsoTop, Wall, 1.1, false);
+                AddFace(new[] { new Point(3, 9), new Point(9, 12), new Point(9, 20), new Point(3, 17) }, IsoLeft, Wall, 1.1, false);
+                AddFace(new[] { new Point(9, 12), new Point(21, 8), new Point(21, 16), new Point(9, 20) }, WallFil, Wall, 1.1, false);
+                return true;
+            case "ArchDoor":
+                P("M5,21 L5,3.5 L17,3.5 L17,21", null, Wall, 1.5);
+                P("M7,21 L7,5.5 L14.5,7 L14.5,21 Z", WoodFil, Wood, 1.2);
+                AddDot(new Point(13, 13.5), Gold, 1.8);
+                P("M3,21 L21,21", null, EdgeDeep, 1.4);
+                return true;
+            case "ArchWindow":
+                P("M4,4 L20,4 L20,20 L4,20 Z", IceFil, Ice, 1.5);
+                P("M12,4 L12,20 M4,12 L20,12", null, White, 1.4);
+                P("M2.5,21 L21.5,21", null, EdgeDeep, 1.6);
+                return true;
+            case "ArchColumn":
+                P("M8,6 L16,6 L16,19 L8,19 Z", WallFil, Wall, 1.2);
+                P("M6,3.5 L18,3.5 L18,6 L6,6 Z M6,19 L18,19 L18,21 L6,21 Z", IsoTop, Wall, 1.1);
+                return true;
+            case "ArchBeam":
+                P("M2.5,9 L21.5,9 L21.5,15 L2.5,15 Z", WoodFil, Wood, 1.2);
+                P("M4,15 L4,21 M20,15 L20,21", null, Wall, 2);
+                return true;
+            case "ArchFloor":
+                AddFace(new[] { new Point(2.5, 13), new Point(12, 8), new Point(21.5, 13), new Point(12, 18) }, WoodFil, Wood, 1.2, false);
+                P("M2.5,13 L2.5,15.5 L12,20.5 L21.5,15.5 L21.5,13", null, Wood, 1.2);
+                P("M7,10.5 L16.5,15.5 M9.5,9.3 L19,14.2", null, F("#88FFFFFF"), 0.8);
+                return true;
+            case "ArchCeiling":
+                AddFace(new[] { new Point(2.5, 7), new Point(12, 3), new Point(21.5, 7), new Point(12, 11) }, PaperFil, EdgeDeep, 1.1, false);
+                AddDot(new Point(12, 7), Gold, 2.4);
+                P("M12,11 L12,15", null, GoldDeep, 1);
+                P("M8,21 L16,21", null, Dim, 1.2);
+                return true;
+            case "ArchRoof":
+                P("M2,14 L12,5 L22,14 Z", Roofing, Wall, 1.3);
+                P("M5,14 L5,21 L19,21 L19,14", null, Wall, 1.3);
+                P("M10,21 L10,17 L14,17 L14,21", WoodFil, Wood, 1);
+                return true;
+            case "ArchStair":
+                P("M3,21 L3,17 L7.5,17 L7.5,13 L12,13 L12,9 L16.5,9 L16.5,5 L21,5 L21,21 Z", WallFil, Wall, 1.2);
+                P("M3,17 L7.5,17 M7.5,13 L12,13 M12,9 L16.5,9 M16.5,5 L21,5", null, Gold, 1.4);
+                return true;
+            case "ArchRoom":
+                P("M3.5,3.5 L20.5,3.5 L20.5,20.5 L3.5,20.5 Z", AccentSoft, Accent, 1.4);
+                P("M8,10 L16,10 M8,13.5 L14,13.5", null, Ink, 1.3);
+                return true;
+            case "ArchGrid":
+                P("M7,4 L7,20 M17,4 L17,20 M4,9 L20,9 M4,16 L20,16", null, Dim, 1);
+                AddDot(new Point(7, 3), Accent, 4); AddDot(new Point(17, 3), Accent, 4);
+                return true;
+            case "ArchLevel":
+                P("M3,8 L17,8 M3,16 L17,16", null, Ink, 1.3);
+                P("M17,8 L20,5 L20,11 Z M17,16 L20,13 L20,19 Z", GoldFil, GoldDeep, 1);
+                return true;
+            case "ArchComponent":
+                DrawIso("IsoSE");
+                AddDot(new Point(18.5, 18.5), Green, 5);
+                P("M18.5,16.5 L18.5,20.5 M16.5,18.5 L20.5,18.5", null, White, 1.2);
+                return true;
+            case "ArchCabinet":
+                P("M3,9 L21,9 L21,20 L3,20 Z", WoodFil, Wood, 1.2);
+                P("M2,7 L22,7 L22,9 L2,9 Z", PaperFil, EdgeDeep, 1);
+                P("M12,9 L12,20 M3,12.5 L21,12.5", null, Wood, 1);
+                P("M10.3,15 L10.3,17.5 M13.7,15 L13.7,17.5 M10.5,10.8 L13.5,10.8", null, Gold, 1.3);
+                return true;
+            case "ArchFurniture":
+                P("M4,12 L20,12 L20,16 L4,16 Z", WoodFil, Wood, 1.2);
+                P("M5,7 L19,7 L19,12 L5,12 Z", G("#D99A6C", "#A86940"), Wood, 1.1);
+                P("M5,16 L5,20 M19,16 L19,20", null, Wood, 1.6);
+                return true;
+            case "ArchFurnitureCreator":
+                P("M3,13 L15,13 L15,16 L3,16 Z", WoodFil, Wood, 1.2);
+                P("M4.5,16 L4.5,21 M13.5,16 L13.5,21", null, Wood, 1.6);
+                P("M14,9.5 L19.5,4 L21.5,6 L16,11.5 L13.5,12 Z", GoldFil, GoldDeep, 1);
+                return true;
+            case "ArchLight":
+                P("M12,2.5 L12,7", null, Dim, 1.2);
+                P("M6,13 C6,8.5 18,8.5 18,13 Z", GoldFil, GoldDeep, 1.2);
+                P("M7,16 L5,19 M12,16.5 L12,20 M17,16 L19,19", null, Gold, 1.4);
+                return true;
+            case "ArchPlumbing":
+                P("M5,10 L19,10 C19,16 16,19 12,19 C8,19 5,16 5,10 Z", IceFil, Ice, 1.2);
+                P("M12,4 L12,8 M9,4 L15,4", null, EdgeDeep, 1.6);
+                return true;
+            case "ArchRender":
+                P("M3,5 L21,5 L21,19 L3,19 Z", Glass, Edge, 1.3);
+                P("M3,16 L9,10 L13,14 L16,11 L21,16 L21,19 L3,19 Z", RedFil, Red, 1);
+                AddDot(new Point(16.5, 8.5), Gold, 3.4);
+                return true;
+            case "ArchSun":
+                AddDot(new Point(12, 12), Gold, 8);
+                P("M12,2 L12,5 M12,19 L12,22 M2,12 L5,12 M19,12 L22,12 M5,5 L7,7 M17,17 L19,19 M19,5 L17,7 M5,19 L7,17", null, GoldDeep, 1.4);
+                return true;
+            case "ArchCivilLink":
+                P("M2,18 C6,14 10,17 14,13 C17,10 20,12 22,10 L22,21 L2,21 Z", TealFil, Teal, 1.1);
+                P("M8,4 L16,4 L16,10 L8,10 Z", WallFil, Wall, 1);
+                P("M12,10 L12,14", null, Gold, 1.6);
+                return true;
+            case "ArchPublish":
+                P("M2,18 C6,14 10,17 14,13 C17,10 20,12 22,10 L22,21 L2,21 Z", TealFil, Teal, 1.1);
+                P("M12,14 L12,3 M8.5,6.5 L12,3 L15.5,6.5", null, Green, 1.8);
+                return true;
+            case "ArchOpeningCreator":
+                P("M4,3.5 L15,3.5 L15,20.5 L4,20.5 Z", IceFil, Ice, 1.4);
+                P("M9.5,3.5 L9.5,20.5 M4,12 L15,12", null, White, 1.1);
+                P("M13.5,19.5 L19.5,9 L22,10.5 L16,21 L13,21.5 Z", WoodFil, Wood, 1);
+                P("M19.5,9 L20.5,7.3 L23,8.8 L22,10.5", GoldFil, GoldDeep, 0.9);
+                return true;
+            case "ArchCapture":
+                for (int i = 0; i < 16; i++) AddDot(new Point(3.5 + (i * 7) % 17, 3.5 + (i * 5) % 17), Violet, 1.2);
+                P("M8,6.5 L16,6.5 L16,17.5 L8,17.5 Z", IceFil, Ice, 1.3);
+                P("M2.5,7 L2.5,2.5 L7,2.5 M17,21.5 L21.5,21.5 L21.5,17", null, Green, 1.8);
+                return true;
+            case "ArchFitWall":
+                for (int i = 0; i < 14; i++) AddDot(new Point(4 + (i * 7) % 16, 5 + (i * 5) % 14), Violet, 1.4);
+                P("M4,19 L20,19 L20,21 L4,21 Z", WallFil, Wall, 1);
+                P("M4,12 L20,12", null, Gold, 1.4);
+                return true;
+            case "ArchSchedule":
+                P("M4,3.5 L20,3.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
+                P("M4,8 L20,8 M4,12 L20,12 M4,16 L20,16 M10,3.5 L10,20.5", null, Dim, 0.9);
+                return true;
+            case "ArchCutList":
+                P("M3,6 L21,6 L21,18 L3,18 Z", WoodFil, Wood, 1.1);
+                P("M9,6 L9,18 M15,6 L15,12 M9,12 L21,12", null, Red, 1.1);
+                return true;
+            case "ArchIfc":
+                P("M4,3.5 L15,3.5 L20,8.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
+                P("M7,16 L7,11 M9.5,16 L9.5,11 L12,11 M9.5,13.5 L11.5,13.5 M16.5,11 L14,11 L14,16 L16.5,16", null, Accent, 1.3);
+                return true;
+            default:
+                return false;
+        }
+    }
+}

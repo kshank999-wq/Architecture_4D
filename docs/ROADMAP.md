@@ -1,0 +1,94 @@
+# Roadmap and requirement status
+
+Every requirement in *Architecture 4D Development Spec v1.0* (`docs/Architecture 4D Development Spec v1.0.docx`)
+with what exists today. The spec's rule applies here too: a requirement is **Done** only when real
+code does the work and a test checks it. A screen or a stub doesn't count.
+
+- **Done**: implemented and covered by `tests/Architecture4D.CoreTests` (initial scope, noted).
+- **Partial**: real and working, but some of the requirement is missing (listed).
+- **Not started**: nothing yet.
+
+"Compiled only" means the WPF program builds in CI but nobody has run it on Windows yet.
+
+| ID | Requirement | Status | What exists / what is missing | Where |
+|---|---|---|---|---|
+| PRD-01 | Project initiation | Partial | New project with levels, survey origin, Civil link, sample house. No templates or setup wizard. | `Model/Project.cs`, `SampleProject.cs` |
+| PRD-02 | Architectural authoring | Partial | Walls, openings, floors, roofs, stairs, rooms, casework, furniture and lighting. See the rows below. | |
+| PRD-03 | Coordination and delivery | Partial | IFC4, glTF and the Civil coordination package. No sheets yet. | `Export/`, `Interop/` |
+| PRD-04 | Roles and scope | Not started | | |
+| INT-01 | Separate authoritative datasets | **Done** | Civil drawings are read only and checksummed (SHA-256). A test confirms the file is never changed. Architecture publishes its own package. | `Interop/CivilSurvey.cs` |
+| INT-02 | Native package | Partial | `.a4d` JSON is saved atomically, with a `.bak`. It is not yet a package holding textures and scans. | `Model/Project.cs` |
+| INT-03 | Layer and view controls | Not started | Civil links have a visibility flag only. | |
+| INT-04 | Coordinates | Partial | Survey point and angle to north, both directions, are tested. Civil's drawing axes (E, −N) are handled. No geodetic coordinate system. | `ProjectLocation` |
+| SYNC-01 | Revision protocol | Partial | Revisions, ChangeSets (added, modified and removed by element hash) and an audit log. Single user only. | `Model/Document.cs` |
+| SYNC-02 | Ownership and conflict policy | Not started | | |
+| SYNC-03 | Dependency propagation | **Done** (local) | Each element declares what it depends on, and a change rebuilds only its dependents. A test confirms that editing a door rebuilds exactly that door and its wall. | `Element.DependsOn`, `Document.Dependents` |
+| SYNC-04 | Offline and failure handling | Partial | Edits run as transactions with rollback, and saves are atomic. No server, so there is nothing to sync yet. | |
+| CORE-01 | Repository discovery | **Done** | See `docs/ARCHITECTURE.md`: what was reused from Civil Survey 4D and how. | |
+| CORE-02 | Modeling commands | Partial | Draw, place, type selector, properties, delete, undo and redo. Missing: move, copy, rotate, align, snapping and temporary dimensions. | `App/MainWindow.xaml.cs` (compiled only) |
+| CORE-03 | Parametric engine | **Done** | Formulas with units, `if`, maths and `[names]`. Type, instance and formula precedence. Cycle detection with the path reported. Last-good fallback. Range checks. | `Parameters/` |
+| UI-01 | Workspace | Partial | Civil Survey 4D's shell, theme and icons: ribbon, browser, plan and 3D views, properties, command line. Compiled only. | `src/Architecture4D.App` |
+| BLD-01 | Levels and grids | Partial | Levels and grid lines exist. Grids have no bubbles on sheets and no dimensions. | |
+| BLD-02 | Foundations and slabs | Partial | Layered slabs and floors. No footings or thickened edges. | `Floor` |
+| BLD-03 | Structural framing | Partial | Rectangular, wide-flange and glulam beams, plus column families, with cut lists. No analysis or bracing. | `Beam` |
+| BLD-04 | Circulation | Partial | Straight stairs, riser layout and rule warnings. The limits are sample values, labelled as not verified. No landings, railings or ramps. | `Stair` |
+| WALL-01 | Assembly designer | Partial | Layered assemblies with functions, materials, R-values and fire rating, as data. No designer screen. | `AssemblyType` |
+| WALL-02 | Placement and joins | **Done** (straight walls) | Location line, flip, L mitres, T butts, hosted openings that cut the wall, and overlap warnings, all tested. Three-way junctions warn and end square. No curved walls. | `Model/Wall.cs` |
+| WALL-03 | Framing generation | Not started | | |
+| WALL-04 | Code-aware templates | Not started | | |
+| FAM-01 | Doors and windows | **Done** (initial library) | 5 door and 5 window families with types, rough openings, frames, swings and sills. Every type is checked by tests. | `Library/families/` |
+| DW-01..06 | Door and window creator | Partial (core done) | Capture from two scan corners, with an evidence record and a calibrated snapshot. 13 door and 14 window presets, panels, glazing, grilles, traced outlines, types, resize rules, stale-safe saving, previews and transactional placement. Lengths are in feet, not the spec's metres. The creator window (canvas over the scan, catalog, design, parameters, checks, capture) is compiled but not yet run on Windows. Phase 5 (automatic detection from the scan) is dropped: the scan is a backdrop matched by eye. See DOOR_WINDOW_CREATOR.md. | `Openings/` |
+| ROOF-01 | Roof creator | Partial | Flat (any outline), plus shed, gable, hip, mansard and gambrel on rectangles, with overhangs. The roof sits on its bearing. No general footprints (needs a straight skeleton) and no dormers. | `Roof` |
+| ENV-01 | Floors, ceilings and facade | Partial | Floors and ceilings. No curtain wall or facade system. | |
+| FAM-02 | Family editor | Partial | Declarative JSON families, validation before use, and copy-and-modify. The furniture creator covers furniture. No general visual family editor. | `Families/`, `Interiors/FurnitureCreator.cs` |
+| ID-01 | Rooms and finishes | Partial | Rooms with finishes, area, perimeter, volume, an overlap check and a finish schedule. Rooms are drawn, not detected from walls. | `Room` |
+| ID-02 | Texture and pattern designer | Not started | Materials already carry texture and tile sizes, which are used in glTF. | |
+| ID-03 | Furniture and equipment | **Done** (initial) | Library of 9 furniture, 2 appliance and 3 plumbing families. Creator templates for tables, built-ins and banquettes. Parametric cabinets, casework runs with fillers, and cut lists. | `Interiors/` |
+| VIS-01 | Presentation | Partial | glTF with PBR, glass transmission, real light fixtures (lumens, colour temperature, beam) and cameras. Headless Blender Cycles rendering with the sun from site and date. The generated script is tested, but **a Cycles render has not been run in CI**. | `Export/GltfExporter.cs`, `Render/` |
+| MEP-01 | Plumbing and wet walls | Partial | Fixtures with a utility service. No piping. | |
+| MEP-02 | HVAC | Not started | | |
+| MEP-03 | Electrical | Not started | Only lighting watts. | |
+| MEP-04 | Civil handoff | Partial | Utility ports, with stable ids, are published to Civil. Civil Survey 4D reads them (kshank999-wq/civil-survey-4d#15, in review): its sewer lateral starts at a sanitary port. Civil has no water service command yet. | `CoordinationPackage` |
+| LGT-01 | Fixture modeling | **Done** (initial) | 5 fixture families with lumens, colour temperature, beam angle and watts. | |
+| LGT-02 | Calculation engine | Not started | Only lighting power density. No illuminance grid. | |
+| LGT-03 | Design assistance | Not started | | |
+| LGT-04 | Documentation | Partial | Lighting fixture schedule. | `Schedules.Lighting` |
+| CLASH-01..03 | Clash detection | Not started | | |
+| CODE-01 | Rule management | Not started | The rule values that exist carry their source and are marked "not verified". The program never claims code compliance. | |
+| SCAN-01 | Asset ingestion | Partial | LAS 1.0–1.4 and XYZ/PTS in the core library. E57 stays in Civil Survey 4D until the shared kernel exists. | `AsBuilt/AsBuilt.cs` |
+| SCAN-02 | Processing and viewing | Partial | Thinned display in plan and 3D. No octree and no GPU path (Civil's Direct3D renderer is the plan). | |
+| SCAN-03 | Shared access | Not started | | |
+| SCAN-04 | Measurement | Partial | Least-squares plane fitting with residuals. | `ScanFitting.FitPlane` |
+| ASB-01 | Assisted extraction | Partial | A wall from three picks: extent, height and thickness from the far face (or "unknown"), with confidence and notes. The user accepts it as Existing. Tested on synthetic scans. | `ScanFitting.WallFromPicks` |
+| ASB-02..04 | Roofs, floors, stairs; workflow; deliverables | Not started | | |
+| DOC-01..04 | Views, sheets, annotation, details | Not started | The plan view is on screen only. | |
+| LIB-01 | Catalog system | Partial | Built-in and project families with search, tags, source, licence and status. | `FamilyLibrary` |
+| LIB-02 | Manufacturer models | Not started | | |
+| SCH-01 | Schedule engine | **Done** (initial) | Doors, windows, rooms, lighting, furniture, cut list, and walls and paint, with CSV export. | `Schedules/` |
+| SCH-02 | Editing and reconciliation | Not started | Schedules are read only. | |
+| QTO-01 | Measurement rules | Partial | Quantities per element. The rules are fixed, not configurable. | |
+| QTO-02 | Material calculations | Partial | Volumes per material, paint gallons. | |
+| QTO-03 | Framing and fabrication | Partial | Casework cut list with a sheet estimate, and beam cut lists. No stud framing. | |
+| COST-01 | Construction breakdown | Not started | | |
+| XCH-01 | BIM exchange | Partial | IFC4 export: storeys, spaces, openings with voids and fills, property sets, stable GlobalIds. Geometry is tessellated. The losses are listed on every export. No IFC import. | `Export/IfcExporter.cs` |
+| XCH-02 | CAD and 3D | Partial | glTF/GLB and OBJ export. No DXF, FBX or USD yet. DWG is deliberately left out until release because it needs a paid library; until then the formats are DXF and the programs' own JSON (`.a4d` here, `.cs4d` in Civil Survey 4D). | |
+| XCH-03 | Revit interoperability | Not started | IFC is the path for now. | |
+| XCH-04 | Import safety | Partial | The only importers (Civil companion file, scans) are read only. | |
+| DATA-01 | Entities | Partial | Project, levels, grids, elements, assemblies, materials, families and links. | `Model/` |
+| DATA-02 | Specialized records | Not started | | |
+| SVC-01/02 | Services | Not started | Desktop and command line only. | |
+| NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
+| NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
+| NFR-03 | AI assistance | Not started | | |
+| QA-01 | Verification | Partial | The 319-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
+
+## Next, in order
+
+1. **Run the desktop program on Windows** and fix what only shows up at run time: layout, focus, and the type selector.
+2. **Civil Survey 4D side of the link.** In review as kshank999-wq/civil-survey-4d#15: IMPORTARCH reads `*.a4d-civil.json`, draws the footprint and floor elevations, and gives sanitary ports to the sewer lateral. Still to do: run it on Windows, and a water service command in Civil.
+3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
+4. **Modify tools.** Move, copy, rotate, align and mirror, with snapping to wall ends, faces and grids.
+5. **Sheets and annotation (DOC-01..03).** Views on sheets, dimensions, tags, title blocks, PDF.
+6. **Roofs on any footprint** (straight skeleton) and room detection from walls.
+7. **Wall framing (WALL-03)**, then the framing takeoff (QTO-03).
+8. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.

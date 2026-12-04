@@ -1,0 +1,247 @@
+{
+  "name": "Window - Fixed",
+  "category": "Windows",
+  "host": "Wall",
+  "description": "Fixed (picture) window with optional muntin grid.",
+  "tags": [
+    "window",
+    "fixed",
+    "picture"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "3'",
+      "min": 1.0,
+      "max": 16.0
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "4'",
+      "min": 1.0,
+      "max": 12.0
+    },
+    {
+      "name": "Sill Height",
+      "kind": "Length",
+      "default": "3'",
+      "group": "Constraints"
+    },
+    {
+      "name": "Frame Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "2\""
+    },
+    {
+      "name": "Frame Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "3 1/4\""
+    },
+    {
+      "name": "Frame Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Aluminum - Anodized Black",
+      "group": "Materials"
+    },
+    {
+      "name": "Glass Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Glass",
+      "group": "Materials"
+    },
+    {
+      "name": "Head Height",
+      "kind": "Length",
+      "formula": "[Sill Height] + Height",
+      "group": "Constraints"
+    },
+    {
+      "name": "Grid Across",
+      "kind": "Integer",
+      "isType": true,
+      "default": "0",
+      "group": "Construction",
+      "min": 0,
+      "max": 12
+    },
+    {
+      "name": "Grid Up",
+      "kind": "Integer",
+      "isType": true,
+      "default": "0",
+      "group": "Construction",
+      "min": 0,
+      "max": 12
+    }
+  ],
+  "types": {
+    "24\" x 36\"": {
+      "Width": "2'",
+      "Height": "3'"
+    },
+    "48\" x 48\"": {
+      "Width": "4'",
+      "Height": "4'"
+    },
+    "72\" x 60\"": {
+      "Width": "6'",
+      "Height": "5'"
+    },
+    "72\" x 60\" Grid": {
+      "Width": "6'",
+      "Height": "5'",
+      "Grid Across": "2",
+      "Grid Up": "1"
+    }
+  },
+  "parts": [
+    {
+      "name": "Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "-[Frame Depth]/2",
+      "z": "[Sill Height]",
+      "sx": "[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "Height"
+    },
+    {
+      "name": "Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2 - [Frame Width]",
+      "y": "-[Frame Depth]/2",
+      "z": "[Sill Height]",
+      "sx": "[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "Height"
+    },
+    {
+      "name": "Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width]",
+      "y": "-[Frame Depth]/2",
+      "z": "[Sill Height]",
+      "sx": "Width - 2*[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "[Frame Width]"
+    },
+    {
+      "name": "Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width]",
+      "y": "-[Frame Depth]/2",
+      "z": "[Head Height] - [Frame Width]",
+      "sx": "Width - 2*[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "[Frame Width]"
+    },
+    {
+      "name": "Stool",
+      "shape": "box",
+      "material": "Paint - Warm White",
+      "x": "-Width/2 - 1\"",
+      "y": "-HostThickness/2 - 3/4\"",
+      "z": "[Sill Height] - 3/4\"",
+      "sx": "Width + 2\"",
+      "sy": "HostThickness/2 + 3/4\"",
+      "sz": "3/4\""
+    },
+    {
+      "name": "Glass",
+      "shape": "box",
+      "material": "=Glass Material",
+      "x": "-Width/2 + [Frame Width]",
+      "y": "-1/4\"",
+      "z": "[Sill Height] + [Frame Width]",
+      "sx": "Width - 2*[Frame Width]",
+      "sy": "1/2\"",
+      "sz": "Height - 2*[Frame Width]"
+    },
+    {
+      "name": "Muntin",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width] + (i+1)*(Width - 2*[Frame Width])/([Grid Across]+1) - 3/8\"",
+      "y": "-1/2\"",
+      "z": "[Sill Height] + [Frame Width]",
+      "sx": "3/4\"",
+      "sy": "1\"",
+      "sz": "Height - 2*[Frame Width]",
+      "repeat": "[Grid Across]"
+    },
+    {
+      "name": "Muntin",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width]",
+      "y": "-1/2\"",
+      "z": "[Sill Height] + [Frame Width] + (i+1)*(Height - 2*[Frame Width])/([Grid Up]+1) - 3/8\"",
+      "sx": "Width - 2*[Frame Width]",
+      "sy": "1\"",
+      "sz": "3/4\"",
+      "repeat": "[Grid Up]"
+    }
+  ],
+  "plan": [
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "-[Frame Depth]/2",
+      "x2": "Width/2",
+      "y2": "-[Frame Depth]/2",
+      "style": "Cut"
+    },
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "[Frame Depth]/2",
+      "x2": "Width/2",
+      "y2": "[Frame Depth]/2",
+      "style": "Cut"
+    },
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "0",
+      "x2": "Width/2",
+      "y2": "0",
+      "style": "Symbol"
+    },
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "-HostThickness/2",
+      "x2": "-Width/2",
+      "y2": "HostThickness/2",
+      "style": "Cut"
+    },
+    {
+      "type": "line",
+      "x1": "Width/2",
+      "y1": "-HostThickness/2",
+      "x2": "Width/2",
+      "y2": "HostThickness/2",
+      "style": "Cut"
+    }
+  ],
+  "opening": {
+    "width": "Width + 1/2\"",
+    "height": "Height + 1/2\"",
+    "sill": "[Sill Height] - 1/4\""
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

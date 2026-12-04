@@ -1,0 +1,270 @@
+using System.Text.Json.Serialization;
+using Architecture4D.Core.Geometry;
+
+namespace Architecture4D.Core.Model;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum WallLocationLine { Centerline, ExteriorFace, InteriorFace }
+
+/// <summary>
+/// A straight wall built from a layered assembly (WALL-01/02). The exterior face is on the left of
+/// the direction it was drawn (draw clockwise in plan and the exterior faces out), unless flipped.
+/// Ends that meet other walls are mitred (L) or trimmed to the face (T); hosted doors and windows
+/// cut their rough openings through every layer.
+/// </summary>
+public sealed class Wall : Element
+{
+    public Vec2 Start { get; set; }
+    public Vec2 End { get; set; }
+    public string Assembly { get; set; } = "Interior - 2x4 Partition";
+    public WallLocationLine LocationLine { get; set; } = WallLocationLine.Centerline;
+    public double BaseOffset { get; set; }
+    /// <summary>Unconnected height (feet), used when <see cref="TopLevelId"/> is not set.</summary>
+    public double Height { get; set; } = 9;
+    public Guid? TopLevelId { get; set; }
+    public double TopOffset { get; set; }
+    public bool Flipped { get; set; }
+    public bool Structural { get; set; }
+
+    public override Category Category => Category.Walls;
+
+    [JsonIgnore] public double Length => Start.DistanceTo(End);
+    [JsonIgnore] public Vec2 Direction => (End - Start).Normalized();
+    /// <summary>Toward the exterior face.</summary>
+    [JsonIgnore] public Vec2 ExteriorNormal => Flipped ? -Direction.Perp : Direction.Perp;
+
+    public double BaseElevation(Project p) => p.LevelElevation(LevelId) + BaseOffset;
+
+    public double ResolvedHeight(Project p)
+    {
+        if (TopLevelId is { } top && p.Level(top) is { } tl)
+            return tl.Elevation + TopOffset - BaseElevation(p);
+        return Height;
+    }
+
+    public double Thickness(Project p) => p.Assembly(Assembly)?.Thickness ?? 0.5;
+
+    /// <summary>Offset (along the exterior normal) of the exterior face from the drawn line.</summary>
+    public double ExteriorFaceOffset(Project p)
+    {
+        double t = Thickness(p);
+        return LocationLine switch { WallLocationLine.ExteriorFace => 0, WallLocationLine.InteriorFace => t, _ => t / 2 };
+    }
+
+    /// <summary>Offset of the wall's centre of thickness from the drawn line (along the exterior normal).</summary>
+    public double CenterOffset(Project p) => ExteriorFaceOffset(p) - Thickness(p) / 2;
+
+    public override IEnumerable<Guid> DependsOn(Project p)
+    {
+        // a wall's ends depend on the walls it joins, and its openings on what it hosts
+        foreach (var (other, _) in WallJoins.JoinedAt(this, p, atStart: true)) yield return other.Id;
+        foreach (var (other, _) in WallJoins.JoinedAt(this, p, atStart: false)) yield return other.Id;
+        foreach (var f in p.Elements.OfType<FamilyInstance>().Where(f => f.HostId == Id)) yield return f.Id;
+        if (TopLevelId is { } t) yield return t;
+    }
+
+    public override ElementGeometry Generate(RegenContext ctx)
+    {
+        var p = ctx.Project;
+        var g = new ElementGeometry();
+        double len = Length;
+        if (len < 1.0 / 96)
+        {
+            g.Warnings.Add("wall is shorter than 1/8\" and was not built");
+            return g;
+        }
+        var asm = p.Assembly(Assembly);
+        if (asm == null || asm.Layers.Count == 0)
+        {
+            g.Warnings.Add($"assembly '{Assembly}' was not found; a 6\" generic wall is shown");
+            asm = new AssemblyType { Name = "Generic", Layers = { new AssemblyLayer("Default", 0.5, LayerFunction.Structure) } };
+        }
+        double z0 = BaseElevation(p), h = ResolvedHeight(p);
+        if (h <= 1e-6)
+        {
+            g.Warnings.Add("wall height is zero or negative (top level below base?)");
+            return g;
+        }
+
+        var dir = Direction; var n = ExteriorNormal;
+        double extFace = ExteriorFaceOffset(p);
+        var startLine = WallJoins.EndLine(this, p, atStart: true, g.Warnings);
+        var endLine = WallJoins.EndLine(this, p, atStart: false, g.Warnings);
+
+        // openings in wall coordinates: u along the wall from Start, z above the wall base
+        var holes = new List<(double u0, double u1, double z0, double z1)>();
+        foreach (var fi in ctx.Hosted(Id))
+        {
+            var fam = ctx.Library.Find(fi.Family);
+            if (fam?.Opening == null) continue;
+            var rp = ctx.Params(fi, fam, fi.HostContext(this, p));
+            double w = Families.FamilyGeometry.Num(fam.Opening.Width, rp);
+            double oh = Families.FamilyGeometry.Num(fam.Opening.Height, rp);
+            double sill = Families.FamilyGeometry.Num(fam.Opening.Sill, rp);
+            double u0 = fi.OffsetAlongHost - w / 2, u1 = fi.OffsetAlongHost + w / 2;
+            if (u0 < -1e-6 || u1 > len + 1e-6) g.Warnings.Add($"{fi.Family} '{fi.Mark ?? fi.TypeName}' runs past the end of the wall");
+            double hz0 = Math.Max(0, sill), hz1 = Math.Min(h, sill + oh);
+            if (sill + oh > h + 1e-6) g.Warnings.Add($"{fi.Family} '{fi.Mark ?? fi.TypeName}' is taller than the wall");
+            u0 = Math.Clamp(u0, 0, len); u1 = Math.Clamp(u1, 0, len);
+            if (u1 - u0 > 1e-6 && hz1 - hz0 > 1e-6) holes.Add((u0, u1, hz0, hz1));
+        }
+        for (int a = 0; a < holes.Count; a++)
+            for (int b = a + 1; b < holes.Count; b++)
+                if (holes[a].u0 < holes[b].u1 - 1e-6 && holes[b].u0 < holes[a].u1 - 1e-6 &&
+                    holes[a].z0 < holes[b].z1 - 1e-6 && holes[b].z0 < holes[a].z1 - 1e-6)
+                    g.Warnings.Add("two openings in this wall overlap");
+
+        var breaks = new SortedSet<double> { 0, len };
+        foreach (var hl in holes) { breaks.Add(hl.u0); breaks.Add(hl.u1); }
+        var us = breaks.ToList();
+
+        // layer offsets from the exterior face inward
+        var layerOffsets = new List<(AssemblyLayer layer, double o0, double o1)>();
+        double o = extFace;
+        foreach (var layer in asm.Layers)
+        {
+            layerOffsets.Add((layer, o, o - layer.Thickness));
+            o -= layer.Thickness;
+        }
+
+        // point at (u along the wall, o across it); u = 0 / len snap to the end lines
+        Vec2 At(double u, double off, bool snapStart, bool snapEnd)
+        {
+            var onOffset = Start + n * off;
+            if (snapStart && startLine is { } sl) return Intersect(onOffset, dir, sl.point, sl.dir) ?? onOffset + dir * u;
+            if (snapEnd && endLine is { } el) return Intersect(onOffset, dir, el.point, el.dir) ?? onOffset + dir * u;
+            return onOffset + dir * u;
+        }
+
+        const double cutHeight = 4.0; // plan cut plane above the wall base
+        double grossArea = len * h, openingArea = 0;
+        for (int k = 0; k + 1 < us.Count; k++)
+        {
+            double ua = us[k], ub = us[k + 1];
+            if (ub - ua < 1e-6) continue;
+            double mid = (ua + ub) / 2;
+            var blocked = holes.Where(hl => hl.u0 <= mid && mid <= hl.u1).Select(hl => (hl.z0, hl.z1)).OrderBy(r => r.z0).ToList();
+            var solid = new List<(double, double)>();
+            double zc = 0;
+            foreach (var (b0, b1) in blocked)
+            {
+                if (b0 > zc + 1e-6) solid.Add((zc, b0));
+                zc = Math.Max(zc, b1);
+            }
+            if (h > zc + 1e-6) solid.Add((zc, h));
+            foreach (var (b0, b1) in blocked) openingArea += (ub - ua) * (b1 - b0);
+
+            bool s = k == 0, e = k + 2 == us.Count;
+            foreach (var (layer, o0, o1) in layerOffsets)
+            {
+                if (layer.Thickness < 1e-9) continue;
+                var quad = new List<Vec2> { At(ua, o0, s, false), At(ub, o0, false, e), At(ub, o1, false, e), At(ua, o1, s, false) };
+                foreach (var (sz0, sz1) in solid)
+                {
+                    g.For(layer.Material).AddExtrusion(quad, z0 + sz0, z0 + sz1);
+                    if (sz0 <= cutHeight && cutHeight <= sz1)
+                        g.Plan.Add(new PlanCurve(quad, true, layer.Function == LayerFunction.Structure ? PlanStyle.Cut : PlanStyle.Projection));
+                }
+            }
+        }
+
+        double netArea = grossArea - openingArea;
+        g.Quantities["Length"] = len;
+        g.Quantities["Height"] = h;
+        g.Quantities["Gross Area"] = grossArea;
+        g.Quantities["Opening Area"] = openingArea;
+        g.Quantities["Net Area"] = netArea;
+        g.Quantities["Volume"] = netArea * asm.Thickness;
+        foreach (var (layer, _, _) in layerOffsets)
+            g.AddQuantity($"Volume: {layer.Material}", netArea * layer.Thickness);
+        // finish faces, for paint and wallcovering takeoff (QTO-02)
+        g.Quantities["Exterior Face Area"] = netArea;
+        g.Quantities["Interior Face Area"] = netArea;
+        return g;
+    }
+
+    private static Vec2? Intersect(Vec2 p, Vec2 d, Vec2 q, Vec2 e)
+    {
+        double den = d.Cross(e);
+        if (Math.Abs(den) < 1e-9) return null;
+        double t = (q - p).Cross(e) / den;
+        return p + d * t;
+    }
+}
+
+/// <summary>How wall ends meet (WALL-02).</summary>
+public static class WallJoins
+{
+    public const double Tolerance = 1.0 / 48; // 1/4"
+
+    public enum JoinKind { L, T }
+
+    /// <summary>Walls joined at one end of <paramref name="w"/>: L where ends meet, T where this end lands on another wall's run.</summary>
+    public static IEnumerable<(Wall other, JoinKind kind)> JoinedAt(Wall w, Project p, bool atStart)
+    {
+        var pt = atStart ? w.Start : w.End;
+        foreach (var o in p.Elements.OfType<Wall>())
+        {
+            if (o.Id == w.Id || o.LevelId != w.LevelId) continue;
+            if (o.Start.DistanceTo(pt) < Tolerance || o.End.DistanceTo(pt) < Tolerance) { yield return (o, JoinKind.L); continue; }
+            var d = o.End - o.Start; double len2 = d.Dot(d);
+            if (len2 < 1e-12) continue;
+            double t = (pt - o.Start).Dot(d) / len2;
+            if (t <= 0 || t >= 1) continue;
+            var foot = o.Start + d * t;
+            if (foot.DistanceTo(pt) < Tolerance) yield return (o, JoinKind.T);
+        }
+    }
+
+    /// <summary>
+    /// The line an end of the wall is cut along: the mitre bisector for an L, the other wall's near
+    /// face for a T, or null (square end) when free. Ambiguous ends get a warning and a square end.
+    /// </summary>
+    public static (Vec2 point, Vec2 dir)? EndLine(Wall w, Project p, bool atStart, List<string> warnings)
+    {
+        var joins = JoinedAt(w, p, atStart).ToList();
+        if (joins.Count == 0) return null;
+        if (joins.Count > 1)
+        {
+            warnings.Add($"{joins.Count + 1} walls meet at one end; that end is left square (resolve with a cleanup rule)");
+            return null;
+        }
+        var (o, kind) = joins[0];
+        var pt = atStart ? w.Start : w.End;
+        var away = atStart ? w.Direction : -w.Direction; // from the joint into this wall
+
+        if (kind == JoinKind.L)
+        {
+            bool oStartsHere = o.Start.DistanceTo(pt) < Tolerance;
+            var awayO = oStartsHere ? o.Direction : -o.Direction;
+            double cos = away.Dot(awayO);
+            if (cos > Math.Cos(10 * Math.PI / 180))
+            {
+                warnings.Add("walls meet at under 10°; the corner is left square");
+                return null;
+            }
+            if (cos < -0.9999) return (pt, away.Perp); // straight continuation: square cut, layers continue
+            // the mitre runs through the corner of the two exterior faces and the corner of the two interior faces
+            var nW = w.ExteriorNormal; var nO = o.ExteriorNormal;
+            var extW = pt + nW * w.ExteriorFaceOffset(p); var extO = pt + nO * o.ExteriorFaceOffset(p);
+            var intW = extW - nW * w.Thickness(p); var intO = extO - nO * o.Thickness(p);
+            var a = LineX(extW, away, extO, awayO); var b = LineX(intW, away, intO, awayO);
+            if (a is { } ea && b is { } ib && ea.DistanceTo(ib) > 1e-6) return (ea, (ib - ea).Normalized());
+            warnings.Add("could not mitre this corner; the end is left square");
+            return null;
+        }
+
+        // T: stop at the face of the other wall that faces this one
+        // a wall arriving from the exterior side stops at the exterior face, and vice versa
+        var nOther = o.ExteriorNormal;
+        double faceOffset = away.Dot(nOther) > 0 ? o.ExteriorFaceOffset(p) : o.ExteriorFaceOffset(p) - o.Thickness(p);
+        return (o.Start + nOther * faceOffset, o.Direction);
+    }
+
+    private static Vec2? LineX(Vec2 p, Vec2 d, Vec2 q, Vec2 e)
+    {
+        double den = d.Cross(e);
+        if (Math.Abs(den) < 1e-9) return null;
+        return p + d * ((q - p).Cross(e) / den);
+    }
+}
