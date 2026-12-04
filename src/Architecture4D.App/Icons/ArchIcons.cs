@@ -125,6 +125,17 @@ public partial class VxIcon
                 P("M2,18 C6,14 10,17 14,13 C17,10 20,12 22,10 L22,21 L2,21 Z", TealFil, Teal, 1.1);
                 P("M12,14 L12,3 M8.5,6.5 L12,3 L15.5,6.5", null, Green, 1.8);
                 return true;
+            case "ArchOpeningCreator":
+                P("M4,3.5 L15,3.5 L15,20.5 L4,20.5 Z", IceFil, Ice, 1.4);
+                P("M9.5,3.5 L9.5,20.5 M4,12 L15,12", null, White, 1.1);
+                P("M13.5,19.5 L19.5,9 L22,10.5 L16,21 L13,21.5 Z", WoodFil, Wood, 1);
+                P("M19.5,9 L20.5,7.3 L23,8.8 L22,10.5", GoldFil, GoldDeep, 0.9);
+                return true;
+            case "ArchCapture":
+                for (int i = 0; i < 16; i++) AddDot(new Point(3.5 + (i * 7) % 17, 3.5 + (i * 5) % 17), Violet, 1.2);
+                P("M8,6.5 L16,6.5 L16,17.5 L8,17.5 Z", IceFil, Ice, 1.3);
+                P("M2.5,7 L2.5,2.5 L7,2.5 M17,21.5 L21.5,21.5 L21.5,17", null, Green, 1.8);
+                return true;
             case "ArchFitWall":
                 for (int i = 0; i < 14; i++) AddDot(new Point(4 + (i * 7) % 16, 5 + (i * 5) % 14), Violet, 1.4);
                 P("M4,19 L20,19 L20,21 L4,21 Z", WallFil, Wall, 1);

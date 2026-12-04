@@ -388,7 +388,7 @@ public sealed class OpeningCreator
     /// capture's evidence, if any, is linked. Nothing is added if any check fails.
     /// </summary>
     public static FamilyInstance Place(Document doc, string family, string? type, Guid wallId, double offsetAlong,
-                                       double? sill = null, Guid? evidenceId = null, bool handFlipped = false, bool facingFlipped = false)
+                                       double? sill = null, OpeningEvidence? evidence = null, bool handFlipped = false, bool facingFlipped = false)
     {
         FamilyInstance? placed = null;
         doc.Edit($"Place {family}", p =>
@@ -403,10 +403,11 @@ public sealed class OpeningCreator
             fi.HandFlipped = handFlipped;
             fi.FacingFlipped = facingFlipped;
             if (sill is { } s) fi.Params["Sill Height"] = s;
-            if (evidenceId is { } e)
+            if (evidence != null)
             {
-                if (p.Evidence.All(x => x.Id != e)) throw new ArgumentException("the capture evidence is not in the project");
-                fi.EvidenceId = e;
+                if (evidence.WallId != wall.Id) throw new ArgumentException("the capture was taken on a different wall");
+                if (p.Evidence.All(x => x.Id != evidence.Id)) p.Evidence.Add(evidence);
+                fi.EvidenceId = evidence.Id;
             }
             fi.FamilyRevision = fam.Version;
 

@@ -170,81 +170,30 @@
          Civil Survey 4D's plate in a warm terracotta, so the two companions are told apart at a glance.
          A beveled hexagonal plate — deliberately not the round badge Civil 3D uses.
          Built from stacked paths: drop shadow, gradient face, top gloss, inner bevel. -->
+    <!-- The app button: the Architecture 4D mark (Assets/logo-mark.png), lit on hover. -->
     <Style x:Key="AppBrandButton" TargetType="{x:Type Button}">
         <Setter Property="AutomationProperties.Name"
                 Value="{Binding RelativeSource={RelativeSource Self}, Path=ToolTip}"/>
-        <Setter Property="Width" Value="66"/>
+        <Setter Property="Width" Value="36"/>
         <Setter Property="Height" Value="32"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Button}">
-                    <Grid x:Name="root" Width="66" Height="32">
-                        <!-- cast shadow -->
-                        <Path Data="M11,5 L55,5 L63,17 L55,29 L11,29 L3,17 Z" Fill="#77000000"/>
-
-                        <!-- main face -->
-                        <Path x:Name="face" Data="M11,3 L55,3 L63,15 L55,27 L11,27 L3,15 Z"
-                              Stroke="#4A2408" StrokeThickness="1">
-                            <Path.Fill>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                    <GradientStop Color="#FFC27A" Offset="0"/>
-                                    <GradientStop Color="#E08A3C" Offset="0.48"/>
-                                    <GradientStop Color="#A9561E" Offset="0.52"/>
-                                    <GradientStop Color="#7A3A12" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Path.Fill>
-                        </Path>
-
-                        <!-- top gloss -->
-                        <Path Data="M11,4 L54,4 L60,14 L6,14 Z">
-                            <Path.Fill>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                    <GradientStop Color="#59FFFFFF" Offset="0"/>
-                                    <GradientStop Color="#0DFFFFFF" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Path.Fill>
-                        </Path>
-
-                        <!-- inner bevel edge -->
-                        <Path Data="M12,4.6 L54,4.6 L61.4,15 L54,25.4 L12,25.4 L4.6,15 Z"
-                              Stroke="#4DFFFFFF" StrokeThickness="0.9" Fill="Transparent"/>
-
-                        <!-- wordmark -->
-                        <TextBlock Text="A4D" FontSize="14.5" FontWeight="Bold" Foreground="White"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Margin="0,1,0,0">
-                            <TextBlock.Effect>
-                                <DropShadowEffect Color="#0A2247" BlurRadius="2" ShadowDepth="1" Opacity="0.9"/>
-                            </TextBlock.Effect>
-                        </TextBlock>
+                    <Grid x:Name="root" Background="Transparent">
+                        <Image x:Name="mark" Source="/Assets/logo-mark.png" Width="30" Height="30"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="face" Property="Fill">
+                            <Setter TargetName="mark" Property="Effect">
                                 <Setter.Value>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#8ACAFF" Offset="0"/>
-                                        <GradientStop Color="#5296EE" Offset="0.48"/>
-                                        <GradientStop Color="#2660AE" Offset="0.52"/>
-                                        <GradientStop Color="#174585" Offset="1"/>
-                                    </LinearGradientBrush>
+                                    <DropShadowEffect Color="#4C9AFF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/>
                                 </Setter.Value>
                             </Setter>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <!-- press it into the bar -->
-                            <Setter TargetName="root" Property="RenderTransform">
-                                <Setter.Value><TranslateTransform Y="1.5"/></Setter.Value>
-                            </Setter>
-                            <Setter TargetName="face" Property="Fill">
-                                <Setter.Value>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#12386E" Offset="0"/>
-                                        <GradientStop Color="#1B4E96" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Setter.Value>
-                            </Setter>
+                            <Setter TargetName="mark" Property="Opacity" Value="0.75"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

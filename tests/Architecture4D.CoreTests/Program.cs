@@ -442,6 +442,10 @@ Section("Door and window creator (DW-01..06)");
     // ---- sketch: arcs, tracing, validation ----
     var arc = new SketchSegment(new Vec2(1, 0), new Vec2(-1, 0), 1); // a CCW semicircle through (0,1)
     var flat = arc.Flatten(5);
+    var three = SketchSegment.FromThreePoints(new Vec2(1, 0), new Vec2(0, 1), new Vec2(-1, 0));
+    Check("three-point arc is the same semicircle", Math.Abs(three.Bulge - 1) < 1e-9, three.Bulge.ToString());
+    var low = SketchSegment.FromThreePoints(new Vec2(-1, 0), new Vec2(0, -0.25), new Vec2(1, 0));
+    Check("three-point arc passes through its middle pick", low.Flatten(1).Any(q => q.DistanceTo(new Vec2(0, -0.25)) < 1e-6) || Math.Abs(low.Flatten(1).Min(q => q.Y) + 0.25) < 1e-3);
     Check("bulge 1 is a semicircle", flat.All(q => Math.Abs(q.Length - 1) < 1e-9) && flat.Max(q => q.Y) > 0.99);
     var bow = new Sketch { Outer = SketchLoop.Polygon(new List<Vec2> { new(0, 0), new(4, 2), new(4, 0), new(0, 3) }) };
     Check("self-intersecting outline is refused", bow.Validate().Any(i => i.Message.Contains("cross")), string.Join("; ", bow.Validate().Select(i => i.Message)));
@@ -650,8 +654,8 @@ Section("Door and window creator (DW-01..06)");
     Check("inferred sizes say so", ev.Provenance["Width"] == Provenance.Inferred);
     Check("measurements kept", Math.Abs(ev.Width - 3) < 1e-12);
     capWin.Save(doc, 0);
-    doc.Edit("evidence", pr => pr.Evidence.Add(ev));
-    var wi = OpeningCreator.Place(doc, "Captured DH", "Captured", wallE.Id, ev.Center, ev.Sill, ev.Id);
+    var wi = OpeningCreator.Place(doc, "Captured DH", "Captured", wallE.Id, ev.Center, ev.Sill, ev);
+    Check("evidence added with the placement", doc.Project.Evidence.Count == 1);
     Check("placed window links its evidence", doc.Project.Find<FamilyInstance>(wi.Id)!.EvidenceId == ev.Id);
     Check("evidence current while the scan is", !ev.IsStale(doc.Project));
     doc.Edit("rescan", pr => pr.Scans[0].Checksum = "def456");

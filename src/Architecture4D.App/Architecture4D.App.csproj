@@ -15,7 +15,14 @@
     <AssemblyTitle>Architecture 4D</AssemblyTitle>
     <Product>Architecture 4D</Product>
     <Version>0.1.0</Version>
+    <ApplicationIcon>Assets\Architecture4D.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Brand art: sized-down copies of the originals in assets/branding. -->
+    <Resource Include="Assets\logo-mark.png" />
+    <Resource Include="Assets\logo-wordmark.png" />
+    <Resource Include="Assets\Architecture4D.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Architecture4D.Core\Architecture4D.Core.csproj" />
   </ItemGroup>

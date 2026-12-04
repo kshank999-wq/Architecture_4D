@@ -14,6 +14,7 @@ using Architecture4D.Core.Geometry;
 using Architecture4D.Core.Interiors;
 using Architecture4D.Core.Interop;
 using Architecture4D.Core.Model;
+using Architecture4D.Core.Openings;
 using Architecture4D.Core.Render;
 using Architecture4D.Core.Schedules;
 using Architecture4D.Core.Units;
@@ -34,6 +35,9 @@ public partial class MainWindow : Window
     private bool _model3DStale = true;
     private bool _refreshingLevels;
     private IReadOnlyList<Vec3> _cloud = Array.Empty<Vec3>();
+    /// <summary>The loaded scan with its colour and intensity, for capturing doors and windows.</summary>
+    private IReadOnlyList<ScanPoint> _scanPoints = Array.Empty<ScanPoint>();
+    private Guid? _scanId;
     private readonly List<(CivilLink link, CivilData data)> _civil = new();
     internal SunSettings Sun { get; set; } = new(40.0, -105.0, new DateTime(DateTime.Now.Year, 6, 21, 15, 0, 0), -6);
 
@@ -124,7 +128,7 @@ public partial class MainWindow : Window
     {
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "STAIR", "ROOM", "LEVEL", "GRID",
-        "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR",
+        "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "LINKCIVIL", "REFRESHCIVIL", "PUBLISHCIVIL", "AUDIT", "COMMANDS", "ABOUT",
@@ -194,9 +198,14 @@ public partial class MainWindow : Window
                 case "CUTLIST": ShowSchedule(Schedules.CaseworkCutList(_doc)); break;
                 case "PAINT": ShowSchedule(Schedules.WallsAndPaint(_doc)); break;
                 case "CREATOR": new FurnitureCreatorWindow(this, _doc).ShowDialog(); break;
+                case "OPENINGCREATOR": OpenOpeningCreator(); break;
+                case "CAPTURE":
+                    if (_scanPoints.Count == 0) { Log("Load a scan first (CLOUD). Without one, use the door and window creator to model it by hand."); break; }
+                    StartTool(cmd, "Click the wall the door or window is in.", null);
+                    break;
 
                 case "CLOUD": LoadCloud(); break;
-                case "CLOUDCLEAR": _cloud = Array.Empty<Vec3>(); Plan.ShowCloud(_cloud); _model3DStale = true; if (ViewTabs.SelectedIndex == 1) Show3D(); break;
+                case "CLOUDCLEAR": _cloud = Array.Empty<Vec3>(); _scanPoints = Array.Empty<ScanPoint>(); _scanId = null; Plan.ShowCloud(_cloud); _model3DStale = true; if (ViewTabs.SelectedIndex == 1) Show3D(); break;
                 case "RENDER": case "SUN": new RenderWindow(this, _doc).ShowDialog(); break;
                 case "PLAN": ViewTabs.SelectedIndex = 0; break;
                 case "3D": ViewTabs.SelectedIndex = 1; break;
@@ -257,6 +266,33 @@ public partial class MainWindow : Window
             TypeSelector.SelectedIndex = i;
     }
 
+    /// <summary>Starts the door or window tool with a family's type chosen, for the creator.</summary>
+    internal void StartPlacingOpening(string family, string type)
+    {
+        var fam = _doc.Project.Library.Find(family);
+        Run(fam?.Category == Category.Windows ? "WINDOW" : "DOOR", Array.Empty<string>());
+        if (TypeSelector.ItemsSource is List<TypeChoice> list && list.FindIndex(c => c.Family == family && c.Type == type) is var i and >= 0)
+            TypeSelector.SelectedIndex = i;
+    }
+
+    /// <summary>The creator: on the selected creator-made door or window if there is one, else a new design.</summary>
+    private void OpenOpeningCreator()
+    {
+        var selected = Plan.Selection.Count == 1 ? _doc.Project.Find(Plan.Selection.First()) as FamilyInstance : null;
+        var fam = selected != null ? _doc.Project.Library.Find(selected.Family) : null;
+        if (fam?.Assembly != null)
+        {
+            var own = _doc.Project.Families.FirstOrDefault(f => f.Name == fam.Name) ?? fam;
+            DoorWindowCreatorWindow.Edit(this, _doc, own, selected).ShowDialog();
+        }
+        else
+        {
+            if (selected != null && fam != null && fam.Category is Category.Doors or Category.Windows)
+                Log($"{fam.Name} is a library family, not made in the creator; starting a new design.");
+            DoorWindowCreatorWindow.New(this, _doc).ShowDialog();
+        }
+    }
+
     private void EndTool()
     {
         _tool = null;
@@ -305,6 +341,16 @@ public partial class MainWindow : Window
                 }
                 picks.Add(m);
                 break;
+
+            case "CAPTURE":
+            {
+                var (wall, _) = NearestWall(m, lvl.Id);
+                if (wall == null) { Status("Click on a wall."); return; }
+                EndTool();
+                var scan = _scanId is { } sid ? _doc.Project.Scans.FirstOrDefault(s => s.Id == sid) : null;
+                DoorWindowCreatorWindow.Capture(this, _doc, wall, _scanPoints, scan).ShowDialog();
+                break;
+            }
 
             case "DOOR": case "WINDOW":
             {
@@ -476,13 +522,21 @@ public partial class MainWindow : Window
         var path = dlg.FileName;
         long size = new FileInfo(path).Length;
         int stride = (int)Math.Max(1, size / 200_000_000); // keep roughly ten million points in memory at most
-        _cloud = await Task.Run(() => PointReader.Read(path, stride));
+        _scanPoints = await Task.Run(() => OpeningCapture.ReadPoints(path, stride));
+        _cloud = _scanPoints.Select(q => q.Position).ToList();
         var sum = await Task.Run(() => CivilSurveyReader.Checksum(path));
+        var link = new ScanLink { Name = Path.GetFileNameWithoutExtension(path), SourcePath = path, Checksum = sum, PointCount = _cloud.Count };
         _doc.Edit("reference scan", p =>
         {
-            p.Scans.RemoveAll(s => string.Equals(s.SourcePath, path, StringComparison.OrdinalIgnoreCase));
-            p.Scans.Add(new ScanLink { Name = Path.GetFileNameWithoutExtension(path), SourcePath = path, Checksum = sum, PointCount = _cloud.Count });
+            // a scan already linked keeps its id and registration, so captures from it stay linked
+            if (p.Scans.FirstOrDefault(s => string.Equals(s.SourcePath, path, StringComparison.OrdinalIgnoreCase)) is { } old)
+            {
+                old.Checksum = sum; old.PointCount = _cloud.Count;
+                link = old;
+            }
+            else p.Scans.Add(link);
         });
+        _scanId = link.Id;
         Plan.ShowCloud(_cloud);
         _model3DStale = true;
         if (ViewTabs.SelectedIndex == 1) Show3D();

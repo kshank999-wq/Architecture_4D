@@ -1,9 +1,10 @@
-<Window x:Class="Architecture4D.App.MainWindow"
+﻿<Window x:Class="Architecture4D.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:icons="clr-namespace:Architecture4D.App.Icons"
         xmlns:views="clr-namespace:Architecture4D.App.Views"
         Title="Architecture 4D" Height="860" Width="1440"
+        Icon="/Assets/Architecture4D.ico"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBrush}"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
@@ -145,6 +146,22 @@
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchColumn" Width="26" Height="26" Margin="0,2,0,4"/>
                                     <TextBlock Text="Column" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Openings" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="OPENINGCREATOR" ToolTip="Door and window creator: design a parametric door or window from presets, or edit the selected one" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchOpeningCreator" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Creator" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CAPTURE" ToolTip="Capture a door or window from the scan: click its wall, then two corners on the scan" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCapture" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Capture" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>

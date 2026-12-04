@@ -12,6 +12,23 @@ public readonly record struct SketchSegment(Vec2 Start, Vec2 End, double Bulge =
     public bool IsArc => Math.Abs(Bulge) > 1e-9;
 
     /// <summary>Points along the segment, from Start, without End; arcs are split to at most <paramref name="maxAngleDeg"/> each.</summary>
+    /// <summary>
+    /// The arc from <paramref name="start"/> through <paramref name="through"/> to <paramref name="end"/>, the way an
+    /// arc is traced with three clicks. Three points in a line give a straight segment.
+    /// </summary>
+    public static SketchSegment FromThreePoints(Vec2 start, Vec2 through, Vec2 end)
+    {
+        double cross = (through - start).Cross(end - start);
+        double chord = start.DistanceTo(end);
+        if (chord < 1e-12 || Math.Abs(cross) < 1e-9 * chord * chord) return new SketchSegment(start, end, 0);
+        // the inscribed angle at "through" is half the arc's complement: bulge = tan(sweep / 4)
+        var a = start - through; var b = end - through;
+        double inscribed = Math.Atan2(Math.Abs(a.Cross(b)), a.Dot(b)); // angle start-through-end, 0..pi
+        double sweep = 2 * (Math.PI - inscribed);
+        // "through" left of start->end (cross > 0) is a counter-clockwise arc: positive bulge
+        return new SketchSegment(start, end, Math.Sign(cross) * Math.Tan(sweep / 4));
+    }
+
     public IEnumerable<Vec2> Flatten(double maxAngleDeg = 7.5)
     {
         yield return Start;

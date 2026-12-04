@@ -1,8 +1,80 @@
 # Door and window creator
 
-This implements the *Architecture 4D Door and Window Creator* spec in the core library
-(`src/Architecture4D.Core/Openings/`). The core runs and is tested on Linux. The creator's WPF
-window (canvas, catalog panel, inspector) is not built yet; everything it needs is below.
+This implements the *Architecture 4D Door and Window Creator* spec in two places:
+
+- **The core library** (`src/Architecture4D.Core/Openings/`) does the work. It runs and is tested
+  on Linux.
+- **The creator window** in the desktop program (`src/Architecture4D.App/Views/`) is the screen
+  you use it from. It compiles in CI but has not yet been run on Windows.
+
+## The creator window
+
+Open it from the ribbon: **Architecture › Openings**.
+
+- **Creator** (`OPENINGCREATOR`) starts a new design. If one creator-made door or window is
+  selected, it opens that family instead, with its scan capture shown underneath.
+- **Capture** (`CAPTURE`) needs a scan loaded with `CLOUD`. Click the wall the opening is in. The
+  window opens on that wall's scan, drawn in elevation.
+
+**Header.** It shows:
+
+- the Architecture 4D logo;
+- the family name;
+- a status chip: NEW, REVISION n, FROM SCAN, UNVERIFIED or SCAN CHANGED;
+- the **Save to project** and **Save and place** buttons.
+
+**Canvas (left).** It has three views:
+
+- **Elevation**, drawn over the scan snapshot;
+- **Plan**, with swing arcs and sliding arrows;
+- **3D**, with the design placed in a short wall of its own so the cut, casing and sill show in
+  context.
+
+The design is drawn with dimensions, and hovering names the part under the cursor. The wheel
+zooms; the right or middle button pans.
+
+**Tracing.** These tools work on the canvas:
+
+- **Trace outline:** click the corners. **Arc** makes the next segment a three-click arc. Click
+  the first point, double-click or press Enter to close; Esc cancels.
+- **Trace panes:** trace each pane, then **Apply panes**.
+- The **Scan** checkbox shows or hides the snapshot.
+
+**Panels (right).**
+
+- **Capture** (capture only): pick the two corners, then say what they are the corners of.
+  - It shows the measurements, confidence, edge support and warnings.
+  - It then starts a design from a preset, sized from the capture.
+- **Catalog:** the presets, with thumbnails drawn by the generator, searchable and filtered by
+  doors or windows.
+- **Design:** the settings that change what is built:
+  - operation, shape and arch rule;
+  - for doors, panel style, the panel grid (`PP PP PP`) and row heights;
+  - for windows, the grille;
+  - casing, threshold, sill, stool and apron;
+  - hardware, placed on anchors.
+- **Parameters:**
+  - the type picker, with **New** and **Duplicate**;
+  - every parameter, grouped, with formulas shown worked out;
+  - a tag beside each value from a capture: *measured*, *inferred* or *manual*.
+- **Checks:** errors and warnings naming the parameter at fault, derived sizes, and the capture
+  record.
+
+**When a design doesn't build.** The canvas keeps showing the last design that built, faded, with
+the reason in a red banner. A design that doesn't build is never saved.
+
+**Saving.** **Save to project** has some safeguards:
+
+- it refuses a name already in use by another family;
+- before changing a family that is already placed, it shows which instances the change affects;
+- it refuses to overwrite a newer revision.
+
+**Save and place** puts a captured opening exactly where it was measured, in one undo step, and
+records the capture with it. Without a capture, it starts the Door or Window tool with the new type
+chosen.
+
+**What it doesn't do yet.** Edits inside the creator have no undo of their own; saving is the undo
+step in the project.
 
 ## What a creator-made family is
 
@@ -162,8 +234,8 @@ fault, and `Resize` offers the nearest size that does build.
 
 ## Not done yet
 
-- **The creator's WPF window:** canvas, catalog panel, inspector and the trace tools on the
-  snapshot.
+- **Run the creator window on Windows.** It compiles but has not been opened.
+- **Undo inside the creator, and snapping** to scan edges while tracing.
 - **Phase 5:** assisted detection of edges, panels and glazing from the scan.
 - **Exports:**
   - IFC export of creator families as `IfcDoor` and `IfcWindow` with their parts. Today they
