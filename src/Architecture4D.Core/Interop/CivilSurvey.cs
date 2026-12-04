@@ -8,13 +8,14 @@ namespace Architecture4D.Core.Interop;
 
 /// <summary>
 /// A read-only link to a Civil Survey 4D drawing (INT-01, INT-03). The survey and civil design
-/// stay the civil team's: this program reads the drawing's .cs4d companion, never writes it, and
+/// stay the civil team's: this program reads the drawing's .cs4d (the single-file drawing, or an older
+/// drawing's JSON companion), never writes it, and
 /// records the file's checksum so a change on the civil side is noticed rather than assumed.
 /// </summary>
 public sealed class CivilLink
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    /// <summary>Path to the civil drawing (.dxf) or straight to its .cs4d companion.</summary>
+    /// <summary>Path to the civil drawing: its .cs4d, or an older drawing's .dxf with the .cs4d companion beside it.</summary>
     public string Path { get; set; } = "";
     /// <summary>SHA-256 of the .cs4d when it was last read.</summary>
     public string? Checksum { get; set; }
@@ -86,9 +87,48 @@ public static class CivilSurveyReader
         return Convert.ToHexString(SHA256.HashData(s));
     }
 
+    /// <summary>What Civil Survey 4D writes in the manifest of a single-file drawing.</summary>
+    public const string DrawingFormat = "CivilSurvey4D.Drawing";
+    /// <summary>The newest single-file drawing version this reads.</summary>
+    public const int DrawingVersion = 1;
+
+    /// <summary>
+    /// The drawing's data as JSON. Civil Survey 4D saves a drawing as one .cs4d: a zip holding manifest.json,
+    /// drawing.dxf and data.json. An older drawing's .cs4d is the JSON itself, beside its .dxf. Both are read.
+    /// </summary>
+    public static string ReadDataJson(string path)
+    {
+        if (!IsZip(path)) return File.ReadAllText(path);
+
+        using var zip = System.IO.Compression.ZipFile.OpenRead(path);
+        var manifest = zip.GetEntry("manifest.json") ?? throw new InvalidDataException("not a Civil Survey 4D drawing: it has no manifest");
+        using (var m = manifest.Open())
+        {
+            using var doc = JsonDocument.Parse(m);
+            string format = doc.RootElement.TryGetProperty("Format", out var f) ? f.GetString() ?? "" : "";
+            int version = doc.RootElement.TryGetProperty("Version", out var v) && v.TryGetInt32(out int n) ? n : 0;
+            if (format != DrawingFormat) throw new InvalidDataException($"not a Civil Survey 4D drawing (it is \"{format}\")");
+            if (version < 1 || version > DrawingVersion)
+                throw new InvalidDataException($"the civil drawing is version {version}; this Architecture 4D reads up to {DrawingVersion}. Update Architecture 4D.");
+        }
+
+        // A drawing with nothing but linework has no data.json: it has no points, surfaces or solids to give.
+        var data = zip.GetEntry("data.json");
+        if (data == null) return "{}";
+        using var r = new StreamReader(data.Open());
+        return r.ReadToEnd();
+    }
+
+    private static bool IsZip(string path)
+    {
+        using var f = File.OpenRead(path);
+        Span<byte> head = stackalloc byte[4];
+        return f.Read(head) == 4 && head[0] == (byte)'P' && head[1] == (byte)'K' && head[2] == 3 && head[3] == 4;
+    }
+
     public static CivilData Read(string companionPath)
     {
-        var json = File.ReadAllText(companionPath);
+        var json = ReadDataJson(companionPath);
         var doc = JsonSerializer.Deserialize<DocDto>(json, Options) ?? throw new InvalidDataException("not a Civil Survey 4D companion file");
         var data = new CivilData { Units = doc.Units ?? "Feet", Checksum = Checksum(companionPath) };
         double scale = (doc.Units ?? "").StartsWith("Met", StringComparison.OrdinalIgnoreCase) ? Units.Length.FeetPerMetre : 1;

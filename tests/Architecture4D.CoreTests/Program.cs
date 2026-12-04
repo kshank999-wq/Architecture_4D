@@ -362,6 +362,28 @@ Section("Civil Survey 4D link (INT-01, INT-04, PRD-03)");
     Check("first refresh reads", CivilSurveyReader.Refresh(link) != null && link.Checksum == before);
     Check("unchanged file is not re-read", CivilSurveyReader.Refresh(link) == null);
 
+    // Civil Survey 4D now saves a drawing as one .cs4d: a zip of manifest.json, drawing.dxf and data.json.
+    var single = Tmp("site-single.cs4d");
+    File.Delete(single);
+    using (var zip = System.IO.Compression.ZipFile.Open(single, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+            w.Write("{ \"Format\": \"CivilSurvey4D.Drawing\", \"Version\": 1, \"SavedBy\": \"Civil Survey 4D\" }");
+        using (var w = new StreamWriter(zip.CreateEntry("drawing.dxf").Open())) w.Write("0\nEOF\n");
+        using (var w = new StreamWriter(zip.CreateEntry("data.json").Open())) w.Write(File.ReadAllText(cs4d));
+    }
+    var fromSingle = CivilSurveyReader.Read(single);
+    Check("a single-file civil drawing is read", fromSingle.Points.Count == 25 && fromSingle.Surfaces.Count == 1);
+    Check("  and its checksum is the file's", fromSingle.Checksum == CivilSurveyReader.Checksum(single));
+    var newer = Tmp("site-newer.cs4d");
+    File.Delete(newer);
+    using (var zip = System.IO.Compression.ZipFile.Open(newer, System.IO.Compression.ZipArchiveMode.Create))
+    using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+        w.Write("{ \"Format\": \"CivilSurvey4D.Drawing\", \"Version\": 2 }");
+    bool refused;
+    try { CivilSurveyReader.Read(newer); refused = false; } catch (InvalidDataException) { refused = true; }
+    Check("a civil drawing from a newer version is refused, not misread", refused);
+
     var loc = new ProjectLocation { SurveyPointOfOrigin = new Vec3(5000, 10000, 100), AngleToNorth = 30 };
     var sp = loc.ToSurvey(new Vec3(12.3, -4.5, 6));
     var back = loc.FromSurvey(sp);

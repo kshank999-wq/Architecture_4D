@@ -86,9 +86,12 @@ repositories reference. Until then, a change to the shared look should be made i
 
 ## Civil Survey 4D link
 
-- **Architecture reads civil data.** `CivilLink` points at a `.dxf` or `.cs4d` file. The companion
-  JSON is read with a SHA-256 checksum, and it is only re-read when that checksum changes. The
-  civil file is never written; a test checks this.
+- **Architecture reads civil data.** `CivilLink` points at a civil drawing's `.cs4d`. That file is
+  usually the single-file drawing: a zip of `manifest.json`, `drawing.dxf` and `data.json`, and
+  `data.json` is what gets read. It can also be an older drawing's JSON companion, which sits beside
+  its `.dxf`. Both kinds are read. A drawing from a newer version is refused.
+  - The file is checksummed with SHA-256, and re-read only when the checksum changes.
+  - The civil file is never written; a test checks this.
 - **Architecture publishes to civil.** `CoordinationPackage` writes `<name>.a4d-civil.json`, which
   holds:
   - the ground-floor footprint and finished-floor elevations, in survey coordinates;
