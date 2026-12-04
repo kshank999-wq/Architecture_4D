@@ -27,6 +27,11 @@ public static class FamilyGeometry
     /// </summary>
     public static void Build(FamilyDefinition fam, ResolvedParameters p, Mat4 placement, ElementGeometry g, Guid elementId)
     {
+        if (fam.Assembly != null)
+        {
+            Openings.OpeningGenerator.Build(fam, p, placement, g);
+            if (fam.Parts.Count == 0 && fam.Plan.Count == 0) return;
+        }
         foreach (var part in fam.Parts)
         {
             int count;

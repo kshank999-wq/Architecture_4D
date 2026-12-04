@@ -37,6 +37,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | WALL-03 | Framing generation | Not started | | |
 | WALL-04 | Code-aware templates | Not started | | |
 | FAM-01 | Doors and windows | **Done** (initial library) | 5 door and 5 window families with types, rough openings, frames, swings and sills. Every type is checked by tests. | `Library/families/` |
+| DW-01..06 | Door and window creator | Partial (core done) | Capture from two scan corners, with an evidence record and a calibrated snapshot. 13 door and 14 window presets, panels, glazing, grilles, traced outlines, types, resize rules, stale-safe saving, previews and transactional placement. Lengths are in feet, not the spec's metres. Not yet: the WPF creator window and assisted detection (Phase 5). See DOOR_WINDOW_CREATOR.md. | `Openings/` |
 | ROOF-01 | Roof creator | Partial | Flat (any outline), plus shed, gable, hip, mansard and gambrel on rectangles, with overhangs. The roof sits on its bearing. No general footprints (needs a straight skeleton) and no dormers. | `Roof` |
 | ENV-01 | Floors, ceilings and facade | Partial | Floors and ceilings. No curtain wall or facade system. | |
 | FAM-02 | Family editor | Partial | Declarative JSON families, validation before use, and copy-and-modify. The furniture creator covers furniture. No general visual family editor. | `Families/`, `Interiors/FurnitureCreator.cs` |
@@ -79,7 +80,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 173-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 297-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 

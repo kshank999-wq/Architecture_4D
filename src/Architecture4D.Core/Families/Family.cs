@@ -40,6 +40,8 @@ public sealed class FamilyDefinition
     public List<PlanSymbol> Plan { get; set; } = new();
     public OpeningSpec? Opening { get; set; }
     public LightSpec? Light { get; set; }
+    /// <summary>A door or window made in the creator: when set, its solids and plan come from <see cref="Openings.OpeningGenerator"/>, not <see cref="Parts"/>.</summary>
+    public Openings.OpeningAssembly? Assembly { get; set; }
     /// <summary>Clearance in front of the object, for clash and accessibility checks (ID-03).</summary>
     public string? FrontClearance { get; set; }
 

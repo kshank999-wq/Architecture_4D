@@ -25,6 +25,10 @@ public sealed class FamilyInstance : Element
     public bool FacingFlipped { get; set; }
     /// <summary>Columns: the level the top attaches to; null uses the family's Height.</summary>
     public Guid? TopLevelId { get; set; }
+    /// <summary>The scan capture this door or window was made from, if any (<see cref="Project.Evidence"/>).</summary>
+    public Guid? EvidenceId { get; set; }
+    /// <summary>The family's revision when this was placed or last upgraded.</summary>
+    public int? FamilyRevision { get; set; }
 
     /// <summary>The family's category, recorded when the instance is placed (see <see cref="Create"/>).</summary>
     public Category FamilyCategory { get; set; } = Category.GenericModels;

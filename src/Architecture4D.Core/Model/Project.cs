@@ -68,6 +68,8 @@ public sealed class Project
     public List<FamilyDefinition> Families { get; set; } = new();
     public List<CivilLink> CivilLinks { get; set; } = new();
     public List<ScanLink> Scans { get; set; } = new();
+    /// <summary>What door and window captures measured from scans, linked from the instances they made (DW-02).</summary>
+    public List<Openings.OpeningEvidence> Evidence { get; set; } = new();
     public List<AuditEntry> Audit { get; set; } = new();
 
     [JsonIgnore] private FamilyLibrary? _library;

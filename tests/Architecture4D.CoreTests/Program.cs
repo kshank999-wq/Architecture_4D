@@ -7,6 +7,7 @@ using Architecture4D.Core.Geometry;
 using Architecture4D.Core.Interiors;
 using Architecture4D.Core.Interop;
 using Architecture4D.Core.Model;
+using Architecture4D.Core.Openings;
 using Architecture4D.Core.Parameters;
 using Architecture4D.Core.Render;
 using Architecture4D.Core.Schedules;
@@ -432,6 +433,249 @@ Section("As-built extraction (ASB-01, SCAN-04)");
     var xyz = Tmp("cloud.xyz");
     File.WriteAllLines(xyz, cloud.Take(100).Select(q => FormattableString.Invariant($"{q.X} {q.Y} {q.Z}")));
     Check("XYZ reader", PointReader.Read(xyz).Count == 100);
+}
+
+// ------------------------------------------------------------------ door and window creator (DW-01..06)
+Section("Door and window creator (DW-01..06)");
+{
+    const double In = 1.0 / 12;
+    // ---- sketch: arcs, tracing, validation ----
+    var arc = new SketchSegment(new Vec2(1, 0), new Vec2(-1, 0), 1); // a CCW semicircle through (0,1)
+    var flat = arc.Flatten(5);
+    Check("bulge 1 is a semicircle", flat.All(q => Math.Abs(q.Length - 1) < 1e-9) && flat.Max(q => q.Y) > 0.99);
+    var bow = new Sketch { Outer = SketchLoop.Polygon(new List<Vec2> { new(0, 0), new(4, 2), new(4, 0), new(0, 3) }) };
+    Check("self-intersecting outline is refused", bow.Validate().Any(i => i.Message.Contains("cross")), string.Join("; ", bow.Validate().Select(i => i.Message)));
+    var traced = Sketch.Trace(Sketch.Simplify(new List<Vec2> { new(0, 0), new(1, 0.001), new(2, 0), new(2, 3), new(0, 3), new(0.0001, 0.0001) }, 0.01), 0.01);
+    Check("trace closes and simplifies", traced.Segments.Count == 4, traced.Segments.Count.ToString());
+
+    // ---- acceptance 1: 36x80 six-panel oak with casing and lever, duplicated as 32x80 ----
+    var door = OpeningCreator.FromPreset("door-6-panel", "Six Panel Oak", "36 x 80");
+    door.Set("Leaf Material", "Wood - Oak");
+    var L36 = door.Evaluate();
+    Check("six-panel door builds", L36.IsValid, string.Join("; ", L36.Diagnostics));
+    Check("six panels", L36.Pieces.Count(x => x.Component == "Panels" && !x.Name.EndsWith("field")) == 6, L36.Pieces.Count(x => x.Component == "Panels").ToString());
+    Check("raised fields", L36.Pieces.Count(x => x.Name.EndsWith("field")) == 6);
+    Check("casing both faces", L36.Pieces.Count(x => x.Component == "Casing") == 2);
+    Check("lever on both faces", L36.Pieces.Count(x => x.Name.EndsWith("Lever")) == 6);
+    Check("three hinges", L36.Pieces.Count(x => x.Name.EndsWith("Hinge")) == 3);
+    Near("lever 36\" above the leaf bottom", L36.Anchors["Leaf Lever"].Z - L36.Anchors["Leaf latch edge"].Z, 3, 1e-9);
+    double panel36 = L36.Derived["Panel Width"];
+    var g36 = door.Preview();
+    Check("door meshes in oak", g36.Meshes.ContainsKey("Wood - Oak") && g36.Meshes.ContainsKey("Stainless Steel"));
+    Check("swing arc in plan", g36.Plan.Any(c => c.Style == PlanStyle.Swing));
+    door.DuplicateType("36 x 80", "32 x 80", ("Width", "32\""));
+    var L32 = door.Evaluate("32 x 80");
+    Check("32x80 type regenerates", L32.IsValid, string.Join("; ", L32.Diagnostics));
+    Near("stiles keep their width; panels take the 4\"", L32.Derived["Panel Width"], panel36 - 2 * In, 1e-9);
+    var L36again = door.Evaluate("36 x 80");
+    Near("original type unchanged", L36again.Derived["Panel Width"], panel36, 1e-12);
+    Near("original still 36\"", door.Resolve("36 x 80").Num("Width"), 3, 1e-12);
+    Near("lever stays 36\" up on the narrow type", L32.Anchors["Leaf Lever"].Z - L32.Anchors["Leaf latch edge"].Z, 3, 1e-9);
+    Near("lever stays 2 3/4\" in from the latch edge", L32.Anchors["Leaf latch edge"].X - L32.Anchors["Leaf Lever"].X, 2.75 * In, 1e-9);
+
+    // ---- impossible requests are errors naming the parameter, not distortions ----
+    door.UseType("36 x 80");
+    door.Set("Stile Width", "20\"");
+    var bad = door.Evaluate();
+    Check("stiles too wide is refused", !bad.IsValid && bad.Diagnostics.Any(d => d.Parameter == "Stile Width"), string.Join("; ", bad.Diagnostics));
+    door.Set("Stile Width", "4 1/2\"");
+    var rz = door.Resize(1.0, 80 * In);
+    Check("resize to 12\" refused", !rz.Applied);
+    Check("nearest valid width offered", rz.NearestWidth is > 1.0 and < 3.0 && door.Evaluate().IsValid, $"{rz.NearestWidth}");
+    Check("refused resize leaves the type alone", Math.Abs(door.Resolve().Num("Width") - 3) < 1e-12, $"{door.Resolve().Num("Width")} {rz.Width}");
+    var ok = door.Resize(34 * In, 82 * In);
+    Check("valid resize applies", ok.Applied && Math.Abs(door.Resolve().Num("Height") - 82 * In) < 1e-12);
+    door.Resize(3, 80 * In);
+
+    // ---- other door operations ----
+    foreach (var id in new[] { "door-flush", "door-french", "door-sliding-glass", "door-pocket", "door-bifold", "door-louvered", "door-half-glass", "door-arched-entry" })
+    {
+        var c = OpeningCreator.FromPreset(id, id);
+        var l = c.Evaluate();
+        var g = c.Preview();
+        Check($"{id} builds", l.IsValid && g.Meshes.Count > 0 && g.Plan.Count > 0, string.Join("; ", l.Diagnostics));
+    }
+    var french = OpeningCreator.FromPreset("door-french", "French").Evaluate();
+    Check("French pair: two swings, one lever set", french.Plan.Count(c => c.Style == PlanStyle.Swing) == 2 && french.Pieces.Count(x => x.Name.EndsWith("Lever")) == 6);
+    var sliding = OpeningCreator.FromPreset("door-sliding-glass", "Slider").Evaluate();
+    Check("sliding door: panels on two tracks", sliding.Pieces.Where(x => x.Component == "Leaf").Select(x => x.Y0 < 0).Distinct().Count() == 2);
+    var side = OpeningCreator.FromPreset("door-full-glass", "Entry").Set("Sidelight Width", "12\"").Set("Transom Height", "14\"");
+    var sl = side.Evaluate();
+    Check("sidelights and transom glazed", sl.IsValid && sl.Panes.Count == 4, $"{sl.Panes.Count} panes; " + string.Join("; ", sl.Diagnostics));
+    Near("rough width includes the sidelights", side.Resolve().Num("Rough Width"), 3 + 2 * 0.75 * In + 2 * (1 + 0.75 * In) + 0.5 * In, 1e-9);
+
+    // ---- acceptance 2: arched window, traced head, sill, three-column grille; resize keeps the arch rule ----
+    foreach (var rule in new[] { ArchRule.FixedRise, ArchRule.ProportionalRise })
+    {
+        var win = OpeningCreator.FromPreset("win-arched", "Arched " + rule);
+        win.Change(a => { a.ArchRule = rule; a.Grille = GrillePattern.Rectangular; });
+        win.Set("Grille Columns", 3).Set("Grille Rows", 1).Set("Width", "36\"").Set("Height", "60\"").Set("Arch Rise", "8\"").Set("Arch Rise Ratio", 8.0 / 36);
+        var before = win.Evaluate();
+        Check($"{rule}: arched window builds", before.IsValid, string.Join("; ", before.Diagnostics));
+        Near($"{rule}: rise 8\" at 36\"", before.Derived["Arch Rise"], 8 * In, 1e-9);
+        Check($"{rule}: sill built", before.Pieces.Any(x => x.Component == "Sill"));
+        Check($"{rule}: two muntins (three columns)", before.Grille.Count == 2, before.Grille.Count.ToString());
+        var r = win.Resize(48 * In, 60 * In);
+        var after = win.Evaluate();
+        Check($"{rule}: widened to 48\"", r.Applied && after.IsValid, string.Join("; ", after.Diagnostics));
+        Near($"{rule}: rise after resize", after.Derived["Arch Rise"], rule == ArchRule.FixedRise ? 8 * In : 8.0 / 36 * 4, 1e-9);
+        Check($"{rule}: still three columns", after.Grille.Count == 2);
+        var pane = after.Panes[0];
+        bool inside = after.Grille.All(gb => gb.Bar.All(q => Inside(pane, q)));
+        Check($"{rule}: every muntin inside its pane", inside);
+        var outline = after.Outline;
+        Check($"{rule}: every piece of the unit inside the outline",
+              after.Pieces.Where(x => x.Component is "Frame" or "Glazing" or "Grille").All(x => x.Outline.All(q => Inside(outline, q))));
+        Near($"{rule}: outline 48\" wide", outline.Max(q => q.X) - outline.Min(q => q.X), 4, 1e-9);
+        Near($"{rule}: head still 60\" up from the sill", outline.Max(q => q.Y) - outline.Min(q => q.Y), 5, 1e-9);
+    }
+    var tooHigh = OpeningCreator.FromPreset("win-arched", "Steep").Set("Arch Rise", "30\"");
+    Check("arch rise over half the width is an error naming it", tooHigh.Evaluate().Diagnostics.Any(d => d.Severity == Severity.Error && d.Parameter == "Arch Rise"));
+
+    // traced custom outline: a gothic-ish head drawn at one aspect, then stretched
+    var tracer = OpeningCreator.FromPreset("win-fixed", "Traced");
+    var head = new SketchLoop(new[]
+    {
+        new SketchSegment(new Vec2(-1.5, 0), new Vec2(1.5, 0), 0),
+        new SketchSegment(new Vec2(1.5, 0), new Vec2(1.5, 4), 0),
+        new SketchSegment(new Vec2(1.5, 4), new Vec2(-1.5, 4), 0.3),
+        new SketchSegment(new Vec2(-1.5, 4), new Vec2(-1.5, 0), 0),
+    });
+    Check("traced outline accepted", tracer.TraceOutline(head).Count == 0);
+    var tl = tracer.Evaluate();
+    Check("traced window builds", tl.IsValid, string.Join("; ", tl.Diagnostics));
+    Near("traced height includes the bulge", tracer.Resolve().Num("Height"), 4 + 0.3 * 1.5, 1e-6);
+    tracer.Set("Width", "48\"");
+    Check("stretching curved trace warns", tracer.Evaluate().Diagnostics.Any(d => d.Severity == Severity.Warning && d.Message.Contains("traced")));
+
+    // ---- windows by operation ----
+    foreach (var pr in OpeningPresets.All.Where(x => x.Kind == OpeningKind.Window))
+    {
+        var c = OpeningCreator.FromPreset(pr.Id, pr.Id);
+        var l = c.Evaluate();
+        Check($"{pr.Id} builds", l.IsValid && c.Preview().Meshes.ContainsKey("Glass"), string.Join("; ", l.Diagnostics));
+    }
+    var dh = OpeningCreator.FromPreset("win-double-hung-colonial", "DH").Evaluate();
+    Check("double hung: two sashes, lock at the meeting rail", dh.Pieces.Count(x => x.Component == "Sash") == 2 && dh.Anchors.ContainsKey("Unit 1 SashLock"));
+    Check("colonial grille on both sashes", dh.Grille.Select(gb => gb.Pane).Distinct().Count() == 2);
+    var twin = OpeningCreator.FromPreset("win-twin-casement", "Twin").Evaluate();
+    Check("twin casement: one frame, a mullion, two sashes", twin.Pieces.Count(x => x.Component == "Frame") == 1 && twin.Pieces.Count(x => x.Component == "Mullions") == 1 && twin.Pieces.Count(x => x.Component == "Sash") == 2);
+    var dbl = OpeningCreator.FromPreset("win-fixed", "IGU").Evaluate();
+    Check("two glass layers", dbl.Pieces.Count(x => x.Component == "Glazing" && x.Material == "Glass") == 2);
+
+    // ---- saving, stale revisions, type-edit preview, placement in a wall ----
+    var p = Project.CreateNew();
+    var doc = new Document(p);
+    var lvl = p.Levels[0];
+    var wallE = new Wall { LevelId = lvl.Id, Start = new Vec2(0, 0), End = new Vec2(20, 0), Assembly = "Generic - 8\" Concrete", Height = 10, Name = "South" };
+    doc.Edit("wall", pr => pr.Elements.Add(wallE));
+    int rev = door.Save(doc, 0);
+    Check("saved as revision 1", rev == 1 && doc.Project.Library.Find("Six Panel Oak")?.Assembly != null);
+    Throws<StaleRevisionException>("stale save refused", () => OpeningCreator.SaveFamily(doc.Project, door.Build(), 0));
+    var json = doc.Project.ToJson();
+    var back = Project.FromJson(json).Library.Find("Six Panel Oak");
+    Check("family round-trips through the project file", back?.Assembly?.Cells.Count == 3 && back.Types.ContainsKey("32 x 80"));
+
+    var placed = OpeningCreator.Place(doc, "Six Panel Oak", "36 x 80", wallE.Id, 5);
+    var wg = doc.Geometry(doc.Project.Find<Wall>(wallE.Id)!);
+    Check("door cuts the wall", wg.Quantities.GetValueOrDefault("Opening Area") > 20, wg.Quantities.GetValueOrDefault("Opening Area").ToString());
+    var dg = doc.Geometry(doc.Project.Find<FamilyInstance>(placed.Id)!);
+    Check("placed door generates", dg.Meshes.Count > 0 && dg.Warnings.Count == 0, string.Join("; ", dg.Warnings));
+    Throws<InvalidOperationException>("overlapping placement refused", () => OpeningCreator.Place(doc, "Six Panel Oak", "36 x 80", wallE.Id, 6));
+    Throws<InvalidOperationException>("placement past the wall end refused", () => OpeningCreator.Place(doc, "Six Panel Oak", "36 x 80", wallE.Id, 19.5));
+    Check("refused placements left nothing behind", doc.Project.Elements.OfType<FamilyInstance>().Count() == 1);
+    doc.Undo();
+    Check("placement undoes in one step", !doc.Project.Elements.OfType<FamilyInstance>().Any());
+    doc.Redo();
+    var preview = OpeningCreator.PreviewTypeEdit(doc.Project, "Six Panel Oak", "36 x 80", ("Stile Width", "20\""));
+    Check("type edit preview finds the failing instance", !preview.Safe && preview.Instances.Count == 1, preview.ToString());
+    Check("preview changed nothing", Math.Abs(doc.Project.Library.Find("Six Panel Oak")!.Resolve("36 x 80", null).Num("Stile Width") - 4.5 * In) < 1e-12);
+    var upgraded = OpeningCreator.Edit(doc.Project.Library.Find("Six Panel Oak")!).Set("Rail Width", "5\"").Build();
+    upgraded.Version = 2;
+    var up = OpeningCreator.PreviewUpgrade(doc.Project, upgraded);
+    Check("upgrade preview lists the instance", up.Safe && up.Instances.Count == 1, up.ToString());
+
+    // ---- capture (Phase 1) ----
+    var rnd = new Random(11);
+    var scan = new ScanLink { Name = "South wall scan", Checksum = "abc123" };
+    doc.Edit("scan", pr => pr.Scans.Add(scan));
+    double T = wallE.Thickness(doc.Project);
+    // exterior face at +T/2 with a 36"x48" window hole, sill 3', 8' along
+    var cloud = new List<ScanPoint>();
+    for (int k = 0; k < 60000; k++)
+    {
+        double u = 6 + rnd.NextDouble() * 6, v = 1.5 + rnd.NextDouble() * 6;
+        bool hole = u > 8.5 && u < 11.5 && v > 3 && v < 7;
+        if (hole) continue;
+        cloud.Add(new ScanPoint(new Vec3(u, T / 2 + (rnd.NextDouble() - 0.5) * 0.004, v), 180, 170, 160, true, 900, true));
+    }
+    var cap = OpeningCapture.Capture(doc.Project, wallE, new Vec3(11.5, T / 2, 7), new Vec3(8.5, T / 2, 3), cloud, scan);
+    Check("capture succeeds", cap.Ok, string.Join("; ", cap.Errors));
+    var ev = cap.Evidence!;
+    Near("captured width", ev.Width, 3, 1e-9);
+    Near("captured height", ev.Height, 4, 1e-9);
+    Near("captured sill", ev.Sill, 3, 1e-9);
+    Near("captured centre", ev.Center, 10, 1e-9);
+    Check("picked on the exterior face", ev.Face == 1);
+    Check("well supported edges", ev.EdgeSupport.All(s => s > 0.6) && ev.Confidence > 0.5, string.Join(",", ev.EdgeSupport.Select(s => s.ToString("0.00"))) + " " + string.Join("; ", ev.Warnings));
+    Check("no warnings on a clean capture", ev.Warnings.Count == 0, string.Join("; ", ev.Warnings));
+    var snap = ev.Snapshot!;
+    Check("snapshot is a colour PNG of the crop", snap.Mode == SnapshotMode.Color && Png.Size(snap.Png!) == (snap.PixelWidth, snap.PixelHeight) && snap.PixelWidth == (int)Math.Ceiling(4 * 48.0));
+    var corner = snap.WallToPixel(ev.U0, ev.V1);
+    var model = snap.PixelToModel(corner.X, corner.Y);
+    Check("pixel calibration returns the picked corner", (model - (new Vec3(8.5, 0, 7) + new Vec3(0, wallE.CenterOffset(doc.Project), 0))).Length < 0.01, model.ToString());
+    var cap2 = OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, T / 2, 3), new Vec3(11.5, T / 2, 7), cloud, scan, new OpeningCapture.Options { MakeSnapshot = false });
+    Check("either diagonal gives the same opening", Math.Abs(cap2.Evidence!.U0 - ev.U0) < 1e-12 && Math.Abs(cap2.Evidence.V1 - ev.V1) < 1e-12);
+    Check("degenerate corners refused", !OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, 0, 3), new Vec3(8.51, 0, 7)).Ok);
+    Check("non-finite corner refused", !OpeningCapture.Capture(doc.Project, wallE, new Vec3(double.NaN, 0, 3), new Vec3(9, 0, 7)).Ok);
+    Check("pick off the wall refused", !OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, 5, 3), new Vec3(11.5, 5, 7)).Ok);
+    Check("unregistered scan refused", !OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, 0, 3), new Vec3(11.5, 0, 7), cloud, new ScanLink { Name = "bad", RotationDeg = double.NaN }).Ok);
+    var sparse = OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, T / 2, 3), new Vec3(11.5, T / 2, 7), cloud.Where((_, i) => i % 200 == 0).ToList(), scan).Evidence!;
+    Check("sparse scan warns", sparse.Warnings.Any(w => w.Contains("sparse")), string.Join("; ", sparse.Warnings));
+    var occluded = OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, T / 2, 3), new Vec3(11.5, T / 2, 7), cloud.Where(q => q.Position.X < 11 || q.Position.X > 12).ToList(), scan).Evidence!;
+    Check("occluded edge warns", occluded.Warnings.Any(w => w.Contains("right edge")), string.Join("; ", occluded.Warnings));
+    var shifted = OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, T / 2, 3), new Vec3(11.5, T / 2, 7),
+        cloud.Select(q => q with { Position = q.Position + new Vec3(0, 0.2, 0) }).ToList(), scan).Evidence!;
+    Check("registration mismatch warns", shifted.Warnings.Any(w => w.Contains("registered")), string.Join("; ", shifted.Warnings));
+    var manual = OpeningCapture.Capture(doc.Project, wallE, new Vec3(14, T / 2, 0), new Vec3(17, T / 2, 6.8)).Evidence!;
+    Check("manual capture is unverified", manual.Status == EvidenceStatus.Unverified && manual.Provenance["Width"] == Provenance.Manual);
+
+    OpeningCapture.Classify(ev, BoundaryKind.FrameOutside);
+    var capWin = OpeningCapture.Start(ev, "win-double-hung", "Captured DH");
+    Near("window sized to the frame outside", capWin.Resolve().Num("Width"), 3, 1e-9);
+    Check("sizes recorded as measured", ev.Provenance["Width"] == Provenance.Measured);
+    OpeningCapture.Classify(ev, BoundaryKind.RoughOpening);
+    var capWin2 = OpeningCapture.Start(ev, "win-double-hung", "Captured DH 2");
+    Near("rough opening less shims", capWin2.Resolve().Num("Width"), 3 - 0.5 * In, 1e-9);
+    Check("inferred sizes say so", ev.Provenance["Width"] == Provenance.Inferred);
+    Check("measurements kept", Math.Abs(ev.Width - 3) < 1e-12);
+    capWin.Save(doc, 0);
+    doc.Edit("evidence", pr => pr.Evidence.Add(ev));
+    var wi = OpeningCreator.Place(doc, "Captured DH", "Captured", wallE.Id, ev.Center, ev.Sill, ev.Id);
+    Check("placed window links its evidence", doc.Project.Find<FamilyInstance>(wi.Id)!.EvidenceId == ev.Id);
+    Check("evidence current while the scan is", !ev.IsStale(doc.Project));
+    doc.Edit("rescan", pr => pr.Scans[0].Checksum = "def456");
+    Check("evidence stale once the scan changes", ev.IsStale(doc.Project));
+    var rt = Project.FromJson(doc.Project.ToJson());
+    Check("evidence and snapshot round-trip", rt.Evidence.Count == 1 && rt.Evidence[0].Snapshot?.Png?.Length == ev.Snapshot!.Png!.Length);
+
+    // coloured points from text and LAS
+    var pts = Tmp("rgb.pts");
+    File.WriteAllLines(pts, new[] { "2", "1 2 3 -100 10 20 30", "4 5 6 50 200 100 0" });
+    var rp = OpeningCapture.ReadPoints(pts);
+    Check("PTS colour and intensity read", rp.Count == 2 && rp[1].R == 200 && rp[0].HasIntensity);
+}
+
+static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)
+{
+    if (Polygon.Contains(poly, q)) return true;
+    for (int i = 0; i < poly.Count; i++)
+    {
+        var a = poly[i]; var b = poly[(i + 1) % poly.Count];
+        var ab = b - a; double t = Math.Clamp((q - a).Dot(ab) / Math.Max(1e-18, ab.Dot(ab)), 0, 1);
+        if ((a + ab * t).DistanceTo(q) < 1e-6) return true;
+    }
+    return false;
 }
 
 Console.WriteLine($"\n{passed} passed, {failed} failed");
