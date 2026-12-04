@@ -99,6 +99,12 @@ A creator-made door or window is an ordinary `FamilyDefinition` with an `Assembl
 
 It is a parametric family, not a mesh (DW-05).
 
+## Out of scope
+
+The spec's Phase 5, automatic detection of edges, panels and glazing from the scan, has been dropped.
+The scan is a backdrop: the model is matched to it by eye, through its parameters, and nothing is
+read from the points except the two picked corners.
+
 ## Units
 
 The spec asks for canonical metres. Architecture 4D and Civil Survey 4D both keep every length in
@@ -244,7 +250,6 @@ fault, and `Resize` offers the nearest size that does build.
 
 - **Run the creator window on Windows.** It compiles but has not been opened.
 - **Undo inside the creator.**
-- **Phase 5:** assisted detection of edges, panels and glazing from the scan.
 - **Exports:**
   - IFC export of creator families as `IfcDoor` and `IfcWindow` with their parts. Today they
     export as meshes through the existing exporters.
