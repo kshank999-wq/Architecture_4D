@@ -33,7 +33,14 @@ public sealed record ResizeResult(bool Applied, double Width, double Height, IRe
 /// </summary>
 public sealed class OpeningCreator
 {
-    private readonly FamilyDefinition _f;
+    private FamilyDefinition _f;
+
+    // ---- edit history: the whole design before each edit (a family is a few kilobytes of JSON) ----
+    private readonly record struct Step(string Action, string Json, string ActiveType);
+    private readonly Stack<Step> _undo = new();
+    private readonly Stack<Step> _redo = new();
+    private int _depth;
+    public const int MaxUndo = 200;
 
     public FamilyDefinition Family => _f;
     public OpeningAssembly Assembly => _f.Assembly!;
@@ -93,34 +100,112 @@ public sealed class OpeningCreator
 
     // ------------------------------------------------------------------ design edits
 
-    public OpeningCreator Describe(string text) { _f.Description = text; return this; }
-    public OpeningCreator Change(Action<OpeningAssembly> edit) { edit(Assembly); SyncOpeningSpec(); return this; }
+    // ------------------------------------------------------------------ undo
+
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+    /// <summary>What Undo would take back, for the button's tooltip ("Undo Stile Width").</summary>
+    public string? UndoName => _undo.Count > 0 ? _undo.Peek().Action : null;
+    public string? RedoName => _redo.Count > 0 ? _redo.Peek().Action : null;
+    /// <summary>Raised after every recorded edit, undo and redo.</summary>
+    public event Action? HistoryChanged;
+
+    /// <summary>
+    /// Runs one edit as one undo step. If it throws, the design is put back exactly as it was and nothing is
+    /// recorded; an edit that changes nothing is not recorded either. Edits inside an edit are part of it.
+    /// </summary>
+    public T Edit<T>(string action, Func<T> edit)
+    {
+        if (_depth > 0) return edit();
+        var before = new Step(action, _f.ToJson(), ActiveType);
+        _depth++;
+        T result;
+        try { result = edit(); }
+        catch
+        {
+            Restore(before);
+            throw;
+        }
+        finally { _depth--; }
+        if (_f.ToJson() == before.Json && ActiveType == before.ActiveType) return result;
+        _undo.Push(before);
+        if (_undo.Count > MaxUndo) Trim(_undo, MaxUndo);
+        _redo.Clear();
+        HistoryChanged?.Invoke();
+        return result;
+    }
+
+    public OpeningCreator Edit(string action, Action edit) => Edit(action, () => { edit(); return this; });
+
+    /// <summary>Takes back the last edit. Returns its name, or null when there is nothing to undo.</summary>
+    public string? Undo() => Step_(_undo, _redo);
+    public string? Redo() => Step_(_redo, _undo);
+
+    private string? Step_(Stack<Step> from, Stack<Step> to)
+    {
+        if (from.Count == 0) return null;
+        var step = from.Pop();
+        to.Push(step with { Json = _f.ToJson(), ActiveType = ActiveType });
+        Restore(step);
+        HistoryChanged?.Invoke();
+        return step.Action;
+    }
+
+    private void Restore(Step s)
+    {
+        _f = FamilyDefinition.FromJson(s.Json);
+        ActiveType = _f.Types.ContainsKey(s.ActiveType) ? s.ActiveType : _f.DefaultType;
+    }
+
+    /// <summary>Forgets the history: a design just started from a preset or a capture has nothing to undo.</summary>
+    public void ClearHistory() { _undo.Clear(); _redo.Clear(); HistoryChanged?.Invoke(); }
+
+    private static void Trim(Stack<Step> stack, int keep)
+    {
+        var newest = stack.Take(keep).Reverse().ToList();
+        stack.Clear();
+        foreach (var x in newest) stack.Push(x);
+    }
+
+    // ------------------------------------------------------------------ design edits
+
+    public OpeningCreator Rename(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("give the family a name");
+        return Edit("Rename", () => { _f.Name = name.Trim(); });
+    }
+
+    public OpeningCreator Describe(string text) => Edit("Description", () => { _f.Description = text; });
+    public OpeningCreator Change(Action<OpeningAssembly> edit, string action = "Design") => Edit(action, () => { edit(Assembly); SyncOpeningSpec(); });
 
     /// <summary>Sets a type parameter on the active type (or an instance default when the parameter is instance).</summary>
     public OpeningCreator Set(string parameter, object value) => SetOn(ActiveType, parameter, value);
 
-    public OpeningCreator SetOn(string type, string parameter, object value)
+    public OpeningCreator SetOn(string type, string parameter, object value) => Edit(parameter, () => SetRaw(type, parameter, value));
+
+    private void SetRaw(string type, string parameter, object value)
     {
         var d = _f.Parameters.FirstOrDefault(x => x.Name.Equals(parameter, StringComparison.OrdinalIgnoreCase))
                 ?? throw new ArgumentException($"{_f.Name} has no parameter '{parameter}'");
         if (d.Formula != null) throw new ArgumentException($"{d.Name} is worked out from a formula and cannot be set");
-        d.Coerce(value); // reject a bad value now, not at regeneration
+        var coerced = d.Coerce(value); // reject a bad value now, not at regeneration
         if (d.IsType)
         {
             if (!_f.Types.TryGetValue(type, out var tv)) throw new ArgumentException($"no type '{type}'");
+            // typing the value it already has (3' over 36") is not an edit
+            if (Equals(d.Coerce(tv.TryGetValue(d.Name, out var was) && was != null ? was : d.Default), coerced)) return;
             tv[d.Name] = value is string s ? s : value;
         }
-        else d.Default = Convert.ToString(value, CultureInfo.InvariantCulture);
-        return this;
+        else if (!Equals(d.Coerce(d.Default), coerced)) d.Default = Convert.ToString(value, CultureInfo.InvariantCulture);
     }
 
-    public OpeningCreator Hardware(HardwareItem item) { Assembly.Hardware.Add(item); return this; }
+    public OpeningCreator Hardware(HardwareItem item) => Edit("Add " + item.Kind, () => Assembly.Hardware.Add(item));
 
     /// <summary>
     /// Takes a traced outline (local feet, X centred, Z up from the bottom) as the unit's outline: it is stored as
     /// fractions of Width and Height, and Width and Height of the active type become the trace's extents.
     /// </summary>
-    public IReadOnlyList<SketchIssue> TraceOutline(SketchLoop traced)
+    public IReadOnlyList<SketchIssue> TraceOutline(SketchLoop traced) => Edit("Trace outline", () =>
     {
         var issues = new Sketch { Outer = traced }.Validate();
         if (issues.Count > 0) return issues;
@@ -134,10 +219,10 @@ public sealed class OpeningCreator
         Set("Width", w); Set("Height", h);
         SyncOpeningSpec();
         return issues;
-    }
+    });
 
     /// <summary>Panes traced inside the outline (same frame as <see cref="TraceOutline"/>), replacing the sash grid.</summary>
-    public IReadOnlyList<SketchIssue> TracePanes(IEnumerable<SketchLoop> panes)
+    public IReadOnlyList<SketchIssue> TracePanes(IEnumerable<SketchLoop> panes) => Edit("Trace panes", () =>
     {
         var rp = Resolve(ActiveType);
         double w = rp.Num("Width"), h = rp.Num("Height");
@@ -148,7 +233,7 @@ public sealed class OpeningCreator
         var issues = sk.Validate();
         if (issues.Count == 0) Assembly.CustomPanes = list.Select(l => OpeningAssembly.ToUnit(l, w, h)).ToList();
         return issues;
-    }
+    });
 
     /// <summary>Keeps the wall cut in step with the design: the frame's outside, which is what the wall is cut for.</summary>
     private void SyncOpeningSpec()
@@ -167,24 +252,22 @@ public sealed class OpeningCreator
     // ------------------------------------------------------------------ types
 
     /// <summary>A new type with its own values; the existing types are not changed.</summary>
-    public OpeningCreator AddType(string name, params (string param, object value)[] values)
+    public OpeningCreator AddType(string name, params (string param, object value)[] values) => Edit($"New type {name}", () =>
     {
         if (_f.Types.ContainsKey(name)) throw new ArgumentException($"there is already a type '{name}'");
         _f.Types[name] = new Dictionary<string, object?>();
         foreach (var (k, v) in values) SetOn(name, k, v);
-        return this;
-    }
+    });
 
     /// <summary>A copy of a type under a new name, then the given changes to the copy only (§6 "Type variation").</summary>
-    public OpeningCreator DuplicateType(string from, string name, params (string param, object value)[] changes)
+    public OpeningCreator DuplicateType(string from, string name, params (string param, object value)[] changes) => Edit($"Duplicate type {name}", () =>
     {
         if (!_f.Types.TryGetValue(from, out var src)) throw new ArgumentException($"no type '{from}'");
         if (_f.Types.ContainsKey(name)) throw new ArgumentException($"there is already a type '{name}'");
         _f.Types[name] = new Dictionary<string, object?>(src, StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in changes) SetOn(name, k, v);
         ActiveType = name;
-        return this;
-    }
+    });
 
     public OpeningCreator UseType(string name)
     {
@@ -235,7 +318,7 @@ public sealed class OpeningCreator
     /// up the change, hardware stays at its anchors); nothing is scaled. A size that cannot be built is refused and
     /// the nearest size between the old and the requested one that does build is offered.
     /// </summary>
-    public ResizeResult Resize(double width, double height)
+    public ResizeResult Resize(double width, double height) => Edit("Resize", () =>
     {
         var tv = _f.Types[ActiveType];
         var before = new Dictionary<string, object?>(tv, StringComparer.OrdinalIgnoreCase);
@@ -268,7 +351,7 @@ public sealed class OpeningCreator
         // round toward the old size to 1/16"
         nw = RoundToward(nw, w0); nh = RoundToward(nh, h0);
         return new ResizeResult(false, w0, h0, diags, nw, nh);
-    }
+    });
 
     private static double RoundToward(double v, double toward)
     {

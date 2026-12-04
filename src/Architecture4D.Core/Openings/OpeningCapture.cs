@@ -370,6 +370,7 @@ public static class OpeningCapture
         }
         c.Family.Status = ev.Status == EvidenceStatus.Unverified ? "Unverified" : "Draft";
         c.Family.Source = $"Captured {ev.CapturedUtc:yyyy-MM-dd} from {ev.ScanName ?? "manual picks"}; evidence {ev.Id}";
+        c.ClearHistory();
         return c;
     }
 

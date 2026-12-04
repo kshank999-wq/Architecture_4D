@@ -246,10 +246,22 @@ fault, and `Resize` offers the nearest size that does build.
 - **Pixel calibration.**
 - **Saving and placement:** stale saves, placement and undo, previews, and the project round trip.
 
+## Undo
+
+Every edit in the creator is one undo step: a parameter, a design choice, a hardware item, a
+trace, a new or duplicated type, a resize, a rename. Undo and Redo are on the toolbar, and
+**Ctrl+Z** / **Ctrl+Y** (or **Ctrl+Shift+Z**) work anywhere except inside a text box, which
+keeps its own undo for what is being typed. The tooltips name the step ("Undo Frame Width").
+
+- Steps are snapshots of the family, so undo always returns exactly what was there.
+- An edit that changes nothing, or that the creator refuses, is not a step.
+- An edit that fails part-way is rolled back whole.
+- A new edit clears Redo. The history keeps the last 200 steps and starts empty each time the
+  creator opens. Switching the active type is navigation, not a step.
+
 ## Not done yet
 
 - **Run the creator window on Windows.** It compiles but has not been opened.
-- **Undo inside the creator.**
 - **Exports:**
   - IFC export of creator families as `IfcDoor` and `IfcWindow` with their parts. Today they
     export as meshes through the existing exporters.

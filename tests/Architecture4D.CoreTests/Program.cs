@@ -491,6 +491,43 @@ Section("Door and window creator (DW-01..06)");
     Check("valid resize applies", ok.Applied && Math.Abs(door.Resolve().Num("Height") - 82 * In) < 1e-12);
     door.Resize(3, 80 * In);
 
+    // ---- undo inside the creator ----
+    {
+        var u = OpeningCreator.FromPreset("door-6-panel", "Undo Door", "36 x 80");
+        Check("a fresh design has nothing to undo", !u.CanUndo && u.Undo() == null);
+        u.Set("Stile Width", "5\"");
+        u.Set("Width", "34\"");
+        Check("each edit is a step", u.CanUndo && u.UndoName == "Width");
+        Near("undo takes back the last edit", (u.Undo(), u.Resolve().Num("Width")).Item2, 3, 1e-12);
+        Near("earlier edit kept", u.Resolve().Num("Stile Width"), 5 * In, 1e-12);
+        Check("redo is offered", u.CanRedo && u.RedoName == "Width");
+        u.Redo();
+        Near("redo puts it back", u.Resolve().Num("Width"), 34 * In, 1e-12);
+        u.Change(a => a.PanelStyle = PanelStyle.Flat, "Panel style");
+        u.Undo();
+        Check("assembly edits undo", u.Assembly.PanelStyle == PanelStyle.Raised);
+        Check("a new edit clears redo", !(u.Set("Rail Width", "5\"").CanRedo));
+        u.DuplicateType("36 x 80", "30 x 80", ("Width", "30\""));
+        Check("duplicate is one step and switches type", u.ActiveType == "30 x 80" && u.UndoName == "Duplicate type 30 x 80");
+        u.Undo();
+        Check("undoing it removes the type and returns to the original", !u.Family.Types.ContainsKey("30 x 80") && u.ActiveType == "36 x 80");
+        int before = 0; while (u.CanUndo) { u.Undo(); before++; }
+        Check("undo all the way back to the preset", Math.Abs(u.Resolve().Num("Stile Width") - 4.5 * In) < 1e-12 && Math.Abs(u.Resolve().Num("Width") - 3) < 1e-12, before.ToString());
+        Throws<ArgumentException>("a refused edit throws", () => u.Set("Rough Width", "40\""));
+        Check("and records nothing", !u.CanUndo);
+        Throws<FormatException>("an edit that fails part way", () => u.Change(a => { a.Casing = false; throw new FormatException("bad grid"); }));
+        Check("is rolled back", u.Assembly.Casing && !u.CanUndo);
+        u.Set("Width", "3'");
+        Check("an edit that changes nothing is not a step", !u.CanUndo);
+        var refused = u.Resize(0.5, 80 * In);
+        Check("a refused resize is not a step", !refused.Applied && !u.CanUndo);
+        u.Resize(32 * In, 80 * In);
+        Check("an applied resize is one step", u.UndoName == "Resize" && (u.Undo() == "Resize") && Math.Abs(u.Resolve().Num("Width") - 3) < 1e-12);
+        var undoTrace = OpeningCreator.FromPreset("win-fixed", "Undo Trace");
+        undoTrace.TraceOutline(new SketchLoop(new[] { new SketchSegment(new Vec2(-1, 0), new Vec2(1, 0)), new SketchSegment(new Vec2(1, 0), new Vec2(1, 3)), new SketchSegment(new Vec2(1, 3), new Vec2(-1, 3), 0.4), new SketchSegment(new Vec2(-1, 3), new Vec2(-1, 0)) }));
+        Check("a trace is one step", undoTrace.UndoName == "Trace outline" && undoTrace.Undo() != null && !undoTrace.CanUndo && undoTrace.Assembly.Shape == OpeningShape.Rectangle);
+    }
+
     // ---- other door operations ----
     foreach (var id in new[] { "door-flush", "door-french", "door-sliding-glass", "door-pocket", "door-bifold", "door-louvered", "door-half-glass", "door-arched-entry" })
     {

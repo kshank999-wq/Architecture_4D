@@ -60,6 +60,8 @@ public sealed class DoorWindowCreatorWindow : Window
     private readonly ToggleButton _traceOutline = new() { Content = "Trace outline", ToolTip = "Click the outline's corners over the scan; click the first point, double-click or press Enter to close it" };
     private readonly ToggleButton _tracePanes = new() { Content = "Trace panes", ToolTip = "Trace each pane of glass; Apply panes replaces the sash grid with them" };
     private readonly ToggleButton _arc = new() { Content = "Arc", ToolTip = "The next segment is an arc: click a point on it, then its end" };
+    private readonly Button _undoBtn = new() { Content = "↶ Undo", IsEnabled = false };
+    private readonly Button _redoBtn = new() { Content = "↷ Redo", IsEnabled = false };
     private readonly ToggleButton _measure = new() { Content = "Measure", ToolTip = "Click two points on the scan to read the distance between them, then type it into a parameter. It attaches to nothing." };
     private readonly Slider _overlay = new() { Minimum = 0.15, Maximum = 1, Value = 0.7, Width = 90, VerticalAlignment = VerticalAlignment.Center, ToolTip = "How solid the design is drawn over the scan" };
     private readonly CheckBox _showScan = new() { Content = "Scan", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0) };
@@ -131,7 +133,10 @@ public sealed class DoorWindowCreatorWindow : Window
 
     private void Begin(OpeningCreator creator, int baseRevision)
     {
+        if (_creator != null) _creator.HistoryChanged -= UpdateUndoButtons;
         _creator = creator;
+        _creator.HistoryChanged += UpdateUndoButtons;
+        UpdateUndoButtons();
         _baseRevision = baseRevision;
         _name.Text = creator.Family.Name;
         _lastGood = null;
@@ -145,6 +150,30 @@ public sealed class DoorWindowCreatorWindow : Window
         UpdateChip();
         _tabs.SelectedIndex = _wallView != null ? 1 : 0;
         Dispatcher.BeginInvoke(() => _canvas.Fit(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    // ================================================================== undo
+
+    private void UndoRedo(bool redo)
+    {
+        if (_creator == null) return;
+        CancelTrace();
+        var done = redo ? _creator.Redo() : _creator.Undo();
+        if (done == null) { Status(redo ? "Nothing to redo." : "Nothing to undo."); return; }
+        _name.Text = _creator.Family.Name;
+        _dirty = true;
+        RebuildDesign();
+        RebuildParameters();
+        Regenerate();
+        Status((redo ? "Redid " : "Undid ") + done + ".");
+    }
+
+    private void UpdateUndoButtons()
+    {
+        _undoBtn.IsEnabled = _creator?.CanUndo == true;
+        _redoBtn.IsEnabled = _creator?.CanRedo == true;
+        _undoBtn.ToolTip = _creator?.UndoName is { } u ? $"Undo {u} (Ctrl+Z)" : "Nothing to undo";
+        _redoBtn.ToolTip = _creator?.RedoName is { } r ? $"Redo {r} (Ctrl+Y)" : "Nothing to redo";
     }
 
     // ================================================================== layout
@@ -199,6 +228,10 @@ public sealed class DoorWindowCreatorWindow : Window
 
         var left = new DockPanel();
         var bar = new WrapPanel { Background = Res("PanelHeaderBrush") };
+        foreach (var b in new[] { _undoBtn, _redoBtn }) { b.Margin = new Thickness(b == _undoBtn ? 8 : 3, 4, 3, 4); b.Padding = new Thickness(8, 2, 8, 2); bar.Children.Add(b); }
+        _undoBtn.Click += (_, _) => UndoRedo(false);
+        _redoBtn.Click += (_, _) => UndoRedo(true);
+        bar.Children.Add(Sep());
         var elev = new RadioButton { Content = "Elevation", IsChecked = true, GroupName = "view" };
         var plan = new RadioButton { Content = "Plan", GroupName = "view" };
         var three = new RadioButton { Content = "3D", GroupName = "view" };
@@ -321,7 +354,7 @@ public sealed class DoorWindowCreatorWindow : Window
         _traceOutline.Unchecked += (_, _) => { if (_tool == Tool.TraceOutline) SetTool(Tool.None); };
         _tracePanes.Unchecked += (_, _) => { if (_tool == Tool.TracePanes) SetTool(Tool.None); };
         _arc.Checked += (_, _) => Status("Arc: click a point on the arc, then its end.");
-        _name.LostFocus += (_, _) => { if (_creator != null && _name.Text.Trim().Length > 0 && _creator.Family.Name != _name.Text.Trim()) { _creator.Family.Name = _name.Text.Trim(); _dirty = true; } };
+        _name.LostFocus += (_, _) => { if (_creator != null && _name.Text.Trim().Length > 0 && _creator.Family.Name != _name.Text.Trim()) { _creator.Rename(_name.Text); _dirty = true; } };
         _types.SelectionChanged += (_, _) =>
         {
             if (_creator != null && _types.SelectedItem is string t && t != _creator.ActiveType) { _creator.UseType(t); RebuildParameters(); Regenerate(); }
@@ -334,6 +367,14 @@ public sealed class DoorWindowCreatorWindow : Window
         };
         PreviewKeyDown += (_, e) =>
         {
+            // a text box keeps its own undo for what is being typed; everywhere else Ctrl+Z is the design's
+            bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0, shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            if (ctrl && Keyboard.FocusedElement is not TextBox && (e.Key == Key.Z || e.Key == Key.Y))
+            {
+                UndoRedo(e.Key == Key.Y || shift);
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Escape && _canvas.MeasurePoints.Count > 0) { _canvas.MeasurePoints.Clear(); _canvas.InvalidateVisual(); e.Handled = true; }
             else if (e.Key == Key.Escape && _canvas.Trace.Count > 0) { CancelTrace(); e.Handled = true; }
             else if (e.Key == Key.Escape && _canvas.Corners.Count > 0 && _tool == Tool.PickCorners) { _canvas.Corners.Clear(); _canvas.InvalidateVisual(); e.Handled = true; }
@@ -406,50 +447,50 @@ public sealed class DoorWindowCreatorWindow : Window
 
         _designPage.Children.Add(Heading(door ? "Door" : "Window"));
         if (door)
-            AddCombo("Operation", Enum.GetValues<DoorOperation>(), a.DoorOperation, v => { a.DoorOperation = v; });
+            AddCombo("Operation", Enum.GetValues<DoorOperation>(), a.DoorOperation, (x, v) => x.DoorOperation = v);
         else
-            AddCombo("Operation", Enum.GetValues<WindowOperation>(), a.WindowOperation, v => { a.WindowOperation = v; });
+            AddCombo("Operation", Enum.GetValues<WindowOperation>(), a.WindowOperation, (x, v) => x.WindowOperation = v);
         var shapes = Enum.GetValues<OpeningShape>().Where(s => s != OpeningShape.Custom || a.Shape == OpeningShape.Custom).ToArray();
-        AddCombo("Shape", shapes, a.Shape, v => { a.Shape = v; });
+        AddCombo("Shape", shapes, a.Shape, (x, v) => x.Shape = v);
         if (a.Shape is OpeningShape.Arch)
-            AddCombo("Arch on resize", Enum.GetValues<ArchRule>(), a.ArchRule, v => { a.ArchRule = v; }, "Fixed rise keeps Arch Rise; proportional keeps Arch Rise Ratio × Width");
+            AddCombo("Arch on resize", Enum.GetValues<ArchRule>(), a.ArchRule, (x, v) => x.ArchRule = v, "Fixed rise keeps Arch Rise; proportional keeps Arch Rise Ratio × Width");
 
         if (door)
         {
             _designPage.Children.Add(Heading("Leaf"));
-            AddCombo("Panel style", Enum.GetValues<PanelStyle>(), a.PanelStyle, v => { a.PanelStyle = v; });
-            AddText("Panel grid", GridText(a), t =>
+            AddCombo("Panel style", Enum.GetValues<PanelStyle>(), a.PanelStyle, (x, v) => x.PanelStyle = v);
+            AddText("Panel grid", GridText(a), (x, t) =>
             {
-                a.Cells = ParseGrid(t);
-                while (a.RowWeights.Count > a.Cells.Count) a.RowWeights.RemoveAt(a.RowWeights.Count - 1);
+                x.Cells = ParseGrid(t);
+                while (x.RowWeights.Count > x.Cells.Count) x.RowWeights.RemoveAt(x.RowWeights.Count - 1);
             }, "Rows from the bottom, separated by spaces: P panel, G glass, L louver. \"PP PP PP\" is six panels; empty is a flush leaf.");
-            AddText("Row heights", string.Join(" ", a.RowWeights.Select(w => w.ToString("0.##", CultureInfo.InvariantCulture))), t =>
+            AddText("Row heights", string.Join(" ", a.RowWeights.Select(w => w.ToString("0.##", CultureInfo.InvariantCulture))), (x, t) =>
             {
-                a.RowWeights = t.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToList();
+                x.RowWeights = t.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToList();
             }, "Relative heights of the rows, bottom first: \"1.6 1.6 1\". Empty makes them equal.");
         }
         else
         {
             _designPage.Children.Add(Heading("Glazing"));
-            AddCombo("Grille", Enum.GetValues<GrillePattern>(), a.Grille, v => { a.Grille = v; }, "Grille columns and rows are on the Parameters page");
+            AddCombo("Grille", Enum.GetValues<GrillePattern>(), a.Grille, (x, v) => x.Grille = v, "Grille columns and rows are on the Parameters page");
             if (a.CustomPanes is { Count: > 0 })
             {
                 var revert = Btn($"Remove {a.CustomPanes.Count} traced pane(s)");
                 revert.HorizontalAlignment = HorizontalAlignment.Left;
-                revert.Click += (_, _) => { a.CustomPanes = null; RebuildDesign(); Changed(); };
+                revert.Click += (_, _) => { _creator.Change(x => x.CustomPanes = null, "Remove traced panes"); RebuildDesign(); Changed(); };
                 _designPage.Children.Add(revert);
             }
         }
 
         _designPage.Children.Add(Heading("Trim"));
-        AddCheck("Interior casing", a.Casing, v => a.Casing = v);
-        AddCheck(door ? "Exterior casing" : "Exterior trim", a.ExteriorCasing, v => a.ExteriorCasing = v);
-        if (door) AddCheck("Threshold", a.Threshold, v => a.Threshold = v);
+        AddCheck("Interior casing", a.Casing, (x, v) => x.Casing = v);
+        AddCheck(door ? "Exterior casing" : "Exterior trim", a.ExteriorCasing, (x, v) => x.ExteriorCasing = v);
+        if (door) AddCheck("Threshold", a.Threshold, (x, v) => x.Threshold = v);
         else
         {
-            AddCheck("Exterior sill", a.Sill, v => a.Sill = v);
-            AddCheck("Interior stool", a.Stool, v => a.Stool = v);
-            AddCheck("Apron under the stool", a.Apron, v => a.Apron = v);
+            AddCheck("Exterior sill", a.Sill, (x, v) => x.Sill = v);
+            AddCheck("Interior stool", a.Stool, (x, v) => x.Stool = v);
+            AddCheck("Apron under the stool", a.Apron, (x, v) => x.Apron = v);
         }
 
         _designPage.Children.Add(Heading("Hardware"));
@@ -462,7 +503,7 @@ public sealed class DoorWindowCreatorWindow : Window
         void Fill()
         {
             list.Items.Clear();
-            foreach (var h in a.Hardware)
+            foreach (var h in _creator!.Assembly.Hardware)
                 list.Items.Add($"{h.Kind}{(h.Count > 1 ? " ×" + h.Count : "")} — {h.Anchor}, {h.Along} up, {h.Inset} in, {h.Face}");
         }
         Fill();
@@ -494,7 +535,8 @@ public sealed class DoorWindowCreatorWindow : Window
         Row("Anchor", anchor); Row("Up from bottom", along); Row("In from edge", inset); Row("Count", count); Row("Face", face);
         _designPage.Children.Add(editor);
 
-        HardwareItem? Sel() => list.SelectedIndex >= 0 && list.SelectedIndex < a.Hardware.Count ? a.Hardware[list.SelectedIndex] : null;
+        List<HardwareItem> Items() => _creator!.Assembly.Hardware;
+        HardwareItem? Sel() => list.SelectedIndex >= 0 && list.SelectedIndex < Items().Count ? Items()[list.SelectedIndex] : null;
         bool loading = false;
         list.SelectionChanged += (_, _) =>
         {
@@ -510,14 +552,18 @@ public sealed class DoorWindowCreatorWindow : Window
         {
             if (loading || Sel() is not { } h) return;
             int index = list.SelectedIndex;
+            int n;
             try
             {
                 FamilyGeometry.F(along.Text); FamilyGeometry.F(inset.Text); // reject a formula that does not parse
-                h.Along = along.Text.Trim(); h.Inset = inset.Text.Trim();
-                h.Count = Math.Clamp(int.Parse(count.Text, CultureInfo.InvariantCulture), 1, 8);
-                h.Anchor = (HardwareAnchor)anchor.SelectedItem; h.Face = (HardwareFace)face.SelectedItem;
+                n = Math.Clamp(int.Parse(count.Text, CultureInfo.InvariantCulture), 1, 8);
             }
             catch (Exception e) when (e is FormulaException or FormatException or OverflowException) { Status("Hardware: " + e.Message); return; }
+            _creator!.Edit(h.Kind.ToString(), () =>
+            {
+                h.Along = along.Text.Trim(); h.Inset = inset.Text.Trim(); h.Count = n;
+                h.Anchor = (HardwareAnchor)anchor.SelectedItem; h.Face = (HardwareFace)face.SelectedItem;
+            });
             Fill(); list.SelectedIndex = index;
             Changed();
         }
@@ -532,11 +578,11 @@ public sealed class DoorWindowCreatorWindow : Window
             if (kind is HardwareKind.Closer) { item.Anchor = HardwareAnchor.LeafTop; item.Along = "4\""; item.Inset = "0"; item.Face = HardwareFace.Interior; }
             if (kind is HardwareKind.KickPlate) { item.Anchor = HardwareAnchor.LeafBottom; item.Along = "10\""; item.Inset = "0"; }
             if (kind is HardwareKind.PushBar) { item.Anchor = HardwareAnchor.LeafCenter; item.Along = "38\""; item.Face = HardwareFace.Interior; }
-            a.Hardware.Add(item);
-            Fill(); list.SelectedIndex = a.Hardware.Count - 1;
+            _creator!.Hardware(item);
+            Fill(); list.SelectedIndex = Items().Count - 1;
             Changed();
         };
-        remove.Click += (_, _) => { if (Sel() is { } h) { a.Hardware.Remove(h); Fill(); Changed(); } };
+        remove.Click += (_, _) => { if (Sel() is { } h) { _creator!.Edit("Remove " + h.Kind, () => { Items().Remove(h); }); Fill(); Changed(); } };
     }
 
     private static string GridText(OpeningAssembly a) =>
@@ -549,26 +595,26 @@ public sealed class DoorWindowCreatorWindow : Window
             _ => throw new FormatException($"'{ch}' is not P, G or L"),
         }).ToList()).ToList();
 
-    private void AddCombo<T>(string label, IReadOnlyList<T> values, T current, Action<T> set, string? tip = null) where T : struct, Enum
+    private void AddCombo<T>(string label, IReadOnlyList<T> values, T current, Action<OpeningAssembly, T> set, string? tip = null) where T : struct, Enum
     {
         var c = new ComboBox { ItemsSource = values.Select(v => Spaced(v.ToString())).ToList(), SelectedIndex = Math.Max(0, values.ToList().IndexOf(current)), ToolTip = tip };
         c.SelectionChanged += (_, _) =>
         {
             if (_creator == null || c.SelectedIndex < 0) return;
-            _creator.Change(_ => set(values[c.SelectedIndex]));
+            _creator.Change(x => set(x, values[c.SelectedIndex]), label);
             RebuildDesign();
             Changed();
         };
         _designPage.Children.Add(Labeled(label, c));
     }
 
-    private void AddText(string label, string value, Action<string> set, string tip)
+    private void AddText(string label, string value, Action<OpeningAssembly, string> set, string tip)
     {
         var t = new TextBox { Text = value, ToolTip = tip };
         void Commit()
         {
             if (_creator == null) return;
-            try { _creator.Change(_ => set(t.Text.Trim())); }
+            try { _creator.Change(x => set(x, t.Text.Trim()), label); }
             catch (Exception e) when (e is FormatException or OverflowException) { t.BorderBrush = Brushes.IndianRed; Status($"{label}: {e.Message}"); return; }
             t.ClearValue(Control.BorderBrushProperty);
             Changed();
@@ -579,11 +625,11 @@ public sealed class DoorWindowCreatorWindow : Window
         _designPage.Children.Add(Note(tip));
     }
 
-    private void AddCheck(string label, bool value, Action<bool> set)
+    private void AddCheck(string label, bool value, Action<OpeningAssembly, bool> set)
     {
         var c = new CheckBox { Content = label, IsChecked = value, Foreground = Res("TextBrush"), Margin = new Thickness(0, 4, 0, 2) };
-        c.Checked += (_, _) => { _creator?.Change(_ => set(true)); Changed(); };
-        c.Unchecked += (_, _) => { _creator?.Change(_ => set(false)); Changed(); };
+        c.Checked += (_, _) => { _creator?.Change(x => set(x, true), label); Changed(); };
+        c.Unchecked += (_, _) => { _creator?.Change(x => set(x, false), label); Changed(); };
         _designPage.Children.Add(c);
     }
 
@@ -1007,9 +1053,13 @@ public sealed class DoorWindowCreatorWindow : Window
         if (_tool == Tool.TraceOutline)
         {
             double bottom = loop.ToPolygon().Min(q => q.Y);
-            var issues = _creator.TraceOutline(loop);
+            var issues = _creator.Edit("Trace outline", () =>
+            {
+                var found = _creator.TraceOutline(loop);
+                if (found.Count == 0 && _creator.Assembly.Kind == OpeningKind.Window) _creator.Set("Sill Height", bottom);
+                return found;
+            });
             if (issues.Count > 0) { Status("Outline not used: " + string.Join("; ", issues.Select(i => i.Message))); return; }
-            if (_creator.Assembly.Kind == OpeningKind.Window) _creator.Set("Sill Height", bottom);
             if (_evidence != null) foreach (var k in new[] { "Width", "Height" }) _evidence.Provenance[k] = Provenance.Measured;
             _traceOutline.IsChecked = false;
             RebuildDesign(); RebuildParameters(); Changed();
