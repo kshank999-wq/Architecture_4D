@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A harness for the building model, in the same style as Civil Survey 4D's TinTests: plain checks
+    that print what they found and exit non-zero on any failure. No test framework to install, and
+    it runs anywhere .NET 8 does (dotnet run).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Architecture4D.CoreTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Architecture4D.Core\Architecture4D.Core.csproj" />
+  </ItemGroup>
+</Project>

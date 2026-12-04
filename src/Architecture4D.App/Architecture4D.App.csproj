@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Architecture 4D desktop program. Same shell as Civil Survey 4D (top bar, ribbon, panels,
+    command line, status bar; theme and icons copied from it), over the building model in
+    Architecture4D.Core. WPF is Windows-only: EnableWindowsTargeting lets the project compile on
+    Linux and macOS for CI checks, but it only runs on Windows.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>Architecture4D.App</RootNamespace>
+    <AssemblyName>Architecture4D</AssemblyName>
+    <AssemblyTitle>Architecture 4D</AssemblyTitle>
+    <Product>Architecture 4D</Product>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Architecture4D.Core\Architecture4D.Core.csproj" />
+  </ItemGroup>
+</Project>

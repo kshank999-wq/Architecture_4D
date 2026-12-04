@@ -1,0 +1,106 @@
+namespace Architecture4D.Core.Model;
+
+/// <summary>
+/// A material: how it looks (for the viewport and for render engines) kept apart from what it is
+/// (for quantities and costs), as ID-02 requires. Appearance values follow the glTF / Disney
+/// metallic-roughness model, which every target renderer reads.
+/// </summary>
+public sealed class Material
+{
+    public string Name { get; set; } = "";
+    public string Category { get; set; } = "Generic";
+
+    // ---- appearance
+    /// <summary>Base colour as #RRGGBB (sRGB).</summary>
+    public string Color { get; set; } = "#BFBFBF";
+    public double Roughness { get; set; } = 0.7;
+    public double Metallic { get; set; }
+    /// <summary>1 = opaque. Below 1 the material is blended (glass, sheer fabric).</summary>
+    public double Opacity { get; set; } = 1;
+    /// <summary>Light passing through, for glass in physically based renderers (KHR_materials_transmission).</summary>
+    public double Transmission { get; set; }
+    public double IndexOfRefraction { get; set; } = 1.5;
+    /// <summary>Optional image (PNG/JPG) tiled at <see cref="TileWidth"/> × <see cref="TileHeight"/> feet.</summary>
+    public string? Texture { get; set; }
+    public double TileWidth { get; set; } = 4;
+    public double TileHeight { get; set; } = 4;
+    /// <summary>Self-illumination in candela/m² equivalent for lamp lenses; 0 for everything else.</summary>
+    public double Emissive { get; set; }
+
+    // ---- physical
+    /// <summary>Pounds per cubic foot; 0 when unknown.</summary>
+    public double Density { get; set; }
+    /// <summary>Thermal resistance per inch of thickness (h·ft²·°F/Btu·in); 0 when unknown.</summary>
+    public double RPerInch { get; set; }
+    public string? Manufacturer { get; set; }
+    public string? Product { get; set; }
+
+    public (double r, double g, double b) Rgb()
+    {
+        var h = Color.TrimStart('#');
+        if (h.Length != 6) return (0.75, 0.75, 0.75);
+        return (Convert.ToInt32(h[..2], 16) / 255.0, Convert.ToInt32(h[2..4], 16) / 255.0, Convert.ToInt32(h[4..], 16) / 255.0);
+    }
+}
+
+/// <summary>The materials a new project starts with.</summary>
+public static class StandardMaterials
+{
+    public static IEnumerable<Material> All() => new[]
+    {
+        M("Default", "Generic", "#BFBFBF", 0.7),
+        M("Concrete", "Concrete", "#A7A49D", 0.85, density: 150),
+        M("Concrete - Polished", "Concrete", "#B8B5AE", 0.25, density: 150),
+        M("Brick - Red", "Masonry", "#9A4B36", 0.9, density: 120, tile: (8.0 / 12, 2.67 / 12)),
+        M("CMU", "Masonry", "#9C9C96", 0.9, density: 105),
+        M("Stone - Limestone", "Masonry", "#D6CDB8", 0.8, density: 160),
+        M("Stucco - White", "Finish", "#ECE9E1", 0.9),
+        M("Siding - Fiber Cement", "Finish", "#6E7B83", 0.75),
+        M("Wood Stud", "Wood", "#D8B98A", 0.8, density: 32),
+        M("Sheathing - OSB", "Wood", "#C9A66B", 0.85, density: 40),
+        M("Insulation - Batt", "Insulation", "#F2D6C9", 1.0, density: 1, rPerInch: 3.5),
+        M("Insulation - Rigid", "Insulation", "#C8E0F0", 0.9, density: 2, rPerInch: 5.0),
+        M("Gypsum Board", "Finish", "#F4F3EF", 0.9, density: 43),
+        M("Paint - Warm White", "Finish", "#EFEBE2", 0.85),
+        M("Paint - Sage", "Finish", "#A9B79E", 0.85),
+        M("Paint - Charcoal", "Finish", "#3D4043", 0.8),
+        M("Wood - Oak", "Wood", "#B78A57", 0.55, density: 47),
+        M("Wood - Walnut", "Wood", "#5E4030", 0.5, density: 38),
+        M("Wood - White Oak Floor", "Flooring", "#C9A97C", 0.45),
+        M("Tile - Porcelain Grey", "Flooring", "#9FA3A6", 0.35, tile: (2, 2)),
+        M("Tile - White Subway", "Finish", "#F4F4F0", 0.2, tile: (0.25, 0.125)),
+        M("Carpet - Charcoal", "Flooring", "#4A4C50", 1.0),
+        M("Glass", "Glass", "#DDEFF5", 0.02, opacity: 0.25, transmission: 0.95),
+        M("Glass - Frosted", "Glass", "#E8F0F2", 0.35, opacity: 0.6, transmission: 0.7),
+        M("Aluminum - Anodized Black", "Metal", "#2A2B2D", 0.35, metallic: 1),
+        M("Aluminum - Clear", "Metal", "#C4C7CA", 0.3, metallic: 1),
+        M("Steel", "Metal", "#8A8F94", 0.4, metallic: 1, density: 490),
+        M("Stainless Steel", "Metal", "#C9CCCE", 0.25, metallic: 1, density: 500),
+        M("Brass", "Metal", "#B5964E", 0.3, metallic: 1),
+        M("Roofing - Asphalt Shingle", "Roofing", "#4B4A48", 0.95),
+        M("Roofing - Standing Seam", "Roofing", "#3E4447", 0.4, metallic: 0.8),
+        M("Roofing - TPO White", "Roofing", "#E6E6E2", 0.7),
+        M("Quartz - White", "Countertop", "#F1EFEA", 0.2),
+        M("Granite - Black", "Countertop", "#202022", 0.25),
+        M("Laminate - Maple", "Casework", "#D9BF94", 0.6),
+        M("Melamine - White", "Casework", "#F3F2EE", 0.5),
+        M("Plywood - Birch", "Casework", "#E0C9A0", 0.7, density: 42),
+        M("MDF - Painted Navy", "Casework", "#243447", 0.55, density: 48),
+        M("Fabric - Linen", "Fabric", "#CFC6B6", 1.0),
+        M("Fabric - Slate", "Fabric", "#5B6670", 1.0),
+        M("Leather - Cognac", "Fabric", "#8A4E2B", 0.6),
+        M("Porcelain - White", "Fixture", "#FAFAFA", 0.1),
+        M("Lamp Lens", "Lighting", "#FFF8E8", 0.2, opacity: 0.9, emissive: 1),
+        M("Grass", "Site", "#6E8B4B", 1.0),
+        M("Terrain", "Site", "#8C7F68", 1.0),
+    };
+
+    private static Material M(string name, string cat, string color, double rough, double metallic = 0,
+                              double opacity = 1, double transmission = 0, double density = 0, double rPerInch = 0,
+                              (double w, double h)? tile = null, double emissive = 0) => new()
+    {
+        Name = name, Category = cat, Color = color, Roughness = rough, Metallic = metallic, Opacity = opacity,
+        Transmission = transmission, Density = density, RPerInch = rPerInch,
+        TileWidth = tile?.w ?? 4, TileHeight = tile?.h ?? 4, Emissive = emissive,
+    };
+}

@@ -1,0 +1,101 @@
+{
+  "name": "Furniture - Coffee Table",
+  "category": "Furniture",
+  "description": "Low table with a lower shelf.",
+  "tags": [
+    "coffee table",
+    "table",
+    "living",
+    "furniture"
+  ],
+  "parameters": [
+    {
+      "name": "Length",
+      "kind": "Length",
+      "isType": true,
+      "default": "48\""
+    },
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "24\""
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "16\""
+    },
+    {
+      "name": "Lower Shelf",
+      "kind": "Boolean",
+      "isType": true,
+      "default": "true",
+      "group": "Construction"
+    },
+    {
+      "name": "Top Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Oak",
+      "group": "Materials"
+    },
+    {
+      "name": "Leg Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Aluminum - Anodized Black",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "48\" x 24\"": {},
+    "36\" x 36\" Square": {
+      "Length": "36\"",
+      "Width": "36\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Top",
+      "shape": "box",
+      "material": "=Top Material",
+      "x": "-Length/2",
+      "y": "-Width/2",
+      "z": "Height - 1 1/2\"",
+      "sx": "Length",
+      "sy": "Width",
+      "sz": "1 1/2\"",
+      "cut": true
+    },
+    {
+      "name": "Leg",
+      "shape": "box",
+      "material": "=Leg Material",
+      "x": "-Length/2 + 1\" + mod(i,2)*(Length - 2*1\" - 1 1/2\")",
+      "y": "-Width/2 + 1\" + rounddown(i/2)*(Width - 2*1\" - 1 1/2\")",
+      "z": "0",
+      "sx": "1 1/2\"",
+      "sy": "1 1/2\"",
+      "sz": "Height - 1 1/2\"",
+      "repeat": "4"
+    },
+    {
+      "name": "Shelf",
+      "shape": "box",
+      "material": "=Top Material",
+      "x": "-Length/2 + 2 1/2\"",
+      "y": "-Width/2 + 2 1/2\"",
+      "z": "4\"",
+      "sx": "Length - 5\"",
+      "sy": "Width - 5\"",
+      "sz": "3/4\"",
+      "visible": "[Lower Shelf]",
+      "cut": true
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

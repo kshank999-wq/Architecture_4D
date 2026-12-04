@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- a4d: the command-line face of the building model, for batch exports, CI and render farms. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>a4d</AssemblyName>
+    <RootNamespace>Architecture4D.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Architecture4D.Core\Architecture4D.Core.csproj" />
+  </ItemGroup>
+</Project>

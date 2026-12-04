@@ -1,0 +1,265 @@
+{
+  "name": "Window - Casement",
+  "category": "Windows",
+  "host": "Wall",
+  "description": "Side-hinged casement; one or two sashes.",
+  "tags": [
+    "window",
+    "casement",
+    "operable",
+    "egress"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "3'",
+      "min": 1.0,
+      "max": 16.0
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "4'",
+      "min": 1.0,
+      "max": 12.0
+    },
+    {
+      "name": "Sill Height",
+      "kind": "Length",
+      "default": "3'",
+      "group": "Constraints"
+    },
+    {
+      "name": "Frame Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "2\""
+    },
+    {
+      "name": "Frame Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "3 1/4\""
+    },
+    {
+      "name": "Frame Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Aluminum - Anodized Black",
+      "group": "Materials"
+    },
+    {
+      "name": "Glass Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Glass",
+      "group": "Materials"
+    },
+    {
+      "name": "Head Height",
+      "kind": "Length",
+      "formula": "[Sill Height] + Height",
+      "group": "Constraints"
+    },
+    {
+      "name": "Sashes",
+      "kind": "Integer",
+      "isType": true,
+      "default": "1",
+      "group": "Construction",
+      "min": 1,
+      "max": 4
+    },
+    {
+      "name": "Sash Width",
+      "kind": "Length",
+      "formula": "(Width - 2*[Frame Width]) / Sashes",
+      "group": "Construction"
+    }
+  ],
+  "types": {
+    "24\" x 48\"": {
+      "Width": "2'",
+      "Height": "4'"
+    },
+    "30\" x 60\"": {
+      "Width": "2'-6\"",
+      "Height": "5'"
+    },
+    "48\" x 48\" Pair": {
+      "Width": "4'",
+      "Height": "4'",
+      "Sashes": "2"
+    }
+  },
+  "parts": [
+    {
+      "name": "Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "-[Frame Depth]/2",
+      "z": "[Sill Height]",
+      "sx": "[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "Height"
+    },
+    {
+      "name": "Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2 - [Frame Width]",
+      "y": "-[Frame Depth]/2",
+      "z": "[Sill Height]",
+      "sx": "[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "Height"
+    },
+    {
+      "name": "Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width]",
+      "y": "-[Frame Depth]/2",
+      "z": "[Sill Height]",
+      "sx": "Width - 2*[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "[Frame Width]"
+    },
+    {
+      "name": "Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width]",
+      "y": "-[Frame Depth]/2",
+      "z": "[Head Height] - [Frame Width]",
+      "sx": "Width - 2*[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "[Frame Width]"
+    },
+    {
+      "name": "Stool",
+      "shape": "box",
+      "material": "Paint - Warm White",
+      "x": "-Width/2 - 1\"",
+      "y": "-HostThickness/2 - 3/4\"",
+      "z": "[Sill Height] - 3/4\"",
+      "sx": "Width + 2\"",
+      "sy": "HostThickness/2 + 3/4\"",
+      "sz": "3/4\""
+    },
+    {
+      "name": "Sash",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width] + i*[Sash Width]",
+      "y": "-3/4\"",
+      "z": "[Sill Height] + [Frame Width]",
+      "sx": "2\"",
+      "sy": "1 1/2\"",
+      "sz": "Height - 2*[Frame Width]",
+      "repeat": "Sashes"
+    },
+    {
+      "name": "Sash",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width] + (i+1)*[Sash Width] - 2\"",
+      "y": "-3/4\"",
+      "z": "[Sill Height] + [Frame Width]",
+      "sx": "2\"",
+      "sy": "1 1/2\"",
+      "sz": "Height - 2*[Frame Width]",
+      "repeat": "Sashes"
+    },
+    {
+      "name": "Sash",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width] + i*[Sash Width] + 2\"",
+      "y": "-3/4\"",
+      "z": "[Sill Height] + [Frame Width]",
+      "sx": "[Sash Width] - 4\"",
+      "sy": "1 1/2\"",
+      "sz": "2\"",
+      "repeat": "Sashes"
+    },
+    {
+      "name": "Sash",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Frame Width] + i*[Sash Width] + 2\"",
+      "y": "-3/4\"",
+      "z": "[Head Height] - [Frame Width] - 2\"",
+      "sx": "[Sash Width] - 4\"",
+      "sy": "1 1/2\"",
+      "sz": "2\"",
+      "repeat": "Sashes"
+    },
+    {
+      "name": "Glass",
+      "shape": "box",
+      "material": "=Glass Material",
+      "x": "-Width/2 + [Frame Width] + i*[Sash Width] + 2\"",
+      "y": "-1/4\"",
+      "z": "[Sill Height] + [Frame Width] + 2\"",
+      "sx": "[Sash Width] - 4\"",
+      "sy": "1/2\"",
+      "sz": "Height - 2*[Frame Width] - 4\"",
+      "repeat": "Sashes"
+    }
+  ],
+  "plan": [
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "-[Frame Depth]/2",
+      "x2": "Width/2",
+      "y2": "-[Frame Depth]/2",
+      "style": "Cut"
+    },
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "[Frame Depth]/2",
+      "x2": "Width/2",
+      "y2": "[Frame Depth]/2",
+      "style": "Cut"
+    },
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "0",
+      "x2": "Width/2",
+      "y2": "0",
+      "style": "Symbol"
+    },
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "-HostThickness/2",
+      "x2": "-Width/2",
+      "y2": "HostThickness/2",
+      "style": "Cut"
+    },
+    {
+      "type": "line",
+      "x1": "Width/2",
+      "y1": "-HostThickness/2",
+      "x2": "Width/2",
+      "y2": "HostThickness/2",
+      "style": "Cut"
+    }
+  ],
+  "opening": {
+    "width": "Width + 1/2\"",
+    "height": "Height + 1/2\"",
+    "sill": "[Sill Height] - 1/4\""
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

@@ -1,0 +1,104 @@
+{
+  "name": "Appliance - Range",
+  "category": "SpecialtyEquipment",
+  "description": "Freestanding range with cooktop; front at -Y.",
+  "tags": [
+    "range",
+    "stove",
+    "oven",
+    "cooktop",
+    "kitchen",
+    "appliance"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "30\""
+    },
+    {
+      "name": "Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "26\""
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "36\""
+    },
+    {
+      "name": "Burners",
+      "kind": "Integer",
+      "isType": true,
+      "default": "4",
+      "group": "Construction"
+    },
+    {
+      "name": "Finish",
+      "kind": "Material",
+      "isType": true,
+      "default": "Stainless Steel",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "30\" Four Burner": {},
+    "36\" Six Burner": {
+      "Width": "36\"",
+      "Burners": "6"
+    }
+  },
+  "parts": [
+    {
+      "name": "Body",
+      "shape": "box",
+      "material": "=Finish",
+      "x": "-Width/2",
+      "y": "-Depth/2",
+      "z": "0",
+      "sx": "Width",
+      "sy": "Depth",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Cooktop",
+      "shape": "box",
+      "material": "Granite - Black",
+      "x": "-Width/2",
+      "y": "-Depth/2",
+      "z": "Height - 1\"",
+      "sx": "Width",
+      "sy": "Depth",
+      "sz": "1/2\""
+    },
+    {
+      "name": "Burner",
+      "shape": "cylinder",
+      "material": "Steel",
+      "x": "-Width/2 + Width/(Burners/2)*(mod(i, Burners/2) + 0.5)",
+      "y": "-Depth/4 + rounddown(i/(Burners/2))*Depth/2",
+      "z": "Height - 1/2\"",
+      "radius": "4\"",
+      "height": "1/2\"",
+      "repeat": "Burners"
+    },
+    {
+      "name": "Oven Door",
+      "shape": "box",
+      "material": "Glass",
+      "x": "-Width/2 + 2\"",
+      "y": "-Depth/2 - 1/4\"",
+      "z": "6\"",
+      "sx": "Width - 4\"",
+      "sy": "1/4\"",
+      "sz": "Height*0.5"
+    }
+  ],
+  "frontClearance": "36\"",
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

@@ -1,0 +1,105 @@
+# Architecture 4D
+
+Building design and BIM for architects and interior designers. It is the companion to
+**Civil Survey 4D**:
+
+- **Same workspace.** It uses Civil Survey 4D's workspace: ribbon, command line, panels, theme and
+  icons.
+- **Shared coordinates.** It shares Civil Survey 4D's survey coordinates.
+- **Two-way link.** It reads Civil Survey 4D's site data and publishes the building back to it.
+
+It is built to replace Revit for residential and light-commercial work. This first version is the
+foundation. `docs/ROADMAP.md` lists every requirement in the development spec and how far each one
+has got.
+
+The sample house, exported to glTF and viewed in three.js:
+
+![The sample house](docs/images/sample-house.png)
+![Its ground floor, with the upper floor and roof hidden](docs/images/sample-house-ground-floor.png)
+
+## What it does today
+
+- **Parametric building elements:**
+  - layered walls with mitred corners and T-joins;
+  - doors and windows that cut their host wall;
+  - floors and ceilings;
+  - roofs: flat, shed, gable, hip, mansard and gambrel;
+  - stairs, with riser layout and rule warnings;
+  - beams and columns;
+  - rooms, levels and grids.
+- **Family library** of 33 built-in parametric families:
+  - doors and windows;
+  - columns;
+  - light fixtures;
+  - plumbing fixtures;
+  - furniture and appliances.
+
+  Families are JSON with formula-driven geometry (`3'-6"`, `1 1/2"`, `900mm`, `if(...)`). Every
+  family is validated before use.
+- **Furniture and millwork creator.** Make tables, built-ins, media walls and banquettes to any
+  size. They become real families that schedule and export.
+- **Parametric cabinets** with casework runs that fill a wall with standard boxes and a filler.
+  Cut lists include a sheet estimate.
+- **Schedules** as CSV:
+  - doors;
+  - windows;
+  - room finishes;
+  - lighting (with power density);
+  - furniture and equipment;
+  - casework cut list;
+  - wall paint.
+- **Export:**
+  - IFC4, with storeys, spaces, openings and property sets;
+  - glTF/GLB, with PBR materials, glass, real light fixtures and BIM data;
+  - OBJ.
+- **Photoreal rendering** through Blender Cycles, with a sun computed from the site and date. The
+  glTF also opens in Twinmotion, Unreal, D5, Enscape, KeyShot and others. See `docs/RENDERING.md`.
+- **Civil Survey 4D link:**
+  - link a civil drawing (read only, checksummed);
+  - show its terrain;
+  - publish the footprint, floor elevations and utility ports for the site design.
+- **As-built from scans:**
+  - load LAS or XYZ point clouds;
+  - fit an existing wall to the scan with a measured thickness and a confidence score;
+  - accept it into the model as Existing.
+- **Transactions:** every edit is undoable, revisioned and audited. Only what changed is rebuilt.
+
+## Projects
+
+| Project | What it is | Runs on |
+|---|---|---|
+| `src/Architecture4D.Core` | The building model, families, exporters, civil link, as-built, rendering bridge | .NET 8, any OS |
+| `src/Architecture4D.Cli` | `a4d`, the command line | .NET 8, any OS |
+| `src/Architecture4D.App` | The desktop program (WPF) | Windows |
+| `tests/Architecture4D.CoreTests` | 173 checks on the core | .NET 8, any OS |
+
+## Build and run
+
+```
+dotnet build Architecture4D.sln
+dotnet run --project tests/Architecture4D.CoreTests
+dotnet run --project src/Architecture4D.App              # Windows
+```
+
+The command line:
+
+```
+a4d sample house.a4d
+a4d info house.a4d
+a4d export house.a4d house.ifc        # or .glb, .obj
+a4d schedules house.a4d schedules/
+a4d link-civil house.a4d site.cs4d
+a4d publish-civil house.a4d
+a4d render house.a4d house.png --samples 256
+a4d fit-wall scan.las 1,0,1 10,0,1.5 5,0,8
+```
+
+## Documents
+
+- `docs/Architecture 4D Development Spec v1.0.docx`: the development spec
+- `docs/ROADMAP.md`: requirement-by-requirement status, and what comes next
+- `docs/ARCHITECTURE.md`: structure, what was reused from Civil Survey 4D, units and axes, the civil link
+- `docs/RENDERING.md`: rendering with Blender Cycles and other renderers
+
+Rule checks such as stair limits use sample values that are labelled "not verified".
+Architecture 4D never claims that a design complies with a building code.

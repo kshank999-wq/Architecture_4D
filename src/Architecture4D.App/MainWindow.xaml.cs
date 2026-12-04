@@ -1,0 +1,924 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Architecture4D.App.Views;
+using Architecture4D.Core.AsBuilt;
+using Architecture4D.Core.Export;
+using Architecture4D.Core.Families;
+using Architecture4D.Core.Geometry;
+using Architecture4D.Core.Interiors;
+using Architecture4D.Core.Interop;
+using Architecture4D.Core.Model;
+using Architecture4D.Core.Render;
+using Architecture4D.Core.Schedules;
+using Architecture4D.Core.Units;
+using Microsoft.Win32;
+
+namespace Architecture4D.App;
+
+/// <summary>
+/// The main window. Every ribbon button carries a command name in its Tag, and the command line
+/// takes the same names, so anything the ribbon does can be typed (as in Civil Survey 4D). Drawing
+/// tools collect picks in the plan view and then make one undoable edit through <see cref="Document.Edit"/>.
+/// </summary>
+public partial class MainWindow : Window
+{
+    private Document _doc = new(Project.CreateNew());
+    private Guid _levelId;
+    private string? _tool;
+    private bool _model3DStale = true;
+    private bool _refreshingLevels;
+    private IReadOnlyList<Vec3> _cloud = Array.Empty<Vec3>();
+    private readonly List<(CivilLink link, CivilData data)> _civil = new();
+    internal SunSettings Sun { get; set; } = new(40.0, -105.0, new DateTime(DateTime.Now.Year, 6, 21, 15, 0, 0), -6);
+
+    /// <summary>A choice in the type selector: an assembly (walls, floors, roofs) or a family type.</summary>
+    private sealed record TypeChoice(string Label, string? Assembly = null, string? Family = null, string? Type = null)
+    {
+        public override string ToString() => Label;
+    }
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Plan.ModelClick += OnPlanClick;
+        Plan.ModelMouseMove += m => CoordText.Text = $"X {Length.Format(m.X, _doc.Project.Units)}   Y {Length.Format(m.Y, _doc.Project.Units)}";
+        Model3D.Picked += id => Select(id);
+        Loaded += (_, _) => { Attach(new Document(SampleProject.House())); Plan.ZoomExtents(); };
+        Log("Architecture 4D. Type a command (COMMANDS lists them) or use the ribbon.");
+    }
+
+    // ================================================================== document
+    private void Attach(Document doc)
+    {
+        _doc.Changed -= OnChanged;
+        _doc = doc;
+        _doc.Changed += OnChanged;
+        _doc.RegenerateAll();
+        _levelId = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id;
+        _civil.Clear();
+        foreach (var link in _doc.Project.CivilLinks)
+        {
+            try { _civil.Add((link, CivilSurveyReader.Read(link.CompanionPath))); }
+            catch (Exception e) { Log($"civil link {link.Path}: {e.Message}"); }
+        }
+        Plan.Selection.Clear();
+        RefreshAll();
+    }
+
+    private void OnChanged(ChangeSet cs)
+    {
+        _doc.RegenerateAll();
+        Plan.Selection.RemoveWhere(id => _doc.Project.Elements.All(e => e.Id != id));
+        RefreshAll();
+    }
+
+    private void RefreshAll()
+    {
+        _refreshingLevels = true;
+        LevelBox.ItemsSource = _doc.Project.Levels.OrderBy(l => l.Elevation).Select(l => l.Name).ToList();
+        LevelBox.SelectedItem = _doc.Project.Level(_levelId)?.Name;
+        _refreshingLevels = false;
+        Plan.Show(_doc, _levelId);
+        _model3DStale = true;
+        if (ViewTabs.SelectedIndex == 1) Show3D();
+        BuildBrowser();
+        ShowProperties();
+        ProjectNameText.Text = (_doc.FilePath != null ? Path.GetFileNameWithoutExtension(_doc.FilePath) : _doc.Project.Name) + (_doc.IsDirty ? " *" : "");
+        BtnUndo.IsEnabled = _doc.CanUndo; BtnUndo.ToolTip = _doc.UndoName is { } u ? "Undo " + u : "Undo";
+        BtnRedo.IsEnabled = _doc.CanRedo; BtnRedo.ToolTip = _doc.RedoName is { } r ? "Redo " + r : "Redo";
+    }
+
+    private void Show3D()
+    {
+        if (!_model3DStale) return;
+        Model3D.Show(_doc, _cloud, _civil);
+        _model3DStale = false;
+    }
+
+    private Level CurrentLevel => _doc.Project.Level(_levelId) ?? _doc.Project.Levels[0];
+
+    // ================================================================== commands
+    private void Ribbon_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string cmd }) Run(cmd, Array.Empty<string>());
+    }
+
+    private void CommandLine_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        var text = CommandLine.Text.Trim();
+        CommandLine.Clear();
+        if (text.Length == 0) return;
+        var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Log("> " + text);
+        Run(parts[0].ToUpperInvariant(), parts.Skip(1).ToArray());
+    }
+
+    private static readonly string[] Commands =
+    {
+        "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "UNDO", "REDO", "DELETE",
+        "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "STAIR", "ROOM", "LEVEL", "GRID",
+        "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR",
+        "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "PAINT",
+        "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
+        "LINKCIVIL", "REFRESHCIVIL", "PUBLISHCIVIL", "AUDIT", "COMMANDS", "ABOUT",
+    };
+
+    private void Run(string cmd, string[] args)
+    {
+        try
+        {
+            switch (cmd)
+            {
+                case "NEW": if (ConfirmDiscard()) Attach(new Document(Project.CreateNew())); break;
+                case "SAMPLE": if (ConfirmDiscard()) { Attach(new Document(SampleProject.House())); Plan.ZoomExtents(); } break;
+                case "OPEN": OpenProject(); break;
+                case "SAVE": SaveProject(false); break;
+                case "SAVEAS": SaveProject(true); break;
+                case "EXPORTGLB": Export("glTF binary (*.glb)|*.glb", ".glb", p => File.WriteAllBytes(p, GltfExporter.ToGlb(Scene.From(_doc)))); break;
+                case "EXPORTOBJ":
+                    Export("Wavefront OBJ (*.obj)|*.obj", ".obj", p =>
+                    {
+                        var mtl = Path.ChangeExtension(Path.GetFileName(p), ".mtl");
+                        var (obj, m) = ObjExporter.Write(Scene.From(_doc), mtl);
+                        File.WriteAllText(p, obj);
+                        File.WriteAllText(Path.Combine(Path.GetDirectoryName(p)!, mtl), m);
+                    });
+                    break;
+                case "EXPORTIFC":
+                    Export("IFC4 (*.ifc)|*.ifc", ".ifc", p =>
+                    {
+                        File.WriteAllText(p, IfcExporter.Export(_doc, Environment.UserName));
+                        foreach (var l in IfcExporter.Losses) Log("  IFC note: " + l);
+                    });
+                    break;
+                case "UNDO": if (_doc.Undo() is { } u) Log(u.Action); break;
+                case "REDO": if (_doc.Redo() is { } r) Log(r.Action); break;
+                case "DELETE": DeleteSelection(); break;
+
+                case "WALL": StartTool(cmd, "Click the start of the wall, then each corner. Esc or right-click to finish.",
+                    Assemblies(Category.Walls), rubber: true); break;
+                case "DOOR": StartTool(cmd, "Click on a wall to place the door.", FamilyTypes(Category.Doors)); break;
+                case "WINDOW": StartTool(cmd, "Click on a wall to place the window.", FamilyTypes(Category.Windows)); break;
+                case "COMPONENT": StartTool(cmd, "Click to place. Set rotation in Properties.", FamilyTypes(null)); break;
+                case "COLUMN": case "SCOLUMN": StartTool(cmd, "Click to place the column.", FamilyTypes(Category.Columns)); break;
+                case "LIGHT": StartTool(cmd, "Click to place the fixture (on the ceiling for ceiling types).", FamilyTypes(Category.LightingFixtures)); break;
+                case "PLUMBING": StartTool(cmd, "Click to place the fixture.", FamilyTypes(Category.PlumbingFixtures)); break;
+                case "FURNITURE": StartTool(cmd, "Click to place.", FamilyTypes(Category.Furniture).Concat(FamilyTypes(Category.Casework)).Concat(FamilyTypes(Category.SpecialtyEquipment)).ToList()); break;
+                case "BEAM": StartTool(cmd, "Click the two ends of the beam.", null, rubber: true); break;
+                case "GRID": StartTool(cmd, "Click the two ends of the grid line.", null, rubber: true); break;
+                case "FLOOR": StartTool(cmd, "Click two opposite corners.", Assemblies(Category.Floors), rubber: true, rect: true); break;
+                case "CEILING": StartTool(cmd, "Click two opposite corners.", Assemblies(Category.Ceilings), rubber: true, rect: true); break;
+                case "ROOF": StartTool(cmd, "Click two opposite corners of the footprint (the wall line).", Assemblies(Category.Roofs), rubber: true, rect: true); break;
+                case "ROOM": StartTool(cmd, "Click two opposite corners of the room.", null, rubber: true, rect: true); break;
+                case "STAIR": StartTool(cmd, "Click the foot of the stair, then a point in the direction of travel.", null, rubber: true); break;
+                case "CASEWORK": StartTool(cmd, "Click the two ends of the run, with the wall on your left.", null, rubber: true); break;
+                case "UPPERS": StartTool(cmd, "Click the two ends of the run, with the wall on your left.", null, rubber: true); break;
+                case "FITWALL":
+                    if (_cloud.Count == 0) { Log("Load a scan first (CLOUD)."); break; }
+                    StartTool(cmd, "Click two points along the scanned wall face.", Assemblies(Category.Walls), rubber: true);
+                    break;
+                case "LEVEL": AddLevel(args); break;
+
+                case "DOORSCHEDULE": ShowSchedule(Schedules.Openings(_doc, Category.Doors)); break;
+                case "WINDOWSCHEDULE": ShowSchedule(Schedules.Openings(_doc, Category.Windows)); break;
+                case "ROOMSCHEDULE": ShowSchedule(Schedules.Rooms(_doc)); break;
+                case "LIGHTSCHEDULE": ShowSchedule(Schedules.Lighting(_doc)); break;
+                case "FURNSCHEDULE": ShowSchedule(Schedules.Furniture(_doc)); break;
+                case "CUTLIST": ShowSchedule(Schedules.CaseworkCutList(_doc)); break;
+                case "PAINT": ShowSchedule(Schedules.WallsAndPaint(_doc)); break;
+                case "CREATOR": new FurnitureCreatorWindow(this, _doc).ShowDialog(); break;
+
+                case "CLOUD": LoadCloud(); break;
+                case "CLOUDCLEAR": _cloud = Array.Empty<Vec3>(); Plan.ShowCloud(_cloud); _model3DStale = true; if (ViewTabs.SelectedIndex == 1) Show3D(); break;
+                case "RENDER": case "SUN": new RenderWindow(this, _doc).ShowDialog(); break;
+                case "PLAN": ViewTabs.SelectedIndex = 0; break;
+                case "3D": ViewTabs.SelectedIndex = 1; break;
+                case "ZOOMEXT": if (ViewTabs.SelectedIndex == 0) Plan.ZoomExtents(); else Model3D.ZoomExtents(_doc); break;
+
+                case "LINKCIVIL": LinkCivil(); break;
+                case "REFRESHCIVIL": RefreshCivil(); break;
+                case "PUBLISHCIVIL":
+                    Export("Civil Survey 4D coordination package (*.a4d-civil.json)|*.a4d-civil.json", ".a4d-civil.json", p =>
+                    {
+                        var pkg = CoordinationPackage.Build(_doc.Project);
+                        pkg.Write(p);
+                        Log($"published {pkg.Footprints.Count} footprints, {pkg.FinishedFloors.Count} floor elevations, {pkg.UtilityPorts.Count} utility ports (revision {pkg.SourceRevision})");
+                    });
+                    break;
+                case "AUDIT":
+                    ShowTable("Audit Log", new[] { "Revision", "When (UTC)", "Author", "Action", "Added", "Modified", "Removed" },
+                        _doc.Project.Audit.AsEnumerable().Reverse().Select(a => new[] { a.Revision.ToString(), a.Utc.ToString("u"), a.Author, a.Action, a.Added.ToString(), a.Modified.ToString(), a.Removed.ToString() }), Array.Empty<string>());
+                    break;
+                case "COMMANDS": Log(string.Join("  ", Commands)); break;
+                case "ABOUT":
+                    MessageBox.Show(this, "Architecture 4D 0.1 — building design and BIM, companion to Civil Survey 4D.\n\n" +
+                        "Families and formulas are checked when loaded; quantities come from the model. " +
+                        "Stair and other rule checks use sample limits and are not code compliance.",
+                        "About Architecture 4D", MessageBoxButton.OK, MessageBoxImage.Information);
+                    break;
+                default: Log($"Unknown command '{cmd}'. Type COMMANDS for the list."); break;
+            }
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            Log($"{cmd}: {e.Message}");
+            Status(e.Message);
+        }
+    }
+
+    // ================================================================== tools
+    private void StartTool(string tool, string prompt, List<TypeChoice>? types, bool rubber = false, bool rect = false)
+    {
+        _tool = tool;
+        Plan.Picks.Clear();
+        Plan.RubberBand = rubber;
+        Plan.RubberRectangle = rect;
+        ViewTabs.SelectedIndex = 0;
+        TypeLabel.Text = types == null ? "Type" : $"Type — {tool.ToLowerInvariant()}";
+        TypeSelector.ItemsSource = types;
+        if (types is { Count: > 0 } && TypeSelector.SelectedIndex < 0) TypeSelector.SelectedIndex = 0;
+        Status(prompt);
+        Log(tool + ": " + prompt);
+        Plan.Focus();
+    }
+
+    /// <summary>Pre-selects a family in the type selector, for the browser and the furniture creator.</summary>
+    internal void StartPlacing(string family)
+    {
+        Run("COMPONENT", Array.Empty<string>());
+        if (TypeSelector.ItemsSource is List<TypeChoice> list && list.FindIndex(c => c.Family == family) is var i and >= 0)
+            TypeSelector.SelectedIndex = i;
+    }
+
+    private void EndTool()
+    {
+        _tool = null;
+        Plan.Picks.Clear();
+        Plan.RubberBand = false;
+        Plan.InvalidateVisual();
+        TypeSelector.ItemsSource = null;
+        TypeLabel.Text = "Type";
+        Status("Ready");
+    }
+
+    private List<TypeChoice> Assemblies(Category cat) =>
+        _doc.Project.Assemblies.Where(a => a.Category == cat).Select(a => new TypeChoice(a.Name, Assembly: a.Name)).ToList();
+
+    private List<TypeChoice> FamilyTypes(Category? cat) =>
+        (cat == null ? _doc.Project.Library.All.Where(f => f.Host == null) : _doc.Project.Library.InCategory(cat.Value))
+            .OrderBy(f => f.Name)
+            .SelectMany(f => f.Types.Keys.Select(t => new TypeChoice($"{f.Name} : {t}", Family: f.Name, Type: t)))
+            .ToList();
+
+    private TypeChoice? Chosen => TypeSelector.SelectedItem as TypeChoice;
+
+    private void OnPlanClick(Vec2 m, MouseButton button, ModifierKeys mods)
+    {
+        if (button == MouseButton.Right) { if (_tool != null) EndTool(); return; }
+        if (button != MouseButton.Left) return;
+        if (_tool == null)
+        {
+            var hit = Plan.HitTest(Plan.ToScreen(m));
+            if ((mods & ModifierKeys.Control) == 0) Plan.Selection.Clear();
+            if (hit != null) Plan.Selection.Add(hit.Id);
+            Plan.InvalidateVisual();
+            ShowProperties();
+            return;
+        }
+
+        var lvl = CurrentLevel;
+        var picks = Plan.Picks;
+        switch (_tool)
+        {
+            case "WALL":
+                if (picks.Count > 0 && Chosen?.Assembly is { } asm && picks[^1].DistanceTo(m) > 1.0 / 48)
+                {
+                    var start = picks[^1];
+                    _doc.Edit("draw wall", p => p.Elements.Add(new Wall { Name = "Wall", LevelId = lvl.Id, Start = start, End = m, Assembly = asm, TopLevelId = p.LevelAbove(lvl.Id)?.Id }));
+                }
+                picks.Add(m);
+                break;
+
+            case "DOOR": case "WINDOW":
+            {
+                if (Chosen is not { Family: { } fam, Type: { } type }) return;
+                var (wall, along) = NearestWall(m, lvl.Id);
+                if (wall == null) { Status("Click on a wall."); return; }
+                _doc.Edit($"place {fam}", p =>
+                {
+                    var fi = FamilyInstance.Create(p, fam, type);
+                    fi.LevelId = lvl.Id; fi.HostId = wall.Id; fi.OffsetAlongHost = along;
+                    fi.Mark = NextMark(p, fi.Category);
+                    p.Elements.Add(fi);
+                });
+                break;
+            }
+
+            case "COMPONENT": case "COLUMN": case "SCOLUMN": case "LIGHT": case "PLUMBING": case "FURNITURE":
+            {
+                if (Chosen is not { Family: { } fam, Type: { } type }) return;
+                _doc.Edit($"place {fam}", p =>
+                {
+                    var fi = FamilyInstance.Create(p, fam, type);
+                    fi.LevelId = lvl.Id;
+                    // ceiling fixtures go at the room's ceiling height; everything else on the floor
+                    double z = fi.Category == Category.LightingFixtures && !fam.Contains("Sconce") ? CeilingHeightAt(p, m, lvl) : 0;
+                    fi.Location = m.At(z);
+                    if (fi.Category == Category.Columns) fi.TopLevelId = p.LevelAbove(lvl.Id)?.Id;
+                    if (fi.Category is Category.LightingFixtures or Category.PlumbingFixtures) fi.Mark = NextMark(p, fi.Category);
+                    p.Elements.Add(fi);
+                });
+                break;
+            }
+
+            case "BEAM": case "GRID": case "FLOOR": case "CEILING": case "ROOF": case "ROOM": case "STAIR": case "CASEWORK": case "UPPERS": case "FITWALL":
+                if (picks.Count == 0) { picks.Add(m); break; }
+                var a = picks[0];
+                if (a.DistanceTo(m) < 0.25) return;
+                FinishTwoPointTool(_tool, a, m, lvl);
+                picks.Clear();
+                break;
+        }
+        Plan.InvalidateVisual();
+    }
+
+    private void FinishTwoPointTool(string tool, Vec2 a, Vec2 b, Level lvl)
+    {
+        var rect = new List<Vec2> { new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y)), new(Math.Max(a.X, b.X), Math.Min(a.Y, b.Y)),
+                                    new(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y)), new(Math.Min(a.X, b.X), Math.Max(a.Y, b.Y)) };
+        double deg = Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI;
+        string? asm = Chosen?.Assembly;
+        switch (tool)
+        {
+            case "BEAM":
+                _doc.Edit("draw beam", p => p.Elements.Add(new Beam { Name = "Beam", LevelId = (p.LevelAbove(lvl.Id) ?? lvl).Id, Start = a, End = b }));
+                break;
+            case "GRID":
+                _doc.Edit("draw grid", p => p.Grids.Add(new GridLine { Name = NextGridName(p), Start = a, End = b }));
+                break;
+            case "FLOOR":
+                _doc.Edit("draw floor", p => p.Elements.Add(new Floor { Name = "Floor", LevelId = lvl.Id, Boundary = rect, Assembly = asm ?? "Slab on Grade - 4\" Concrete" }));
+                break;
+            case "CEILING":
+                _doc.Edit("draw ceiling", p => p.Elements.Add(new Ceiling { Name = "Ceiling", LevelId = lvl.Id, Boundary = rect }));
+                break;
+            case "ROOF":
+                _doc.Edit("draw roof", p =>
+                {
+                    var top = p.LevelAbove(lvl.Id);
+                    p.Elements.Add(new Roof { Name = "Roof", LevelId = (top ?? lvl).Id, BaseOffset = top == null ? 9 : 0, Footprint = rect, Assembly = asm ?? "Roof - Asphalt Shingle on Rafters" });
+                });
+                break;
+            case "ROOM":
+                _doc.Edit("place room", p => p.Elements.Add(new Room { Name = "Room", Mark = NextRoomNumber(p, lvl), LevelId = lvl.Id, Boundary = rect }));
+                break;
+            case "STAIR":
+                _doc.Edit("place stair", p => p.Elements.Add(new Stair { Name = "Stair", LevelId = lvl.Id, Start = a, Rotation = deg, TopLevelId = p.LevelAbove(lvl.Id)?.Id }));
+                break;
+            case "CASEWORK": case "UPPERS":
+            {
+                var (widths, filler) = CaseworkLayout.Fill(a.DistanceTo(b));
+                if (widths.Count == 0) { Status("The run is too short for a cabinet."); return; }
+                var kind = tool == "CASEWORK" ? CabinetKind.Base : CabinetKind.Wall;
+                _doc.Edit($"casework run ({widths.Count} boxes)", p => p.Elements.AddRange(CaseworkLayout.Run(lvl.Id, a, deg, widths, kind)));
+                Log($"{widths.Count} cabinets: {string.Join(", ", widths.Select(w => Length.Format(w, UnitSystem.Imperial)))}" +
+                    (filler > 1e-6 ? $", filler {Length.Format(filler, UnitSystem.Imperial)}" : ""));
+                break;
+            }
+            case "FITWALL": FitWall(a, b, lvl, asm); break;
+        }
+    }
+
+    private (Wall? wall, double along) NearestWall(Vec2 m, Guid levelId)
+    {
+        Wall? best = null; double bestD = 1.0, along = 0;
+        foreach (var w in _doc.Project.Elements.OfType<Wall>().Where(w => w.LevelId == levelId))
+        {
+            var d = w.End - w.Start; double len = d.Length;
+            if (len < 1e-6) continue;
+            double t = Math.Clamp((m - w.Start).Dot(d / len), 0, len);
+            double dist = (w.Start + d / len * t).DistanceTo(m);
+            if (dist < bestD) { bestD = dist; best = w; along = t; }
+        }
+        return (best, along);
+    }
+
+    private static double CeilingHeightAt(Project p, Vec2 m, Level lvl)
+    {
+        var room = p.Elements.OfType<Room>().FirstOrDefault(r => r.LevelId == lvl.Id && Polygon.Contains(r.Boundary, m));
+        if (room != null) return room.Height;
+        var above = p.LevelAbove(lvl.Id);
+        return above != null ? above.Elevation - lvl.Elevation - 1 : 9;
+    }
+
+    private static string NextMark(Project p, Category cat)
+    {
+        var used = p.Elements.Where(e => e.Category == cat && e.Mark != null).Select(e => e.Mark!).ToHashSet();
+        string prefix = cat switch { Category.Windows => "W", Category.LightingFixtures => "L", Category.PlumbingFixtures => "P", _ => "" };
+        for (int i = cat == Category.Doors ? 101 : 1; ; i++)
+            if (!used.Contains(prefix + i)) return prefix + i;
+    }
+
+    private static string NextRoomNumber(Project p, Level lvl)
+    {
+        int floor = p.Levels.Where(l => l.IsStorey).OrderBy(l => l.Elevation).ToList().FindIndex(l => l.Id == lvl.Id) + 1;
+        var used = p.Elements.OfType<Room>().Select(r => r.Mark).ToHashSet();
+        for (int i = 1; ; i++) { var m = $"{Math.Max(floor, 1)}{i:00}"; if (!used.Contains(m)) return m; }
+    }
+
+    private static string NextGridName(Project p)
+    {
+        for (char c = 'A'; c <= 'Z'; c++) if (p.Grids.All(g => g.Name != c.ToString())) return c.ToString();
+        return (p.Grids.Count + 1).ToString();
+    }
+
+    private void AddLevel(string[] args)
+    {
+        var top = _doc.Project.Levels.OrderBy(l => l.Elevation).Last();
+        string name = args.Length > 0 ? args[0] : $"Level {_doc.Project.Levels.Count(l => l.IsStorey) + 1}";
+        double elev = top.Elevation + 10;
+        if (args.Length > 1 && !Length.TryParse(args[1], _doc.Project.Units, out elev)) { Log($"'{args[1]}' is not a length"); return; }
+        _doc.Edit($"add level {name}", p => p.Levels.Add(new Level { Name = name, Elevation = elev }));
+        Log($"added {name} at {Length.Format(elev, _doc.Project.Units)}");
+    }
+
+    private void DeleteSelection()
+    {
+        if (Plan.Selection.Count == 0) return;
+        var ids = Plan.Selection.ToHashSet();
+        _doc.Edit($"delete {ids.Count} element(s)", p =>
+            // openings go with their wall
+            p.Elements.RemoveAll(e => ids.Contains(e.Id) || (e is FamilyInstance { HostId: { } h } && ids.Contains(h))));
+        Plan.Selection.Clear();
+    }
+
+    private void Select(Guid? id)
+    {
+        Plan.Selection.Clear();
+        if (id is { } i) Plan.Selection.Add(i);
+        Plan.InvalidateVisual();
+        ShowProperties();
+    }
+
+    // ================================================================== as-built
+    private async void LoadCloud()
+    {
+        var dlg = new OpenFileDialog { Filter = "Point clouds (*.las;*.xyz;*.pts;*.txt)|*.las;*.xyz;*.pts;*.txt" };
+        if (dlg.ShowDialog(this) != true) return;
+        Status("Reading scan…");
+        var path = dlg.FileName;
+        long size = new FileInfo(path).Length;
+        int stride = (int)Math.Max(1, size / 200_000_000); // keep roughly ten million points in memory at most
+        _cloud = await Task.Run(() => PointReader.Read(path, stride));
+        var sum = await Task.Run(() => CivilSurveyReader.Checksum(path));
+        _doc.Edit("reference scan", p =>
+        {
+            p.Scans.RemoveAll(s => string.Equals(s.SourcePath, path, StringComparison.OrdinalIgnoreCase));
+            p.Scans.Add(new ScanLink { Name = Path.GetFileNameWithoutExtension(path), SourcePath = path, Checksum = sum, PointCount = _cloud.Count });
+        });
+        Plan.ShowCloud(_cloud);
+        _model3DStale = true;
+        if (ViewTabs.SelectedIndex == 1) Show3D();
+        Log($"scan {Path.GetFileName(path)}: {_cloud.Count:N0} points (every {stride}). The scan file is only read.");
+        Status("Ready");
+    }
+
+    private void FitWall(Vec2 a, Vec2 b, Level lvl, string? asm)
+    {
+        // the points near the picked line, then three picks on that face: two low, one high
+        var dir = (b - a) / a.DistanceTo(b);
+        var near = _cloud.Where(q =>
+        {
+            var r = q.XY - a; double t = r.Dot(dir);
+            return t > -0.5 && t < a.DistanceTo(b) + 0.5 && Math.Abs(r.Dot(dir.Perp)) < 0.35;
+        }).ToList();
+        if (near.Count < 50) { Log($"only {near.Count} scan points near that line; pick along the scanned face"); return; }
+        var zs = near.Select(q => q.Z).OrderBy(z => z).ToList();
+        double zLow = zs[(int)(zs.Count * 0.1)], zHigh = zs[(int)(zs.Count * 0.9)];
+        Vec3 Nearest(Vec3 target) => near.MinBy(q => (q - target).Length);
+        var mid = (a + b) / 2;
+        var w = ScanFitting.WallFromPicks(Nearest(a.At(zLow)), Nearest(b.At(zLow)), Nearest(mid.At(zHigh)), _cloud);
+        string thickness = w.Thickness is { } t ? Length.Format(t, _doc.Project.Units) : "unknown (far face not scanned)";
+        string msg = $"Length {Length.Format(w.Start.DistanceTo(w.End), _doc.Project.Units)}, height {Length.Format(w.Height, _doc.Project.Units)}, thickness {thickness}\n" +
+                     $"Confidence {w.Confidence:P0} from {w.SupportingPoints:N0} points.\n\n" + string.Join("\n", w.Notes) +
+                     "\n\nAdd it as an existing wall? The scan is not changed.";
+        if (MessageBox.Show(this, msg, "Fit wall to scan", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        _doc.Edit("as-built wall from scan", p => p.Elements.Add(ScanFitting.ToWall(w, p, lvl.Id, asm ?? "Generic - 8\" Concrete")));
+    }
+
+    // ================================================================== civil survey 4D
+    private void LinkCivil()
+    {
+        var dlg = new OpenFileDialog { Filter = "Civil Survey 4D drawing (*.dxf;*.cs4d)|*.dxf;*.cs4d" };
+        if (dlg.ShowDialog(this) != true) return;
+        var link = new CivilLink { Path = dlg.FileName };
+        var data = CivilSurveyReader.Read(link.CompanionPath);
+        link.Checksum = data.Checksum;
+        link.LastRead = DateTime.UtcNow;
+        _doc.Edit("link Civil Survey 4D drawing", p =>
+        {
+            p.CivilLinks.RemoveAll(l => string.Equals(l.Path, link.Path, StringComparison.OrdinalIgnoreCase));
+            p.CivilLinks.Add(link);
+        });
+        _civil.RemoveAll(c => c.link.Path == link.Path);
+        _civil.Add((_doc.Project.CivilLinks.Last(), data));
+        Log($"linked {Path.GetFileName(link.Path)}: {data.Points.Count} points, {data.Surfaces.Count} surfaces, {data.Solids.Count} solids. Read only.");
+        foreach (var n in data.Notes) Log("  " + n);
+        _model3DStale = true;
+        ViewTabs.SelectedIndex = 1;
+        Show3D();
+    }
+
+    private void RefreshCivil()
+    {
+        int changed = 0;
+        for (int i = 0; i < _civil.Count; i++)
+        {
+            var link = _doc.Project.CivilLinks.FirstOrDefault(l => l.Id == _civil[i].link.Id);
+            if (link == null) continue;
+            string? before = link.Checksum;
+            var copy = new CivilLink { Path = link.Path, Checksum = before };
+            if (CivilSurveyReader.Refresh(copy) is { } data)
+            {
+                _doc.Edit("refresh Civil Survey 4D link", p => { var l = p.CivilLinks.First(x => x.Id == link.Id); l.Checksum = copy.Checksum; l.LastRead = copy.LastRead; });
+                _civil[i] = (_doc.Project.CivilLinks.First(x => x.Id == link.Id), data);
+                changed++;
+            }
+        }
+        Log(changed == 0 ? "linked drawings are unchanged" : $"{changed} linked drawing(s) re-read");
+        _model3DStale = true;
+        if (ViewTabs.SelectedIndex == 1) Show3D();
+    }
+
+    // ================================================================== files
+    private bool ConfirmDiscard()
+    {
+        if (!_doc.IsDirty) return true;
+        var r = MessageBox.Show(this, "Save changes to the project first?", "Architecture 4D", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (r == MessageBoxResult.Cancel) return false;
+        if (r == MessageBoxResult.Yes) return SaveProject(false);
+        return true;
+    }
+
+    private void OpenProject()
+    {
+        if (!ConfirmDiscard()) return;
+        var dlg = new OpenFileDialog { Filter = "Architecture 4D project (*.a4d)|*.a4d" };
+        if (dlg.ShowDialog(this) != true) return;
+        Attach(Document.Open(dlg.FileName));
+        Plan.ZoomExtents();
+        Log("opened " + dlg.FileName);
+    }
+
+    private bool SaveProject(bool saveAs)
+    {
+        string? path = _doc.FilePath;
+        if (saveAs || path == null)
+        {
+            var dlg = new SaveFileDialog { Filter = "Architecture 4D project (*.a4d)|*.a4d", FileName = _doc.Project.Name };
+            if (dlg.ShowDialog(this) != true) return false;
+            path = dlg.FileName;
+        }
+        _doc.Save(path);
+        Log("saved " + path);
+        RefreshAll();
+        return true;
+    }
+
+    private void Export(string filter, string ext, Action<string> write)
+    {
+        var dlg = new SaveFileDialog { Filter = filter, FileName = (_doc.FilePath != null ? Path.GetFileNameWithoutExtension(_doc.FilePath) : _doc.Project.Name) + ext };
+        if (dlg.ShowDialog(this) != true) return;
+        write(dlg.FileName);
+        Log($"wrote {dlg.FileName} ({new FileInfo(dlg.FileName).Length:N0} bytes)");
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (!ConfirmDiscard()) e.Cancel = true;
+    }
+
+    // ================================================================== schedules
+    private void ShowSchedule(Schedule s) => ShowTable(s.Title, s.Columns, s.Rows, s.Totals, s.ToCsv());
+
+    private void ShowTable(string title, IEnumerable<string> columns, IEnumerable<IEnumerable<string>> rows, IEnumerable<string> totals, string? csv = null)
+    {
+        var table = new System.Data.DataTable();
+        foreach (var c in columns) table.Columns.Add(c);
+        foreach (var r in rows) table.Rows.Add(r.Cast<object>().ToArray());
+        var grid = new DataGrid { ItemsSource = table.DefaultView, IsReadOnly = true, AutoGenerateColumns = true, FontSize = 12, HeadersVisibility = DataGridHeadersVisibility.Column };
+        var bottom = new DockPanel { Margin = new Thickness(8) };
+        var save = new Button { Content = "Export CSV…", Padding = new Thickness(10, 3, 10, 3) };
+        DockPanel.SetDock(save, Dock.Right);
+        bottom.Children.Add(save);
+        bottom.Children.Add(new TextBlock { Text = string.Join("     ", totals), VerticalAlignment = VerticalAlignment.Center });
+        var root = new DockPanel();
+        DockPanel.SetDock(bottom, Dock.Bottom);
+        root.Children.Add(bottom);
+        root.Children.Add(grid);
+        var w = new Window { Title = title, Owner = this, Width = 900, Height = 520, Content = root, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        csv ??= string.Join("\n", new[] { string.Join(",", columns) }.Concat(rows.Select(r => string.Join(",", r.Select(v => v.Contains(',') ? $"\"{v}\"" : v)))));
+        save.Click += (_, _) =>
+        {
+            var dlg = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = title + ".csv" };
+            if (dlg.ShowDialog(w) == true) File.WriteAllText(dlg.FileName, csv);
+        };
+        w.Show();
+    }
+
+    // ================================================================== browser
+    private void BuildBrowser()
+    {
+        Browser.Items.Clear();
+        TreeViewItem Node(string header, object? tag = null, bool open = false) => new() { Header = header, Tag = tag, IsExpanded = open, Foreground = Foreground };
+        var views = Node("Views", open: true);
+        foreach (var l in _doc.Project.Levels.OrderBy(l => l.Elevation))
+            views.Items.Add(Node($"Floor Plan: {l.Name}", ("level", l.Id)));
+        views.Items.Add(Node("3D View", ("cmd", "3D")));
+        Browser.Items.Add(views);
+
+        var sched = Node("Schedules / Quantities", open: true);
+        foreach (var (name, cmd) in new[] { ("Doors", "DOORSCHEDULE"), ("Windows", "WINDOWSCHEDULE"), ("Rooms", "ROOMSCHEDULE"), ("Lighting", "LIGHTSCHEDULE"),
+                                            ("Furniture & Equipment", "FURNSCHEDULE"), ("Casework Cut List", "CUTLIST"), ("Walls & Paint", "PAINT") })
+            sched.Items.Add(Node(name, ("cmd", cmd)));
+        Browser.Items.Add(sched);
+
+        var fams = Node("Families");
+        foreach (var g in _doc.Project.Library.All.GroupBy(f => f.Category).OrderBy(g => g.Key.ToString()))
+        {
+            var c = Node(g.Key.ToString());
+            foreach (var f in g.OrderBy(f => f.Name)) c.Items.Add(Node(f.Name + (f.Status == "Draft" ? "  (project)" : ""), ("family", f.Name)));
+            fams.Items.Add(c);
+        }
+        Browser.Items.Add(fams);
+
+        var links = Node("Links", open: true);
+        foreach (var l in _doc.Project.CivilLinks) links.Items.Add(Node("Civil: " + Path.GetFileName(l.Path)));
+        foreach (var s in _doc.Project.Scans) links.Items.Add(Node($"Scan: {s.Name} ({s.PointCount:N0} pts)"));
+        if (links.Items.Count == 0) links.Items.Add(Node("(none)"));
+        Browser.Items.Add(links);
+    }
+
+    private void Browser_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (Browser.SelectedItem is not TreeViewItem { Tag: ValueTuple<string, Guid> or ValueTuple<string, string> } item) return;
+        switch (item.Tag)
+        {
+            case ("level", Guid id): _levelId = id; ViewTabs.SelectedIndex = 0; RefreshAll(); Plan.ZoomExtents(); break;
+            case ("cmd", string cmd): Run(cmd, Array.Empty<string>()); break;
+            case ("family", string fam): StartPlacing(fam); break;
+        }
+    }
+
+    private void LevelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_refreshingLevels || LevelBox.SelectedItem is not string name) return;
+        var l = _doc.Project.Levels.FirstOrDefault(x => x.Name == name);
+        if (l == null) return;
+        _levelId = l.Id;
+        Plan.Show(_doc, _levelId);
+    }
+
+    private void ViewTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != ViewTabs) return;
+        if (ViewTabs.SelectedIndex == 1)
+        {
+            bool first = _model3DStale;
+            Show3D();
+            if (first) Model3D.ZoomExtents(_doc);
+        }
+    }
+
+    // ================================================================== properties
+    private static readonly HashSet<string> NotLengths = new(StringComparer.OrdinalIgnoreCase)
+        { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls" };
+    private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
+        { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family" };
+
+    private void ShowProperties()
+    {
+        PropertiesPanel.Children.Clear();
+        if (_tool != null) return;
+        if (Plan.Selection.Count != 1)
+        {
+            TypeSelector.ItemsSource = null;
+            Heading(Plan.Selection.Count == 0 ? $"{_doc.Project.Name}" : $"{Plan.Selection.Count} elements selected");
+            if (Plan.Selection.Count == 0)
+            {
+                Row("Units", _doc.Project.Units.ToString());
+                Row("Revision", _doc.Project.Revision.ToString());
+                Row("Survey origin", $"{_doc.Project.Location.SurveyPointOfOrigin}");
+                Row("Elements", _doc.Project.Elements.Count.ToString());
+            }
+            return;
+        }
+        var el = _doc.Project.Elements.FirstOrDefault(e => e.Id == Plan.Selection.First());
+        if (el == null) return;
+        Heading($"{el.Category}  ·  {el.Name}");
+        var units = _doc.Project.Units;
+
+        if (el is FamilyInstance fi && _doc.Project.Library.Find(fi.Family) is { } fam)
+        {
+            var types = fam.Types.Keys.Select(t => new TypeChoice($"{fam.Name} : {t}", Family: fam.Name, Type: t)).ToList();
+            TypeSelector.ItemsSource = types;
+            TypeSelector.SelectedIndex = types.FindIndex(t => t.Type == fi.TypeName);
+            TypeSelector.SelectionChanged -= TypeSelector_Changed;
+            TypeSelector.SelectionChanged += TypeSelector_Changed;
+        }
+        else if (el is Wall or Floor or Roof)
+        {
+            var cat = el.Category;
+            var types = Assemblies(cat);
+            TypeSelector.ItemsSource = types;
+            string current = el switch { Wall w => w.Assembly, Floor f => f.Assembly, Roof r => r.Assembly, _ => "" };
+            TypeSelector.SelectedIndex = types.FindIndex(t => t.Assembly == current);
+            TypeSelector.SelectionChanged -= TypeSelector_Changed;
+            TypeSelector.SelectionChanged += TypeSelector_Changed;
+        }
+        else TypeSelector.ItemsSource = null;
+
+        foreach (var prop in el.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (Hidden.Contains(prop.Name) || !prop.CanWrite || prop.GetIndexParameters().Length > 0) continue;
+            if (prop.Name is "Assembly" or "TypeName") continue; // in the type selector
+            var t = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
+            object? value = prop.GetValue(el);
+            if (prop.Name.EndsWith("LevelId") && t == typeof(Guid))
+            {
+                var levels = new List<string> { "(none)" };
+                levels.AddRange(_doc.Project.Levels.OrderBy(l => l.Elevation).Select(l => l.Name));
+                var box = new ComboBox { ItemsSource = levels, SelectedItem = value is Guid g ? _doc.Project.Level(g)?.Name ?? "(none)" : "(none)", FontSize = 11 };
+                box.SelectionChanged += (_, _) =>
+                {
+                    var lv = _doc.Project.Levels.FirstOrDefault(l => l.Name == box.SelectedItem as string);
+                    SetProp(el.Id, prop, lv?.Id);
+                };
+                Editor(prop.Name, box);
+            }
+            else if (t == typeof(bool))
+            {
+                var cb = new CheckBox { IsChecked = (bool)value!, VerticalAlignment = VerticalAlignment.Center };
+                cb.Click += (_, _) => SetProp(el.Id, prop, cb.IsChecked == true);
+                Editor(prop.Name, cb);
+            }
+            else if (t.IsEnum)
+            {
+                var box = new ComboBox { ItemsSource = Enum.GetNames(t), SelectedItem = value?.ToString(), FontSize = 11 };
+                box.SelectionChanged += (_, _) => { if (box.SelectedItem is string s) SetProp(el.Id, prop, Enum.Parse(t, s)); };
+                Editor(prop.Name, box);
+            }
+            else if (t == typeof(double) || t == typeof(int) || t == typeof(string))
+            {
+                bool isLength = t == typeof(double) && !NotLengths.Contains(prop.Name);
+                string shown = value switch
+                {
+                    double d when isLength => Length.Format(d, units),
+                    double d => d.ToString("0.###", CultureInfo.CurrentCulture),
+                    null => "",
+                    _ => value.ToString() ?? "",
+                };
+                TextEditor(prop.Name, shown, text =>
+                {
+                    object? v;
+                    if (t == typeof(string)) v = text.Length == 0 && prop.Name == "Mark" ? null : text;
+                    else if (isLength) { if (!Length.TryParse(text, units, out var f)) return false; v = f; }
+                    else if (t == typeof(int)) { if (!int.TryParse(text, out var i)) return false; v = i; }
+                    else { if (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var d)) return false; v = d; }
+                    SetProp(el.Id, prop, v);
+                    return true;
+                });
+            }
+            else if (t == typeof(Vec2) || t == typeof(Vec3))
+                Row(prop.Name, value is Vec2 v2 ? $"{Length.Format(v2.X, units)}, {Length.Format(v2.Y, units)}" : value is Vec3 v3 ? $"{Length.Format(v3.X, units)}, {Length.Format(v3.Y, units)}, {Length.Format(v3.Z, units)}" : "");
+        }
+
+        if (el is FamilyInstance inst && _doc.Project.Library.Find(inst.Family) is { } def)
+        {
+            Heading("Instance parameters");
+            var resolved = def.Resolve(inst.TypeName, inst.Params, new Dictionary<string, object> { ["HostThickness"] = 0.5, ["HostHeight"] = 9.0, ["LevelHeight"] = 10.0 });
+            foreach (var pd in def.Parameters.Where(d => !d.IsType && d.Formula == null))
+            {
+                string shown = resolved.Values.TryGetValue(pd.Name, out var v) ? pd.Format(v, units) : "";
+                TextEditor(pd.Name, shown, text =>
+                {
+                    object val = text;
+                    if (pd.Kind == Architecture4D.Core.Parameters.ParamKind.Length) { if (!Length.TryParse(text, units, out var f)) return false; val = f; }
+                    _doc.Edit($"set {pd.Name}", p => { if (p.Find<FamilyInstance>(inst.Id) is { } x) x.Params[pd.Name] = val; });
+                    return true;
+                });
+            }
+            Heading("Type parameters");
+            foreach (var pd in def.Parameters.Where(d => d.IsType || d.Formula != null))
+                if (resolved.Values.TryGetValue(pd.Name, out var v)) Row(pd.Name, pd.Format(v, units));
+            foreach (var issue in resolved.Issues) Warn($"{issue.Parameter}: {issue.Message}");
+        }
+
+        var geo = _doc.Geometry(el);
+        if (geo.Quantities.Count > 0)
+        {
+            Heading("Quantities");
+            foreach (var (k, v) in geo.Quantities) Row(k, v.ToString("0.##", CultureInfo.CurrentCulture));
+        }
+        foreach (var w in geo.Warnings) Warn(w);
+    }
+
+    private void TypeSelector_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_tool != null || Plan.Selection.Count != 1 || TypeSelector.SelectedItem is not TypeChoice choice) return;
+        var id = Plan.Selection.First();
+        var el = _doc.Project.Elements.FirstOrDefault(x => x.Id == id);
+        bool same = el switch
+        {
+            FamilyInstance fi => fi.TypeName == choice.Type,
+            Wall w => w.Assembly == choice.Assembly,
+            Floor f => f.Assembly == choice.Assembly,
+            Roof r => r.Assembly == choice.Assembly,
+            _ => true,
+        };
+        if (same) return;
+        _doc.Edit("change type", p =>
+        {
+            switch (p.Elements.First(x => x.Id == id))
+            {
+                case FamilyInstance fi when choice.Type != null: fi.TypeName = choice.Type; break;
+                case Wall w when choice.Assembly != null: w.Assembly = choice.Assembly; break;
+                case Floor f when choice.Assembly != null: f.Assembly = choice.Assembly; break;
+                case Roof r when choice.Assembly != null: r.Assembly = choice.Assembly; break;
+            }
+        });
+    }
+
+    private void SetProp(Guid id, PropertyInfo prop, object? value) =>
+        _doc.Edit($"set {prop.Name}", p => { if (p.Elements.FirstOrDefault(e => e.Id == id) is { } e) prop.SetValue(e, value); });
+
+    private void Heading(string text) =>
+        PropertiesPanel.Children.Add(new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 4), Foreground = (Brush)FindResource("TextBrush"), TextWrapping = TextWrapping.Wrap });
+
+    private void Row(string name, string value) => Editor(name, new TextBlock { Text = value, Foreground = (Brush)FindResource("TextSubtleBrush"), TextWrapping = TextWrapping.Wrap });
+
+    private void Warn(string text) =>
+        PropertiesPanel.Children.Add(new TextBlock { Text = "⚠ " + text, Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0x60, 0x4E)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
+
+    private void Editor(string name, FrameworkElement control)
+    {
+        var g = new Grid { Margin = new Thickness(0, 1, 0, 1) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.Children.Add(new TextBlock { Text = name, Foreground = (Brush)FindResource("TextSubtleBrush"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = name });
+        Grid.SetColumn(control, 1);
+        g.Children.Add(control);
+        PropertiesPanel.Children.Add(g);
+    }
+
+    /// <summary>A text field that commits on Enter or when focus leaves; red if the value is refused.</summary>
+    private void TextEditor(string name, string value, Func<string, bool> commit)
+    {
+        var tb = new TextBox { Text = value, FontSize = 11 };
+        string last = value;
+        void Commit()
+        {
+            if (tb.Text == last) return;
+            if (commit(tb.Text.Trim())) last = tb.Text;
+            else tb.BorderBrush = Brushes.IndianRed;
+        }
+        tb.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
+        tb.LostKeyboardFocus += (_, _) => Commit();
+        Editor(name, tb);
+    }
+
+    // ================================================================== keys and messages
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (CommandLine.IsKeyboardFocused && e.Key != Key.Escape) return;
+        if (Keyboard.FocusedElement is TextBox && !CommandLine.IsKeyboardFocused) return;
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        switch (e.Key)
+        {
+            case Key.Escape: if (_tool != null) EndTool(); else Select(null); e.Handled = true; break;
+            case Key.Delete: Run("DELETE", Array.Empty<string>()); e.Handled = true; break;
+            case Key.Z when ctrl: Run("UNDO", Array.Empty<string>()); e.Handled = true; break;
+            case Key.Y when ctrl: Run("REDO", Array.Empty<string>()); e.Handled = true; break;
+            case Key.S when ctrl: Run("SAVE", Array.Empty<string>()); e.Handled = true; break;
+            default:
+                // typing a letter starts a command, as in Civil Survey 4D
+                if (!ctrl && e.Key >= Key.A && e.Key <= Key.Z) CommandLine.Focus();
+                break;
+        }
+    }
+
+    internal void Log(string text)
+    {
+        History.AppendText((History.Text.Length > 0 ? "\n" : "") + text);
+        History.ScrollToEnd();
+    }
+
+    internal void Status(string text) => StatusText.Text = text;
+}
