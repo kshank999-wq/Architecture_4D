@@ -14,7 +14,7 @@ namespace Architecture4D.Core.Interop;
 public sealed class CivilLink
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    /// <summary>Path to the civil drawing (.dwg/.dxf) or straight to its .cs4d companion.</summary>
+    /// <summary>Path to the civil drawing (.dxf) or straight to its .cs4d companion.</summary>
     public string Path { get; set; } = "";
     /// <summary>SHA-256 of the .cs4d when it was last read.</summary>
     public string? Checksum { get; set; }
