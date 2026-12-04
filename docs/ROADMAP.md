@@ -47,7 +47,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | MEP-01 | Plumbing and wet walls | Partial | Fixtures with a utility service. No piping. | |
 | MEP-02 | HVAC | Not started | | |
 | MEP-03 | Electrical | Not started | Only lighting watts. | |
-| MEP-04 | Civil handoff | Partial | Utility ports, with stable ids, are published to Civil. Civil Survey 4D does not read them yet. | `CoordinationPackage` |
+| MEP-04 | Civil handoff | Partial | Utility ports, with stable ids, are published to Civil. Civil Survey 4D reads them (kshank999-wq/civil-survey-4d#15, in review): its sewer lateral starts at a sanitary port. Civil has no water service command yet. | `CoordinationPackage` |
 | LGT-01 | Fixture modeling | **Done** (initial) | 5 fixture families with lumens, colour temperature, beam angle and watts. | |
 | LGT-02 | Calculation engine | Not started | Only lighting power density. No illuminance grid. | |
 | LGT-03 | Design assistance | Not started | | |
@@ -84,7 +84,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 ## Next, in order
 
 1. **Run the desktop program on Windows** and fix what only shows up at run time: layout, focus, and the type selector.
-2. **Civil Survey 4D side of the link.** Read `*.a4d-civil.json` in Civil Survey 4D: show the footprint and floor elevations, and offer the utility ports to its sewer and water tools.
+2. **Civil Survey 4D side of the link.** In review as kshank999-wq/civil-survey-4d#15: IMPORTARCH reads `*.a4d-civil.json`, draws the footprint and floor elevations, and gives sanitary ports to the sewer lateral. Still to do: run it on Windows, and a water service command in Civil.
 3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
 4. **Modify tools.** Move, copy, rotate, align and mirror, with snapping to wall ends, faces and grids.
 5. **Sheets and annotation (DOC-01..03).** Views on sheets, dimensions, tags, title blocks, PDF.

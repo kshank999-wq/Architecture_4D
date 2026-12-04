@@ -95,7 +95,9 @@ repositories reference. Until then, a change to the shared look should be made i
   - utility ports from plumbing fixtures. Their ids derive from the element, so re-publishing
     updates the same ports instead of creating new ones.
 
-  Civil Survey 4D still needs a reader for this file. This is the first item on the roadmap.
+  Civil Survey 4D reads it with IMPORTARCH (kshank999-wq/civil-survey-4d#15, in review). It draws
+  the footprint and floor labels, links the package by path and checksum, and offers sanitary
+  service points to its sewer lateral.
 - **Nothing is merged automatically.** Each side decides what to take from the other.
 
 ## Rendering
