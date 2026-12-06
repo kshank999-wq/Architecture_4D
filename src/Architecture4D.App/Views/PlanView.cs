@@ -51,6 +51,48 @@ public sealed class PlanView : FrameworkElement
 
     public double ModelUnits(double pixels) => pixels / _scale;
 
+    /// <summary>End grips on the selection (walls and beams), shown when no tool is running.</summary>
+    public List<(Guid id, bool atStart, Vec2 at, Vec2 other)> Grips { get; } = new();
+    /// <summary>A grip was dragged (or clicked, then a point clicked) to a new place, already snapped.</summary>
+    public event Action<Guid, bool, Vec2>? GripMoved;
+    private (Guid id, bool atStart, Vec2 at, Vec2 other)? _grip;
+    private Point _gripDown;
+    private bool _gripDragged;
+    public bool DraggingGrip => _grip != null;
+
+    /// <summary>Stops a grip drag without changing anything.</summary>
+    public void CancelGrip()
+    {
+        if (_grip == null) return;
+        _grip = null;
+        Snapping = false; SnapFrom = null; SnapIgnore.Clear(); CurrentSnap = null;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        InvalidateVisual();
+    }
+
+    private bool StartGrip(Point p)
+    {
+        foreach (var g in Grips)
+        {
+            var s = ToScreen(g.at);
+            if (Math.Abs(s.X - p.X) > 6 || Math.Abs(s.Y - p.Y) > 6) continue;
+            _grip = g; _gripDown = p; _gripDragged = false;
+            Snapping = true; SnapFrom = g.other; SnapIgnore.Clear(); SnapIgnore.Add(g.id);
+            CurrentSnap = SnapAt(ToModel(p));
+            CaptureMouse();
+            return true;
+        }
+        return false;
+    }
+
+    private void DropGrip(Point p)
+    {
+        var g = _grip!.Value;
+        var to = SnapAt(ToModel(p)).Point;
+        CancelGrip();
+        if (to.DistanceTo(g.at) > 1e-9) GripMoved?.Invoke(g.id, g.atStart, to);
+    }
+
     public event Action<Vec2, MouseButton, ModifierKeys>? ModelClick;
     public event Action<Vec2>? ModelMouseMove;
 
@@ -130,6 +172,12 @@ public sealed class PlanView : FrameworkElement
         Focus();
         var p = e.GetPosition(this);
         if (e.ChangedButton == MouseButton.Middle) { _panFrom = p; CaptureMouse(); return; }
+        if (e.ChangedButton == MouseButton.Left)
+        {
+            if (_grip != null) { DropGrip(p); return; } // clicked a grip earlier, now the place
+            if (!Snapping && StartGrip(p)) return;
+        }
+        if (_grip != null) { CancelGrip(); return; }
         var m = ToModel(p);
         if (Snapping && e.ChangedButton == MouseButton.Left) m = SnapAt(m).Point;
         ModelClick?.Invoke(m, e.ChangedButton, Keyboard.Modifiers);
@@ -137,7 +185,12 @@ public sealed class PlanView : FrameworkElement
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
-        if (_panFrom != null) { _panFrom = null; ReleaseMouseCapture(); }
+        if (_panFrom != null) { _panFrom = null; ReleaseMouseCapture(); return; }
+        if (_grip != null && e.ChangedButton == MouseButton.Left)
+        {
+            if (_gripDragged) DropGrip(e.GetPosition(this));
+            else if (IsMouseCaptured) ReleaseMouseCapture(); // a click on a grip: the next click places it
+        }
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -149,6 +202,7 @@ public sealed class PlanView : FrameworkElement
             _panFrom = p;
         }
         _mouse = p;
+        if (_grip != null && (p - _gripDown).Length > 3) _gripDragged = true;
         var m = ToModel(p);
         CurrentSnap = Snapping ? SnapAt(m) : null;
         ModelMouseMove?.Invoke(CurrentSnap?.Point ?? m);
@@ -184,6 +238,8 @@ public sealed class PlanView : FrameworkElement
     private static readonly Pen SelectPen = FrozenPen(Color.FromRgb(0x4C, 0x9A, 0xFF), 2.6);
     private static readonly Pen GridPen = FrozenPen(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF), 0.5);
     private static readonly Pen RubberPen = FrozenPen(Color.FromRgb(0xF5, 0xB8, 0x40), 1.2, dashed: true);
+    private static readonly Pen GripPen = FrozenPen(Color.FromRgb(0x1A, 0x5A, 0xC8), 1.2);
+    private static readonly Brush GripFill = Frozen(new SolidColorBrush(Color.FromRgb(0x7F, 0xC4, 0xFF)));
     private static readonly Pen SnapPen = FrozenPen(Color.FromRgb(0x5A, 0xF0, 0x8C), 1.6);
     private static readonly Pen GuidePen = FrozenPen(Color.FromArgb(0x90, 0x5A, 0xF0, 0x8C), 0.8, dashed: true);
     private static readonly Pen HighlightPen = FrozenPen(Color.FromRgb(0xF5, 0x8C, 0x40), 3.0);
@@ -256,7 +312,18 @@ public sealed class PlanView : FrameworkElement
 
         foreach (var c in Ghost) dc.DrawGeometry(null, RubberPen, Poly(c.Points, c.Closed));
         if (Highlight is { } hl) dc.DrawLine(HighlightPen, ToScreen(hl.A), ToScreen(hl.B));
-        DrawTempDims(dc);
+        if (_grip == null) DrawTempDims(dc);
+        if (_grip is { } gr && CurrentSnap is { } gs)
+        {
+            dc.DrawLine(RubberPen, ToScreen(gr.other), ToScreen(gs.Point));
+            Label(dc, Length.Format(gr.other.DistanceTo(gs.Point), _doc.Project.Units),
+                  new Point((ToScreen(gr.other).X + ToScreen(gs.Point).X) / 2, (ToScreen(gr.other).Y + ToScreen(gs.Point).Y) / 2 - 16), center: true);
+        }
+        foreach (var g in Grips)
+        {
+            var c = ToScreen(_grip is { } dg && dg.id == g.id && dg.atStart == g.atStart && CurrentSnap is { } cs0 ? cs0.Point : g.at);
+            dc.DrawRectangle(GripFill, GripPen, new Rect(c.X - 4, c.Y - 4, 8, 8));
+        }
         if (CurrentSnap is { Kind: not SnapKind.None } snap) DrawSnap(dc, snap);
         var cursor = CurrentSnap is { } cs ? ToScreen(cs.Point) : _mouse;
 

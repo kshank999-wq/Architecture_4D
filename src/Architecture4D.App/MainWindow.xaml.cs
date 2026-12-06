@@ -58,6 +58,16 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Plan.ModelClick += OnPlanClick;
+        Plan.GripMoved += (id, atStart, to) =>
+        {
+            try
+            {
+                ModifyResult res = new();
+                _doc.Edit("drag wall end", p => res = Modify.MoveEnd(p, id, atStart, to));
+                Report(res, "moved the end of");
+            }
+            catch (ArgumentException ex) { Status(ex.Message); Log(ex.Message); }
+        };
         Plan.ModelMouseMove += m =>
         {
             _cursor = m;
@@ -141,13 +151,13 @@ public partial class MainWindow : Window
     /// <summary>Short forms typed on the command line.</summary>
     private static readonly Dictionary<string, string> Aliases = new()
     {
-        ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN",
+        ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
         ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
     };
 
     private static readonly string[] Commands =
     {
-        "MOVE", "COPY", "ROTATE", "ALIGN", "ARRAY", "SNAP",
+        "MOVE", "COPY", "ROTATE", "MIRROR", "ALIGN", "ARRAY", "SNAP",
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "STAIR", "ROOM", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
@@ -200,6 +210,11 @@ public partial class MainWindow : Window
                 case "ROTATE":
                     if (!NeedSelection(cmd)) break;
                     StartModify(cmd, "Click the centre of rotation, then a start direction and an end direction (or type an angle, counter-clockwise).");
+                    break;
+                case "MIRROR":
+                    if (!NeedSelection(cmd)) break;
+                    _mirrorCopy = !(args.Length > 0 && args[0].Equals("move", StringComparison.OrdinalIgnoreCase));
+                    StartModify(cmd, $"Click two points on the mirror axis{(_mirrorCopy ? " (the original stays; MIRROR MOVE mirrors in place)" : "")}. Shift holds 0/90°.");
                     break;
                 case "ALIGN":
                     StartTool(cmd, "Click the line to align to, then the line of each element to bring onto it. Esc to finish.", null);
@@ -298,6 +313,8 @@ public partial class MainWindow : Window
         Plan.SnapFrom = null;
         Plan.SnapIgnore.Clear();
         Plan.TempDims.Clear();
+        Plan.Grips.Clear();
+        Plan.CancelGrip();
         ViewTabs.SelectedIndex = 0;
         TypeLabel.Text = types == null ? "Type" : $"Type — {tool.ToLowerInvariant()}";
         TypeSelector.ItemsSource = types;
@@ -454,6 +471,18 @@ public partial class MainWindow : Window
                 FinishMove(m - picks[0]);
                 return;
 
+            case "MIRROR":
+                if (picks.Count == 0)
+                {
+                    picks.Add(m);
+                    Plan.RubberBand = true;
+                    Status("Click the second point on the axis.");
+                    break;
+                }
+                if (m.DistanceTo(picks[0]) < 1e-6) return;
+                FinishMirror(new Seg2(picks[0], m));
+                return;
+
             case "ROTATE":
                 if (picks.Count == 0)
                 {
@@ -512,6 +541,17 @@ public partial class MainWindow : Window
 
     // ================================================================== modify
     private int _arrayCount = 3;
+    private bool _mirrorCopy = true;
+
+    private void FinishMirror(Seg2 axis)
+    {
+        var ids = _modifying.ToList();
+        ModifyResult res = new();
+        bool copy = _mirrorCopy;
+        _doc.Edit($"mirror {ids.Count} element(s)", p => res = Modify.Mirror(p, ids, axis, copy));
+        Report(res, copy ? "mirrored a copy of" : "mirrored");
+        EndTool();
+    }
 
     private bool NeedSelection(string cmd)
     {
@@ -536,6 +576,14 @@ public partial class MainWindow : Window
     /// <summary>The preview of a move, copy or rotate, following the cursor.</summary>
     private void UpdateGhost()
     {
+        if (_tool == "MIRROR" && Plan.Picks.Count == 1)
+        {
+            Plan.Ghost.Clear();
+            if (_cursor.DistanceTo(Plan.Picks[0]) < 1e-6) return;
+            var mi = new Mirror2(Plan.Picks[0], _cursor);
+            foreach (var c in _ghostSource) Plan.Ghost.Add(c with { Points = c.Points.Select(mi.Apply).ToList() });
+            return;
+        }
         if (_tool is not ("MOVE" or "COPY" or "ARRAY" or "ROTATE") || Plan.Picks.Count == 0) return;
         Rigid2? t = _tool == "ROTATE"
             ? Plan.Picks.Count >= 2 ? Rigid2.Rotation(Plan.Picks[0], RotateAngle(_cursor)) : null
@@ -1020,7 +1068,11 @@ public partial class MainWindow : Window
         PropertiesPanel.Children.Clear();
         if (_tool != null) return;
         Plan.TempDims.Clear();
+        Plan.Grips.Clear();
         if (Plan.Selection.Count == 1) Plan.TempDims.AddRange(TempDimensions.For(_doc, Plan.Selection.First()));
+        foreach (var id in Plan.Selection)
+            foreach (var (atStart, at, other) in Modify.Ends(_doc.Project.Find(id)))
+                Plan.Grips.Add((id, atStart, at, other));
         Plan.InvalidateVisual();
         if (Plan.Selection.Count != 1)
         {
@@ -1217,7 +1269,12 @@ public partial class MainWindow : Window
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         switch (e.Key)
         {
-            case Key.Escape: if (_tool != null) EndTool(); else Select(null); e.Handled = true; break;
+            case Key.Escape:
+                if (Plan.DraggingGrip) Plan.CancelGrip();
+                else if (_tool != null) EndTool();
+                else Select(null);
+                e.Handled = true;
+                break;
             case Key.Delete: Run("DELETE", Array.Empty<string>()); e.Handled = true; break;
             case Key.F3: Run("SNAP", Array.Empty<string>()); e.Handled = true; break;
             case Key.Z when ctrl: Run("UNDO", Array.Empty<string>()); e.Handled = true; break;

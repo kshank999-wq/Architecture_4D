@@ -22,6 +22,14 @@ public readonly record struct Rigid2(Vec2 Center, double Degrees, Vec2 Offset)
     public Vec2 Apply(Vec2 p) => Center + ApplyDir(p - Center) + Offset;
 }
 
+/// <summary>A reflection across the line through <see cref="A"/> and <see cref="B"/>.</summary>
+public readonly record struct Mirror2(Vec2 A, Vec2 B)
+{
+    private Vec2 U => (B - A).Normalized();
+    public Vec2 ApplyDir(Vec2 v) { var u = U; return u * (2 * v.Dot(u)) - v; }
+    public Vec2 Apply(Vec2 p) => A + ApplyDir(p - A);
+}
+
 /// <summary>A straight piece of linework: a wall line or face, a grid line, a boundary edge.</summary>
 public readonly record struct Seg2(Vec2 A, Vec2 B)
 {
@@ -80,11 +88,17 @@ public static class Modify
     public static ModifyResult Rotate(Project p, IEnumerable<Guid> ids, Vec2 center, double degrees) =>
         Transform(p, ids, Rigid2.Rotation(center, degrees));
 
-    public static ModifyResult Transform(Project p, IEnumerable<Guid> ids, Rigid2 t)
+    public static ModifyResult Transform(Project p, IEnumerable<Guid> ids, Rigid2 t) =>
+        Relocate(p, ids.ToHashSet(), t.Apply, t.IsTranslation, (e, _) => Apply(e, t), (fi, r) => Slide(p, fi, t, r));
+
+    /// <summary>
+    /// Moves the set by a plan map, keeping wall joins: <paramref name="apply"/> moves one element,
+    /// <paramref name="hosted"/> handles a door or window whose wall is not in the set.
+    /// </summary>
+    private static ModifyResult Relocate(Project p, HashSet<Guid> set, Func<Vec2, Vec2> map, bool translation,
+                                         Action<Element, ModifyResult> apply, Action<FamilyInstance, ModifyResult> hosted)
     {
         var r = new ModifyResult();
-        var set = ids.ToHashSet();
-        var walls = p.Elements.OfType<Wall>().Where(w => set.Contains(w.Id)).ToList();
 
         // the joins as they are before anything moves
         var follow = new List<(Wall wall, bool atStart, Wall moved, bool corner)>();
@@ -113,15 +127,15 @@ public static class Modify
                 if (e is FamilyInstance { HostId: { } host } fi)
                 {
                     if (set.Contains(host)) continue; // goes with its wall
-                    Slide(p, fi, t, r);
+                    hosted(fi, r);
                     continue;
                 }
-                Apply(e, t);
+                apply(e, r);
                 r.Moved.Add(id);
             }
             else if (p.Grids.FirstOrDefault(g => g.Id == id) is { } grid)
             {
-                grid.Start = t.Apply(grid.Start); grid.End = t.Apply(grid.End);
+                grid.Start = map(grid.Start); grid.End = map(grid.End);
                 r.Moved.Add(id);
             }
         }
@@ -134,7 +148,7 @@ public static class Modify
             var other = atStart ? w.End : w.Start;
             Vec2 target;
             if (corner)
-                target = t.Apply(end);
+                target = map(end);
             else if (Seg2.Intersect(new Seg2(other, end), new Seg2(moved.Start, moved.End)) is { } x)
                 target = x;
             else { r.Notes.Add($"{Label(w)} is parallel to the moved wall and was left where it is"); continue; }
@@ -148,7 +162,7 @@ public static class Modify
         }
 
         // a moved wall whose end landed on another wall's run keeps landing on it
-        if (t.IsTranslation)
+        if (translation)
             foreach (var (stem, atStart, host) in stems)
             {
                 var hostLine = new Seg2(host.Start, host.End);
@@ -219,6 +233,199 @@ public static class Modify
         }
         catch (Exception e) when (e is Parameters.FormulaException or ArgumentException or InvalidOperationException) { return 0; }
     }
+
+    // ------------------------------------------------------------------ mirror
+    /// <summary>
+    /// Mirrors the elements about the axis line, in place or as a mirrored copy (the original stays).
+    /// Mirrored walls keep their exterior on the mirrored side, doors and windows swap hands, and
+    /// rooms, floors and roofs keep their outline order. A door or window mirrored without its wall
+    /// stays in the wall: across an axis square to the wall it swaps hands at the mirrored place; on
+    /// the wall's own line it swaps the side it opens to; any other axis would take it off the wall,
+    /// so it is left and reported.
+    /// </summary>
+    public static ModifyResult Mirror(Project p, IEnumerable<Guid> ids, Seg2 axis, bool copy)
+    {
+        if (axis.Length < 1e-6) throw new ArgumentException("the mirror axis needs two different points");
+        var m = new Mirror2(axis.A, axis.B);
+        var set = ids.ToHashSet();
+        if (!copy)
+            return Relocate(p, set, m.Apply, false, (e, r) => MirrorOne(p, e, m), (fi, r) => MirrorHosted(p, fi, m, r));
+
+        var res = new ModifyResult();
+        foreach (var src in p.Elements.Where(e => set.Contains(e.Id) && !(e is FamilyInstance { HostId: { } h } && set.Contains(h))).ToList())
+        {
+            var c = Clone(src);
+            p.Elements.Add(c);
+            Renumber(p, c);
+            if (c is FamilyInstance { HostId: not null } opening)
+            {
+                var before = (opening.OffsetAlongHost, opening.HandFlipped, opening.FacingFlipped);
+                if (!MirrorHosted(p, opening, m, res)) { p.Elements.Remove(opening); continue; }
+                if (Math.Abs(opening.OffsetAlongHost - before.OffsetAlongHost) < 1e-6)
+                    res.Notes.Add($"{Label(opening)} landed on the original (the axis runs through it)");
+                res.Created.Add(opening.Id);
+                continue;
+            }
+            if (src is Wall)
+                foreach (var hosted in p.Elements.OfType<FamilyInstance>().Where(f => f.HostId == src.Id).ToList())
+                {
+                    var hc = (FamilyInstance)Clone(hosted);
+                    hc.HostId = c.Id;
+                    p.Elements.Add(hc);
+                    Renumber(p, hc);
+                    res.Created.Add(hc.Id);
+                }
+            MirrorOne(p, c, m);
+            res.Created.Add(c.Id);
+        }
+        foreach (var g in p.Grids.Where(g => set.Contains(g.Id)).ToList())
+        {
+            var gc = new GridLine { Name = NextGridName(p), Start = m.Apply(g.Start), End = m.Apply(g.End) };
+            p.Grids.Add(gc);
+            res.Created.Add(gc.Id);
+        }
+        return res;
+    }
+
+    /// <summary>Mirrors one element in place (hosted doors and windows of a wall go with it).</summary>
+    private static void MirrorOne(Project p, Element e, Mirror2 m)
+    {
+        List<Vec2> Outline(List<Vec2> pts)
+        {
+            // reversed so the winding (and which edge comes first) is the mirror of the original
+            if (pts.Count < 2) return pts.Select(m.Apply).ToList();
+            var r = new List<Vec2> { m.Apply(pts[1]), m.Apply(pts[0]) };
+            for (int i = pts.Count - 1; i >= 2; i--) r.Add(m.Apply(pts[i]));
+            return r;
+        }
+        double Deg(Vec2 v) => Norm(Math.Atan2(v.Y, v.X) * 180 / Math.PI);
+        Vec2 Dir(double deg) => new(Math.Cos(deg * Math.PI / 180), Math.Sin(deg * Math.PI / 180));
+        switch (e)
+        {
+            case Wall w:
+            {
+                // drawn the other way, so the exterior (left of the drawn direction) is the mirrored side
+                double len = w.Length;
+                (w.Start, w.End) = (m.Apply(w.End), m.Apply(w.Start));
+                foreach (var fi in p.Elements.OfType<FamilyInstance>().Where(f => f.HostId == w.Id))
+                {
+                    fi.OffsetAlongHost = len - fi.OffsetAlongHost;
+                    fi.HandFlipped = !fi.HandFlipped;
+                }
+                break;
+            }
+            case Beam b: b.Start = m.Apply(b.Start); b.End = m.Apply(b.End); break;
+            case Floor f: f.Boundary = Outline(f.Boundary); break;
+            case Ceiling c: c.Boundary = Outline(c.Boundary); break;
+            case Room rm: rm.Boundary = Outline(rm.Boundary); break;
+            case Roof rf: rf.Footprint = Outline(rf.Footprint); break;
+            case Stair s:
+            {
+                // same direction of travel, mirrored; the width moves to the other side of the start line
+                var d = Dir(s.Rotation);
+                s.Start = m.Apply(s.Start) + m.ApplyDir(d.Perp) * s.Width;
+                s.Rotation = Deg(m.ApplyDir(d));
+                break;
+            }
+            case Cabinet cb:
+            {
+                // the mirrored front-right corner is the new front-left; the back stays behind
+                var d = Dir(cb.Rotation);
+                cb.Location = m.Apply(cb.Location + d * cb.Width);
+                cb.Rotation = Deg(-m.ApplyDir(d));
+                break;
+            }
+            case FamilyInstance fi:
+            {
+                // a reflection is a turn and a flip across the local X axis
+                var d = Dir(fi.Rotation);
+                var xy = m.Apply(fi.Location.XY);
+                fi.Location = new Vec3(xy.X, xy.Y, fi.Location.Z);
+                fi.Rotation = Deg(m.ApplyDir(d));
+                fi.FacingFlipped = !fi.FacingFlipped;
+                break;
+            }
+            default: throw new ArgumentException($"{e.Category} cannot be mirrored yet");
+        }
+    }
+
+    /// <summary>A door or window mirrored without its wall; false when the axis would take it off the wall.</summary>
+    private static bool MirrorHosted(Project p, FamilyInstance fi, Mirror2 m, ModifyResult r)
+    {
+        var wall = p.Find<Wall>(fi.HostId!.Value);
+        if (wall == null) { r.Notes.Add($"{Label(fi)} has no wall and was not mirrored"); return false; }
+        var d = wall.Direction;
+        var md = m.ApplyDir(d);
+        var at = m.Apply(wall.Start + d * fi.OffsetAlongHost);
+        var line = new Seg2(wall.Start, wall.End);
+        bool square = md.Dot(d) < -1 + 1e-6, along = md.Dot(d) > 1 - 1e-6;
+        if (!(square || along) || line.DistanceTo(at) > WallJoins.Tolerance)
+        {
+            r.Notes.Add($"{Label(fi)} stays in its wall; that axis would take it off the wall, so it was not mirrored");
+            return false;
+        }
+        double off = (at - wall.Start).Dot(d);
+        double half = OpeningWidth(p, fi) / 2;
+        if (off - half < -1e-6 || off + half > wall.Length + 1e-6) r.Notes.Add($"{Label(fi)} now runs past the end of its wall");
+        fi.OffsetAlongHost = off;
+        if (square) fi.HandFlipped = !fi.HandFlipped; else fi.FacingFlipped = !fi.FacingFlipped;
+        r.Moved.Add(fi.Id);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ ends (grips)
+    /// <summary>
+    /// Moves one end of a wall or beam to <paramref name="to"/> (a grip drag). Walls whose ends met
+    /// the wall there move with it, so the corner stays closed; ending on another wall's run makes a
+    /// T. Doors and windows stay where they are in the model while the wall grows or shrinks around
+    /// them, and are reported if the wall no longer reaches them.
+    /// </summary>
+    public static ModifyResult MoveEnd(Project p, Guid id, bool atStart, Vec2 to)
+    {
+        var r = new ModifyResult();
+        switch (p.Find(id))
+        {
+            case Wall w:
+            {
+                var fixedEnd = atStart ? w.End : w.Start;
+                if (to.DistanceTo(fixedEnd) < WallJoins.Tolerance) throw new ArgumentException("a wall must be longer than 1/4\"");
+                var old = atStart ? w.Start : w.End;
+                var hosted = p.Elements.OfType<FamilyInstance>().Where(f => f.HostId == w.Id)
+                    .Select(f => (f, at: w.Start + w.Direction * f.OffsetAlongHost)).ToList();
+                foreach (var o in p.Elements.OfType<Wall>())
+                {
+                    if (o.Id == w.Id || o.LevelId != w.LevelId) continue;
+                    if (o.Start.DistanceTo(old) < WallJoins.Tolerance && o.End.DistanceTo(to) >= WallJoins.Tolerance) { o.Start = to; r.Stretched.Add(o.Id); }
+                    else if (o.End.DistanceTo(old) < WallJoins.Tolerance && o.Start.DistanceTo(to) >= WallJoins.Tolerance) { o.End = to; r.Stretched.Add(o.Id); }
+                }
+                if (atStart) w.Start = to; else w.End = to;
+                foreach (var (f, at) in hosted)
+                {
+                    f.OffsetAlongHost = (at - w.Start).Dot(w.Direction);
+                    double half = OpeningWidth(p, f) / 2;
+                    if (f.OffsetAlongHost - half < -1e-6 || f.OffsetAlongHost + half > w.Length + 1e-6)
+                        r.Notes.Add($"{Label(f)} is no longer inside its wall");
+                }
+                r.Moved.Add(w.Id);
+                break;
+            }
+            case Beam b:
+                if (to.DistanceTo(atStart ? b.End : b.Start) < 1e-3) throw new ArgumentException("a beam needs some length");
+                if (atStart) b.Start = to; else b.End = to;
+                r.Moved.Add(b.Id);
+                break;
+            default: throw new ArgumentException("only walls and beams have end grips");
+        }
+        return r;
+    }
+
+    /// <summary>The draggable ends of an element: walls and beams.</summary>
+    public static IEnumerable<(bool atStart, Vec2 at, Vec2 other)> Ends(Element? e) => e switch
+    {
+        Wall w => new[] { (true, w.Start, w.End), (false, w.End, w.Start) },
+        Beam b => new[] { (true, b.Start, b.End), (false, b.End, b.Start) },
+        _ => Array.Empty<(bool, Vec2, Vec2)>(),
+    };
 
     // ------------------------------------------------------------------ copy
     /// <summary>

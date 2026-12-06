@@ -137,7 +137,7 @@ public static class TempDimensions
             var r = new ModifyResult();
             switch (p.Find(dim.ElementId))
             {
-                case Wall w: MoveWallEnd(p, w, w.Start + w.Direction * value, r); break;
+                case Wall w: r = Modify.MoveEnd(p, w.Id, atStart: false, w.Start + w.Direction * value); break;
                 case Beam b: b.End = b.Start + (b.End - b.Start).Normalized() * value; r.Moved.Add(b.Id); break;
                 default: throw new ArgumentException("that element is gone");
             }
@@ -147,17 +147,4 @@ public static class TempDimensions
         return Modify.Move(p, new[] { dim.ElementId }, dim.Direction * (value - dim.Value));
     }
 
-    /// <summary>Moves a wall's end; walls whose ends met it there move with it.</summary>
-    public static void MoveWallEnd(Project p, Wall w, Vec2 to, ModifyResult r)
-    {
-        var old = w.End;
-        foreach (var o in p.Elements.OfType<Wall>())
-        {
-            if (o.Id == w.Id || o.LevelId != w.LevelId) continue;
-            if (o.Start.DistanceTo(old) < WallJoins.Tolerance) { o.Start = to; r.Stretched.Add(o.Id); }
-            else if (o.End.DistanceTo(old) < WallJoins.Tolerance) { o.End = to; r.Stretched.Add(o.Id); }
-        }
-        w.End = to;
-        r.Moved.Add(w.Id);
-    }
 }

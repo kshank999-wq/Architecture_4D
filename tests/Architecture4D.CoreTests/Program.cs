@@ -865,6 +865,82 @@ Section("Move, copy, rotate, align, snapping, temporary dimensions (CORE-02)");
     Near("measured from the wall face", toWest.Value, 3 - t2);
     doc.Edit("free dim", p => TempDimensions.Set(p, toWest, 5));
     Near("typing it moves the element square to the wall", doc.Project.Find<FamilyInstance>(free.Id)!.Location.X, 5 + t2);
+
+    // ---- mirror ----
+    var axisX = new Seg2(new Vec2(30, -10), new Vec2(30, 20)); // a vertical axis at x = 30
+    doc = Box(out ws, out we, out wn, out ww, out wm, out door);
+    var extBefore = doc.Project.Find<Wall>(ws.Id)!.ExteriorNormal;
+    doc.Edit("mirror", p => r = Modify.Mirror(p, new[] { ws.Id, we.Id, wn.Id, ww.Id, wm.Id }, axisX, copy: true));
+    Check("mirror copy makes five walls and the door", r.Created.Count == 6 && doc.Project.Elements.OfType<Wall>().Count() == 10);
+    var mWalls = doc.Project.Elements.OfType<Wall>().Where(x => r.Created.Contains(x.Id)).ToList();
+    var mSouth = mWalls.Single(x => Math.Abs(x.Start.Y) < 1e-9 && Math.Abs(x.End.Y) < 1e-9);
+    Check("mirrored wall spans the mirrored place", At(mSouth.Start, 60, 0) && At(mSouth.End, 40, 0) || At(mSouth.Start, 40, 0) && At(mSouth.End, 60, 0));
+    Check("mirrored wall keeps its exterior on the mirrored side", mSouth.ExteriorNormal.DistanceTo(extBefore) < 1e-9);
+    var mDoor = doc.Project.Elements.OfType<FamilyInstance>().Single(x => r.Created.Contains(x.Id));
+    var mDoorAt = mSouth.Start + mSouth.Direction * mDoor.OffsetAlongHost;
+    Check("mirrored door at the mirrored place", At(mDoorAt, 55, 0), mDoorAt.ToString());
+    Check("mirrored door swaps hands", mDoor.HandFlipped != door.HandFlipped && mDoor.FacingFlipped == door.FacingFlipped && mDoor.HostId == mSouth.Id);
+    Check("mirrored door gets the next mark", mDoor.Mark == "102");
+    Check("original untouched by mirror copy", At(doc.Project.Find<Wall>(ws.Id)!.Start, 0, 0));
+    // the mirrored model's geometry is the mirror image: compare wall plan outlines
+    var origPlan = doc.Geometry(doc.Project.Find<Wall>(ws.Id)!).Plan.SelectMany(c => c.Points).Select(q => new Vec2(60 - q.X, q.Y)).ToList();
+    var mirPlan = doc.Geometry(mSouth).Plan.SelectMany(c => c.Points).ToList();
+    Check("mirrored wall's plan is the mirror image", origPlan.All(q => mirPlan.Any(v => v.DistanceTo(q) < 1e-6)) && mirPlan.All(q => origPlan.Any(v => v.DistanceTo(q) < 1e-6)));
+    doc.Undo();
+    Check("mirror copy undoes whole", doc.Project.Elements.Count == 6);
+
+    // mirror in place: a corner neighbour follows
+    doc.Edit("mirror", p => r = Modify.Mirror(p, new[] { we.Id }, new Seg2(new Vec2(22, 0), new Vec2(22, 1)), copy: false));
+    Check("mirrored in place", At(doc.Project.Find<Wall>(we.Id)!.Start, 24, 10) && At(doc.Project.Find<Wall>(we.Id)!.End, 24, 0));
+    Check("corners follow a mirror", At(doc.Project.Find<Wall>(ws.Id)!.End, 24, 0) && At(doc.Project.Find<Wall>(wn.Id)!.Start, 24, 10));
+    doc.Undo();
+
+    // a door mirrored alone: across its own centre it swaps hands; across the wall's line it swaps sides
+    doc.Edit("mirror door", p => r = Modify.Mirror(p, new[] { door.Id }, new Seg2(new Vec2(8, -1), new Vec2(8, 1)), copy: false));
+    var dm = doc.Project.Find<FamilyInstance>(door.Id)!;
+    Check("door mirrored along its wall", Math.Abs(dm.OffsetAlongHost - 11) < 1e-9 && dm.HandFlipped && !dm.FacingFlipped);
+    doc.Edit("mirror door", p => r = Modify.Mirror(p, new[] { door.Id }, new Seg2(new Vec2(0, 0), new Vec2(1, 0)), copy: false));
+    dm = doc.Project.Find<FamilyInstance>(door.Id)!;
+    Check("door mirrored across its wall swaps the side it opens to", Math.Abs(dm.OffsetAlongHost - 11) < 1e-9 && dm.FacingFlipped);
+    long rv = doc.Project.Revision;
+    doc.Edit("mirror door", p => r = Modify.Mirror(p, new[] { door.Id }, new Seg2(new Vec2(0, 0), new Vec2(1, 1)), copy: false));
+    Check("oblique axis leaves the door and says why", doc.Project.Revision == rv && r.Notes.Any(x => x.Contains("off the wall")));
+    Throws<ArgumentException>("mirror axis needs length", () => Modify.Mirror(doc.Project, new[] { wm.Id }, new Seg2(new Vec2(1, 1), new Vec2(1, 1)), false));
+
+    // freestanding, cabinet, stair and room mirror into their mirror images
+    var pm = Project.CreateNew("Mirror");
+    var lv1 = pm.Levels[0].Id;
+    var fx = FamilyInstance.Create(pm, "Door - Single Flush"); fx.LevelId = lv1; fx.Location = new Vec3(2, 3, 0); fx.Rotation = 30;
+    var cab = new Cabinet { LevelId = lv1, Location = new Vec2(1, 1), Rotation = 0, Width = 3 };
+    var st = new Stair { LevelId = lv1, Start = new Vec2(0, 0), Rotation = 0, Width = 3 };
+    var room = new Room { LevelId = lv1, Mark = "101", Boundary = new() { new(0, 0), new(4, 0), new(4, 2), new(0, 2) } };
+    pm.Elements.AddRange(new Element[] { fx, cab, st, room });
+    var dmm = new Document(pm);
+    var ax = new Seg2(new Vec2(10, 0), new Vec2(10, 1));
+    Box3 Mirrored(Element e) { var b = dmm.Geometry(e).Bounds(); return new Box3(new Vec3(20 - b.Max.X, b.Min.Y, b.Min.Z), new Vec3(20 - b.Min.X, b.Max.Y, b.Max.Z)); }
+    bool Same(Box3 a, Box3 b) => (a.Min - b.Min).Length < 1e-6 && (a.Max - b.Max).Length < 1e-6;
+    var expect = new Element[] { fx, cab, st, room }.ToDictionary(e => e.Id, Mirrored);
+    var roomArea = dmm.Geometry(room).Quantities["Area"];
+    dmm.Edit("mirror", p => r = Modify.Mirror(p, expect.Keys, ax, copy: false));
+    foreach (var (id, box) in expect)
+        Check($"mirrored {dmm.Project.Find(id)!.Category} occupies the mirror image", Same(dmm.Geometry(dmm.Project.Find(id)!).Bounds(), box),
+              $"{dmm.Geometry(dmm.Project.Find(id)!).Bounds()} vs {box}");
+    Check("mirrored room keeps a positive outline", Polygon.Area(dmm.Project.Find<Room>(room.Id)!.Boundary) > 0 && Math.Abs(dmm.Geometry(dmm.Project.Find(room.Id)!).Quantities["Area"] - roomArea) < 1e-9);
+    Check("mirrored family flips", dmm.Project.Find<FamilyInstance>(fx.Id)!.FacingFlipped);
+
+    // ---- wall end grips ----
+    doc = Box(out ws, out we, out wn, out ww, out wm, out door);
+    Check("walls have two end grips", Modify.Ends(doc.Project.Find(ws.Id)).Count() == 2 && !Modify.Ends(doc.Project.Find(door.Id)).Any());
+    doc.Edit("drag end", p => r = Modify.MoveEnd(p, ws.Id, atStart: true, new Vec2(-4, 0)));
+    Check("dragging a corner end moves the corner", At(doc.Project.Find<Wall>(ws.Id)!.Start, -4, 0) && At(doc.Project.Find<Wall>(ww.Id)!.End, -4, 0));
+    Near("doors stay put when the wall start moves", (doc.Project.Find<Wall>(ws.Id)!.Start + doc.Project.Find<Wall>(ws.Id)!.Direction * doc.Project.Find<FamilyInstance>(door.Id)!.OffsetAlongHost).X, 5);
+    doc.Edit("drag end", p => r = Modify.MoveEnd(p, wm.Id, atStart: false, new Vec2(10, 6)));
+    Check("dragging a free end shortens the wall", At(doc.Project.Find<Wall>(wm.Id)!.End, 10, 6) && At(doc.Project.Find<Wall>(wn.Id)!.Start, 20, 10));
+    doc.Edit("drag end", p => r = Modify.MoveEnd(p, ws.Id, atStart: true, new Vec2(6, 0)));
+    Check("shrinking past a door is reported", r.Notes.Any(x => x.Contains("no longer inside")));
+    Throws<ArgumentException>("a grip cannot collapse the wall", () => Modify.MoveEnd(doc.Project, ws.Id, true, doc.Project.Find<Wall>(ws.Id)!.End));
+    doc.Undo(); doc.Undo(); doc.Undo();
+    Check("grip drags undo", At(doc.Project.Find<Wall>(ws.Id)!.Start, 0, 0) && At(doc.Project.Find<Wall>(ww.Id)!.End, 0, 0));
 }
 
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)

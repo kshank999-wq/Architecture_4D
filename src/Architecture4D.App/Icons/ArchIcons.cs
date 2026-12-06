@@ -42,6 +42,13 @@ public partial class VxIcon
                 P("M11.4,4.6 L13.6,6.1 L12.8,8.6", null, Accent, 1.8);
                 AddDot(new Point(4.5, 17), AccentDeep, 1.6);
                 return true;
+            case "ArchMirror":
+                P("M12,2.5 L12,21.5", null, Accent, 1.4);
+                P("M3,7 L9.5,7 L9.5,17 L3,13 Z", WallFil, Wall, 1.2);
+                P("M21,7 L14.5,7 L14.5,17 L21,13 Z", null, Wall, 1.2);
+                P("M8,4 a5,3 0 0 1 8,0", null, AccentDeep, 1.3);
+                P("M14.6,2.6 L16.1,4.1 L14.4,5.2", null, AccentDeep, 1.3);
+                return true;
             case "ArchAlign":
                 P("M5,3 L5,21", null, Accent, 1.6);
                 P("M9,6 L19,6 L19,10 L9,10 Z", null, Wall, 1.2);

@@ -234,6 +234,12 @@
                                     <TextBlock Text="Rotate" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="MIRROR" ToolTip="Mirror a copy of the selection about an axis by two points; MIRROR MOVE mirrors in place (MM)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchMirror" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Mirror" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
                             <Button Style="{StaticResource RibbonIconButton}" Tag="ALIGN" ToolTip="Bring a line of an element onto a parallel reference line (AL)" Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchAlign" Width="26" Height="26" Margin="0,2,0,4"/>
