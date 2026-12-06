@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using Architecture4D.Core.Editing;
 using Architecture4D.Core.Geometry;
 using Architecture4D.Core.Model;
 using Architecture4D.Core.Units;
@@ -29,6 +30,26 @@ public sealed class PlanView : FrameworkElement
     public List<Vec2> Picks { get; } = new();
     public bool RubberBand { get; set; }
     public bool RubberRectangle { get; set; }
+
+    /// <summary>Object snaps, polar steps and length rounding for picks (CORE-02).</summary>
+    public Snapper Snapper { get; } = new();
+    /// <summary>True while a tool is picking points: clicks and the cursor are snapped.</summary>
+    public bool Snapping { get; set; }
+    /// <summary>The point polar snapping measures from; null uses the last pick.</summary>
+    public Vec2? SnapFrom { get; set; }
+    /// <summary>Elements whose linework is not snapped to (what is being moved).</summary>
+    public HashSet<Guid> SnapIgnore { get; } = new();
+    /// <summary>Where the cursor snapped to, for the marker.</summary>
+    public SnapResult? CurrentSnap { get; private set; }
+    /// <summary>Preview of the edit in progress: the selection moved, copied or rotated.</summary>
+    public List<PlanCurve> Ghost { get; } = new();
+    /// <summary>A line picked as a reference (align).</summary>
+    public Seg2? Highlight { get; set; }
+    /// <summary>Temporary dimensions on the selection; click a value to type a new one.</summary>
+    public List<TempDim> TempDims { get; } = new();
+    private readonly List<Rect> _dimHits = new();
+
+    public double ModelUnits(double pixels) => pixels / _scale;
 
     public event Action<Vec2, MouseButton, ModifierKeys>? ModelClick;
     public event Action<Vec2>? ModelMouseMove;
@@ -109,7 +130,9 @@ public sealed class PlanView : FrameworkElement
         Focus();
         var p = e.GetPosition(this);
         if (e.ChangedButton == MouseButton.Middle) { _panFrom = p; CaptureMouse(); return; }
-        ModelClick?.Invoke(ToModel(p), e.ChangedButton, Keyboard.Modifiers);
+        var m = ToModel(p);
+        if (Snapping && e.ChangedButton == MouseButton.Left) m = SnapAt(m).Point;
+        ModelClick?.Invoke(m, e.ChangedButton, Keyboard.Modifiers);
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
@@ -126,8 +149,29 @@ public sealed class PlanView : FrameworkElement
             _panFrom = p;
         }
         _mouse = p;
-        ModelMouseMove?.Invoke(ToModel(p));
+        var m = ToModel(p);
+        CurrentSnap = Snapping ? SnapAt(m) : null;
+        ModelMouseMove?.Invoke(CurrentSnap?.Point ?? m);
         InvalidateVisual();
+    }
+
+    private SnapResult SnapAt(Vec2 m)
+    {
+        if (_doc == null) return SnapResult.Free(m);
+        // lengths round to a step that is a few pixels long at this zoom
+        double[] steps = { 1.0 / 192, 1.0 / 96, 1.0 / 48, 1.0 / 24, 1.0 / 12, 0.25, 0.5, 1, 5, 10 };
+        Snapper.LengthIncrement = steps.FirstOrDefault(x => x * _scale >= 6, 10);
+        Vec2? from = SnapFrom ?? (Picks.Count > 0 ? Picks[^1] : null);
+        bool ortho = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        return Snapper.Snap(_doc, _levelId, m, ModelUnits(10), from, ortho, SnapIgnore);
+    }
+
+    /// <summary>The temporary dimension whose value is under the point, if any.</summary>
+    public TempDim? TempDimAt(Point screen)
+    {
+        for (int i = 0; i < _dimHits.Count && i < TempDims.Count; i++)
+            if (_dimHits[i].Contains(screen)) return TempDims[i];
+        return null;
     }
 
     // ------------------------------------------------------------------ drawing
@@ -140,6 +184,12 @@ public sealed class PlanView : FrameworkElement
     private static readonly Pen SelectPen = FrozenPen(Color.FromRgb(0x4C, 0x9A, 0xFF), 2.6);
     private static readonly Pen GridPen = FrozenPen(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF), 0.5);
     private static readonly Pen RubberPen = FrozenPen(Color.FromRgb(0xF5, 0xB8, 0x40), 1.2, dashed: true);
+    private static readonly Pen SnapPen = FrozenPen(Color.FromRgb(0x5A, 0xF0, 0x8C), 1.6);
+    private static readonly Pen GuidePen = FrozenPen(Color.FromArgb(0x90, 0x5A, 0xF0, 0x8C), 0.8, dashed: true);
+    private static readonly Pen HighlightPen = FrozenPen(Color.FromRgb(0xF5, 0x8C, 0x40), 3.0);
+    private static readonly Pen DimPen = FrozenPen(Color.FromRgb(0x4C, 0xC9, 0xF0), 1.0);
+    private static readonly Brush DimText = Frozen(new SolidColorBrush(Color.FromRgb(0xE6, 0xF6, 0xFF)));
+    private static readonly Brush DimBack = Frozen(new SolidColorBrush(Color.FromArgb(0xD0, 0x1A, 0x2A, 0x36)));
     private static readonly Brush RoomFill = Frozen(new SolidColorBrush(Color.FromArgb(0x22, 0x4C, 0x9A, 0xFF)));
     private static readonly Brush CloudBrush = Frozen(new SolidColorBrush(Color.FromArgb(0xB0, 0xA8, 0x7B, 0xF0)));
     private static readonly Brush TextBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xA4, 0xAA, 0xB2)));
@@ -204,18 +254,96 @@ public sealed class PlanView : FrameworkElement
             }
         }
 
+        foreach (var c in Ghost) dc.DrawGeometry(null, RubberPen, Poly(c.Points, c.Closed));
+        if (Highlight is { } hl) dc.DrawLine(HighlightPen, ToScreen(hl.A), ToScreen(hl.B));
+        DrawTempDims(dc);
+        if (CurrentSnap is { Kind: not SnapKind.None } snap) DrawSnap(dc, snap);
+        var cursor = CurrentSnap is { } cs ? ToScreen(cs.Point) : _mouse;
+
         if (RubberBand && Picks.Count > 0)
         {
             var a = ToScreen(Picks[^1]);
             if (RubberRectangle)
-                dc.DrawRectangle(null, RubberPen, new Rect(a, _mouse));
+                dc.DrawRectangle(null, RubberPen, new Rect(a, cursor));
             else
             {
-                dc.DrawLine(RubberPen, a, _mouse);
-                var m = ToModel(_mouse);
+                dc.DrawLine(RubberPen, a, cursor);
+                var m = ToModel(cursor);
                 double len = Picks[^1].DistanceTo(m);
-                Label(dc, Length.Format(len, _doc.Project.Units), new Point((a.X + _mouse.X) / 2, (a.Y + _mouse.Y) / 2 - 16), center: true);
+                double ang = Math.Atan2(m.Y - Picks[^1].Y, m.X - Picks[^1].X) * 180 / Math.PI;
+                Label(dc, $"{Length.Format(len, _doc.Project.Units)}  {(ang + 360) % 360:0.#}°", new Point((a.X + cursor.X) / 2, (a.Y + cursor.Y) / 2 - 16), center: true);
             }
+        }
+    }
+
+    private void DrawSnap(DrawingContext dc, SnapResult snap)
+    {
+        var c = ToScreen(snap.Point);
+        const double r = 5;
+        switch (snap.Kind)
+        {
+            case SnapKind.Endpoint: dc.DrawRectangle(null, SnapPen, new Rect(c.X - r, c.Y - r, 2 * r, 2 * r)); break;
+            case SnapKind.Intersection:
+                dc.DrawLine(SnapPen, new Point(c.X - r, c.Y - r), new Point(c.X + r, c.Y + r));
+                dc.DrawLine(SnapPen, new Point(c.X - r, c.Y + r), new Point(c.X + r, c.Y - r));
+                break;
+            case SnapKind.Midpoint:
+                dc.DrawGeometry(null, SnapPen, Tri(c, r));
+                break;
+            case SnapKind.Perpendicular:
+                dc.DrawLine(SnapPen, new Point(c.X - r, c.Y + r), new Point(c.X + r, c.Y + r));
+                dc.DrawLine(SnapPen, new Point(c.X, c.Y + r), new Point(c.X, c.Y - r));
+                break;
+            case SnapKind.Nearest:
+                dc.DrawLine(SnapPen, new Point(c.X - r, c.Y - r), new Point(c.X + r, c.Y - r));
+                dc.DrawLine(SnapPen, new Point(c.X + r, c.Y - r), new Point(c.X - r, c.Y + r));
+                dc.DrawLine(SnapPen, new Point(c.X - r, c.Y + r), new Point(c.X + r, c.Y + r));
+                break;
+            case SnapKind.Angle: case SnapKind.Ortho:
+                if ((SnapFrom ?? (Picks.Count > 0 ? Picks[^1] : null)) is { } f)
+                {
+                    var dir = (snap.Point - f).Normalized();
+                    dc.DrawLine(GuidePen, ToScreen(f), ToScreen(snap.Point + dir * ModelUnits(2000)));
+                }
+                break;
+        }
+        if (snap.Label.Length > 0) Label(dc, snap.Label, new Point(c.X + 9, c.Y + 6));
+    }
+
+    private static StreamGeometry Tri(Point c, double r)
+    {
+        var g = new StreamGeometry();
+        using (var x = g.Open())
+        {
+            x.BeginFigure(new Point(c.X, c.Y - r), false, true);
+            x.LineTo(new Point(c.X + r, c.Y + r * 0.8), true, false);
+            x.LineTo(new Point(c.X - r, c.Y + r * 0.8), true, false);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    private void DrawTempDims(DrawingContext dc)
+    {
+        _dimHits.Clear();
+        if (_doc == null) return;
+        foreach (var d in TempDims)
+        {
+            Point a = ToScreen(d.A), b = ToScreen(d.B);
+            var v = b - a;
+            if (v.Length < 1) { _dimHits.Add(Rect.Empty); continue; }
+            v.Normalize();
+            var n = new Vector(-v.Y, v.X) * 4;
+            dc.DrawLine(DimPen, a, b);
+            dc.DrawLine(DimPen, a - n, a + n);
+            dc.DrawLine(DimPen, b - n, b + n);
+            var ft = new FormattedText(Length.Format(d.Value, _doc.Project.Units), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                                       Face, 11, DimText, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            var mid = new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2) + n * 3.5;
+            var box = new Rect(mid.X - ft.Width / 2 - 3, mid.Y - ft.Height / 2 - 1, ft.Width + 6, ft.Height + 2);
+            dc.DrawRoundedRectangle(DimBack, DimPen, box, 3, 3);
+            dc.DrawText(ft, new Point(box.X + 3, box.Y + 1));
+            _dimHits.Add(box);
         }
     }
 

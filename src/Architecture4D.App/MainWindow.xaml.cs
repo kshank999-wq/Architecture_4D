@@ -4,10 +4,12 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Architecture4D.App.Views;
 using Architecture4D.Core.AsBuilt;
+using Architecture4D.Core.Editing;
 using Architecture4D.Core.Export;
 using Architecture4D.Core.Families;
 using Architecture4D.Core.Geometry;
@@ -32,6 +34,11 @@ public partial class MainWindow : Window
     private Document _doc = new(Project.CreateNew());
     private Guid _levelId;
     private string? _tool;
+    private Vec2 _cursor;
+    /// <summary>The selection's plan linework when a modify tool starts, for its preview.</summary>
+    private List<PlanCurve> _ghostSource = new();
+    private HashSet<Guid> _modifying = new();
+    private (Guid id, Seg2 seg, string what)? _alignRef;
     private bool _model3DStale = true;
     private bool _refreshingLevels;
     private IReadOnlyList<Vec3> _cloud = Array.Empty<Vec3>();
@@ -51,7 +58,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Plan.ModelClick += OnPlanClick;
-        Plan.ModelMouseMove += m => CoordText.Text = $"X {Length.Format(m.X, _doc.Project.Units)}   Y {Length.Format(m.Y, _doc.Project.Units)}";
+        Plan.ModelMouseMove += m =>
+        {
+            _cursor = m;
+            CoordText.Text = $"X {Length.Format(m.X, _doc.Project.Units)}   Y {Length.Format(m.Y, _doc.Project.Units)}";
+            UpdateGhost();
+        };
         Model3D.Picked += id => Select(id);
         Loaded += (_, _) => { Attach(new Document(SampleProject.House())); Plan.ZoomExtents(); };
         Log("Architecture 4D. Type a command (COMMANDS lists them) or use the ribbon.");
@@ -121,11 +133,21 @@ public partial class MainWindow : Window
         if (text.Length == 0) return;
         var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Log("> " + text);
-        Run(parts[0].ToUpperInvariant(), parts.Skip(1).ToArray());
+        if (_tool != null && ToolValue(text)) return;
+        var cmd = parts[0].ToUpperInvariant();
+        Run(Aliases.TryGetValue(cmd, out var full) ? full : cmd, parts.Skip(1).ToArray());
     }
+
+    /// <summary>Short forms typed on the command line.</summary>
+    private static readonly Dictionary<string, string> Aliases = new()
+    {
+        ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN",
+        ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
+    };
 
     private static readonly string[] Commands =
     {
+        "MOVE", "COPY", "ROTATE", "ALIGN", "ARRAY", "SNAP",
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "STAIR", "ROOM", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
@@ -165,6 +187,29 @@ public partial class MainWindow : Window
                 case "UNDO": if (_doc.Undo() is { } u) Log(u.Action); break;
                 case "REDO": if (_doc.Redo() is { } r) Log(r.Action); break;
                 case "DELETE": DeleteSelection(); break;
+
+                case "MOVE": case "COPY":
+                    if (!NeedSelection(cmd)) break;
+                    StartModify(cmd, $"Click the base point, then where it goes (or type a distance along the cursor). {(cmd == "COPY" ? "Each click makes another copy; " : "")}Shift holds 0/90°.");
+                    break;
+                case "ARRAY":
+                    if (!NeedSelection(cmd)) break;
+                    _arrayCount = args.Length > 0 && int.TryParse(args[0], out var nArr) ? nArr : 3;
+                    StartModify(cmd, $"Click the base point, then where the first of {_arrayCount} copies goes (ARRAY n sets how many).");
+                    break;
+                case "ROTATE":
+                    if (!NeedSelection(cmd)) break;
+                    StartModify(cmd, "Click the centre of rotation, then a start direction and an end direction (or type an angle, counter-clockwise).");
+                    break;
+                case "ALIGN":
+                    StartTool(cmd, "Click the line to align to, then the line of each element to bring onto it. Esc to finish.", null);
+                    Plan.Snapping = false;
+                    break;
+                case "SNAP":
+                    Plan.Snapper.Enabled = args.Length > 0 ? args[0].Equals("on", StringComparison.OrdinalIgnoreCase) : !Plan.Snapper.Enabled;
+                    Log($"Snapping {(Plan.Snapper.Enabled ? "on" : "off")} (F3 toggles; Shift holds 0/90°).");
+                    Status($"Snapping {(Plan.Snapper.Enabled ? "on" : "off")}");
+                    break;
 
                 case "WALL": StartTool(cmd, "Click the start of the wall, then each corner. Esc or right-click to finish.",
                     Assemblies(Category.Walls), rubber: true); break;
@@ -249,6 +294,10 @@ public partial class MainWindow : Window
         Plan.Picks.Clear();
         Plan.RubberBand = rubber;
         Plan.RubberRectangle = rect;
+        Plan.Snapping = true;
+        Plan.SnapFrom = null;
+        Plan.SnapIgnore.Clear();
+        Plan.TempDims.Clear();
         ViewTabs.SelectedIndex = 0;
         TypeLabel.Text = types == null ? "Type" : $"Type — {tool.ToLowerInvariant()}";
         TypeSelector.ItemsSource = types;
@@ -298,10 +347,18 @@ public partial class MainWindow : Window
         _tool = null;
         Plan.Picks.Clear();
         Plan.RubberBand = false;
+        Plan.Snapping = false;
+        Plan.SnapFrom = null;
+        Plan.SnapIgnore.Clear();
+        Plan.Ghost.Clear();
+        Plan.Highlight = null;
+        _alignRef = null;
+        _ghostSource.Clear();
         Plan.InvalidateVisual();
         TypeSelector.ItemsSource = null;
         TypeLabel.Text = "Type";
         Status("Ready");
+        ShowProperties();
     }
 
     private List<TypeChoice> Assemblies(Category cat) =>
@@ -321,6 +378,7 @@ public partial class MainWindow : Window
         if (button != MouseButton.Left) return;
         if (_tool == null)
         {
+            if (Plan.TempDimAt(Plan.ToScreen(m)) is { } dim) { EditTempDim(dim, Plan.ToScreen(m)); return; }
             var hit = Plan.HitTest(Plan.ToScreen(m));
             if ((mods & ModifierKeys.Control) == 0) Plan.Selection.Clear();
             if (hit != null) Plan.Selection.Add(hit.Id);
@@ -384,6 +442,63 @@ public partial class MainWindow : Window
                 break;
             }
 
+            case "MOVE": case "COPY": case "ARRAY":
+                if (picks.Count == 0)
+                {
+                    picks.Add(m);
+                    Plan.SnapIgnore.UnionWith(_modifying);
+                    Plan.RubberBand = true;
+                    Status(_tool == "MOVE" ? "Click where the base point goes, or type a distance." : "Click where the copy goes, or type a distance.");
+                    break;
+                }
+                FinishMove(m - picks[0]);
+                return;
+
+            case "ROTATE":
+                if (picks.Count == 0)
+                {
+                    picks.Add(m);
+                    Plan.SnapFrom = m;
+                    Plan.RubberBand = true;
+                    Status("Click the start direction, or type an angle (counter-clockwise).");
+                    break;
+                }
+                if (picks.Count == 1)
+                {
+                    if (m.DistanceTo(picks[0]) < 1e-6) return;
+                    picks.Add(m);
+                    Status("Click the end direction, or type an angle.");
+                    break;
+                }
+                FinishRotate(RotateAngle(m));
+                return;
+
+            case "ALIGN":
+            {
+                double tol = Plan.ModelUnits(8);
+                if (_alignRef == null)
+                {
+                    _alignRef = Modify.NearestLine(_doc, lvl.Id, m, tol);
+                    if (_alignRef == null) { Status("Click on a line: a wall face or centreline, a grid line, an edge."); return; }
+                    Plan.Highlight = _alignRef.Value.seg;
+                    Status($"Aligning to the {_alignRef.Value.what}. Click the line on the element to move onto it.");
+                    break;
+                }
+                // the line under the cursor on another element, preferring one parallel to the reference
+                var refId = _alignRef.Value.id;
+                var near = Modify.Lines(_doc, lvl.Id)
+                    .Where(l => l.id != refId && l.seg.DistanceTo(m) < tol)
+                    .OrderBy(l => Seg2.Parallel(l.seg, _alignRef.Value.seg) ? 0 : 1).ThenBy(l => l.seg.DistanceTo(m))
+                    .ToList();
+                if (near.Count == 0) { Status("Click on a line of the element to move."); return; }
+                var target = near[0];
+                var refLine = _alignRef.Value.seg;
+                ModifyResult res = new();
+                _doc.Edit("align", p => res = Modify.Align(p, refLine, target.id, target.seg));
+                Report(res, "aligned");
+                break;
+            }
+
             case "BEAM": case "GRID": case "FLOOR": case "CEILING": case "ROOF": case "ROOM": case "STAIR": case "CASEWORK": case "UPPERS": case "FITWALL":
                 if (picks.Count == 0) { picks.Add(m); break; }
                 var a = picks[0];
@@ -393,6 +508,164 @@ public partial class MainWindow : Window
                 break;
         }
         Plan.InvalidateVisual();
+    }
+
+    // ================================================================== modify
+    private int _arrayCount = 3;
+
+    private bool NeedSelection(string cmd)
+    {
+        if (Plan.Selection.Count > 0) return true;
+        Log($"{cmd}: select what to {cmd.ToLowerInvariant()} first (click, Ctrl+click for more), then run {cmd} again.");
+        Status("Select elements first.");
+        return false;
+    }
+
+    private void StartModify(string cmd, string prompt)
+    {
+        _modifying = Plan.Selection.ToHashSet();
+        StartTool(cmd, prompt, null);
+        _ghostSource = new List<PlanCurve>();
+        foreach (var (e, g) in _doc.All())
+            if (_modifying.Contains(e.Id) || e is FamilyInstance { HostId: { } h } && _modifying.Contains(h))
+                _ghostSource.AddRange(g.Plan);
+        foreach (var gl in _doc.Project.Grids.Where(g => _modifying.Contains(g.Id)))
+            _ghostSource.Add(new PlanCurve(new[] { gl.Start, gl.End }, false, PlanStyle.Hidden));
+    }
+
+    /// <summary>The preview of a move, copy or rotate, following the cursor.</summary>
+    private void UpdateGhost()
+    {
+        if (_tool is not ("MOVE" or "COPY" or "ARRAY" or "ROTATE") || Plan.Picks.Count == 0) return;
+        Rigid2? t = _tool == "ROTATE"
+            ? Plan.Picks.Count >= 2 ? Rigid2.Rotation(Plan.Picks[0], RotateAngle(_cursor)) : null
+            : Rigid2.Translation(_cursor - Plan.Picks[0]);
+        Plan.Ghost.Clear();
+        if (t is not { } tr) return;
+        int n = _tool == "ARRAY" ? _arrayCount : 1;
+        for (int k = 1; k <= n; k++)
+        {
+            var step = new Rigid2(tr.Center, tr.Degrees * k, tr.Offset * k);
+            foreach (var c in _ghostSource) Plan.Ghost.Add(c with { Points = c.Points.Select(step.Apply).ToList() });
+        }
+    }
+
+    private double RotateAngle(Vec2 m)
+    {
+        var c = Plan.Picks[0];
+        var a = Plan.Picks[1] - c; var b = m - c;
+        double deg = (Math.Atan2(b.Y, b.X) - Math.Atan2(a.Y, a.X)) * 180 / Math.PI;
+        while (deg <= -180) deg += 360;
+        while (deg > 180) deg -= 360;
+        return deg;
+    }
+
+    /// <summary>A value typed on the command line while a modify tool waits for a pick.</summary>
+    private bool ToolValue(string text)
+    {
+        var picks = Plan.Picks;
+        switch (_tool)
+        {
+            case "MOVE" or "COPY" or "ARRAY" when picks.Count == 1:
+            {
+                if (!Length.TryParse(text, _doc.Project.Units, out double d)) return false;
+                var dir = (_cursor - picks[0]).Normalized();
+                if (dir.Length < 0.5) { Status("Point the cursor the way to move, then type the distance."); return true; }
+                FinishMove(dir * d);
+                return true;
+            }
+            case "ROTATE" when picks.Count >= 1:
+            {
+                if (!double.TryParse(text.TrimEnd('°'), NumberStyles.Float, CultureInfo.InvariantCulture, out double deg)) return false;
+                FinishRotate(deg);
+                return true;
+            }
+            case "WALL" or "BEAM" or "GRID" or "STAIR" or "CASEWORK" or "UPPERS" when picks.Count >= 1:
+            {
+                // a typed length along the cursor direction finishes the segment
+                if (!Length.TryParse(text, _doc.Project.Units, out double d) || d <= 0) return false;
+                var dir = (_cursor - picks[^1]).Normalized();
+                if (dir.Length < 0.5) { Status("Point the cursor the way to draw, then type the length."); return true; }
+                OnPlanClick(picks[^1] + dir * d, MouseButton.Left, ModifierKeys.None);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void FinishMove(Vec2 delta)
+    {
+        if (delta.Length < 1e-9) return;
+        var ids = _modifying.ToList();
+        ModifyResult res = new();
+        switch (_tool)
+        {
+            case "MOVE":
+                _doc.Edit($"move {ids.Count} element(s)", p => res = Modify.Move(p, ids, delta));
+                Report(res, "moved");
+                EndTool();
+                break;
+            case "COPY":
+                _doc.Edit($"copy {ids.Count} element(s)", p => res = Modify.Copy(p, ids, Rigid2.Translation(delta)));
+                Report(res, "copied");
+                Status("Click where the next copy goes, or Esc to finish.");
+                break;
+            case "ARRAY":
+                int n = _arrayCount;
+                _doc.Edit($"array {ids.Count} element(s) x{n}", p => res = Modify.Copy(p, ids, Rigid2.Translation(delta), n));
+                Report(res, "arrayed");
+                EndTool();
+                break;
+        }
+        Plan.InvalidateVisual();
+    }
+
+    private void FinishRotate(double degrees)
+    {
+        if (Math.Abs(degrees) < 1e-9) return;
+        var ids = _modifying.ToList();
+        var center = Plan.Picks[0];
+        ModifyResult res = new();
+        _doc.Edit($"rotate {ids.Count} element(s) {degrees:0.##}°", p => res = Modify.Rotate(p, ids, center, degrees));
+        Report(res, $"rotated {degrees:0.##}°");
+        EndTool();
+    }
+
+    private void Report(ModifyResult res, string verb)
+    {
+        int n = res.Moved.Count + res.Created.Count;
+        var msg = $"{verb} {n} element(s)" + (res.Stretched.Count > 0 ? $"; {res.Stretched.Count} joined wall(s) followed" : "");
+        Log(msg);
+        foreach (var note in res.Notes) Log("  " + note);
+        Status(res.Notes.Count > 0 ? msg + " — " + res.Notes[0] : msg);
+    }
+
+    /// <summary>Type a new value for a temporary dimension; the element moves to match.</summary>
+    private void EditTempDim(TempDim dim, Point at)
+    {
+        var box = new TextBox { Text = Length.Format(dim.Value, _doc.Project.Units), MinWidth = 90, Padding = new Thickness(3, 1, 3, 1) };
+        var popup = new Popup
+        {
+            PlacementTarget = Plan, Placement = PlacementMode.Relative, HorizontalOffset = at.X - 45, VerticalOffset = at.Y - 12,
+            StaysOpen = false, Child = box, AllowsTransparency = true,
+        };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { popup.IsOpen = false; e.Handled = true; }
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            if (!Length.TryParse(box.Text, _doc.Project.Units, out double v)) { Status($"'{box.Text}' is not a length."); return; }
+            popup.IsOpen = false;
+            try
+            {
+                ModifyResult res = new();
+                _doc.Edit($"set {dim.What} to {Length.Format(v, _doc.Project.Units)}", p => res = TempDimensions.Set(p, dim, v));
+                Report(res, "moved");
+            }
+            catch (ArgumentException ex) { Status(ex.Message); Log(ex.Message); }
+        };
+        popup.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
+        popup.IsOpen = true;
     }
 
     private void FinishTwoPointTool(string tool, Vec2 a, Vec2 b, Level lvl)
@@ -464,26 +737,11 @@ public partial class MainWindow : Window
         return above != null ? above.Elevation - lvl.Elevation - 1 : 9;
     }
 
-    private static string NextMark(Project p, Category cat)
-    {
-        var used = p.Elements.Where(e => e.Category == cat && e.Mark != null).Select(e => e.Mark!).ToHashSet();
-        string prefix = cat switch { Category.Windows => "W", Category.LightingFixtures => "L", Category.PlumbingFixtures => "P", _ => "" };
-        for (int i = cat == Category.Doors ? 101 : 1; ; i++)
-            if (!used.Contains(prefix + i)) return prefix + i;
-    }
+    private static string NextMark(Project p, Category cat) => Modify.NextMark(p, cat);
 
-    private static string NextRoomNumber(Project p, Level lvl)
-    {
-        int floor = p.Levels.Where(l => l.IsStorey).OrderBy(l => l.Elevation).ToList().FindIndex(l => l.Id == lvl.Id) + 1;
-        var used = p.Elements.OfType<Room>().Select(r => r.Mark).ToHashSet();
-        for (int i = 1; ; i++) { var m = $"{Math.Max(floor, 1)}{i:00}"; if (!used.Contains(m)) return m; }
-    }
+    private static string NextRoomNumber(Project p, Level lvl) => Modify.NextRoomNumber(p, lvl.Id);
 
-    private static string NextGridName(Project p)
-    {
-        for (char c = 'A'; c <= 'Z'; c++) if (p.Grids.All(g => g.Name != c.ToString())) return c.ToString();
-        return (p.Grids.Count + 1).ToString();
-    }
+    private static string NextGridName(Project p) => Modify.NextGridName(p);
 
     private void AddLevel(string[] args)
     {
@@ -761,6 +1019,9 @@ public partial class MainWindow : Window
     {
         PropertiesPanel.Children.Clear();
         if (_tool != null) return;
+        Plan.TempDims.Clear();
+        if (Plan.Selection.Count == 1) Plan.TempDims.AddRange(TempDimensions.For(_doc, Plan.Selection.First()));
+        Plan.InvalidateVisual();
         if (Plan.Selection.Count != 1)
         {
             TypeSelector.ItemsSource = null;
@@ -958,6 +1219,7 @@ public partial class MainWindow : Window
         {
             case Key.Escape: if (_tool != null) EndTool(); else Select(null); e.Handled = true; break;
             case Key.Delete: Run("DELETE", Array.Empty<string>()); e.Handled = true; break;
+            case Key.F3: Run("SNAP", Array.Empty<string>()); e.Handled = true; break;
             case Key.Z when ctrl: Run("UNDO", Array.Empty<string>()); e.Handled = true; break;
             case Key.Y when ctrl: Run("REDO", Array.Empty<string>()); e.Handled = true; break;
             case Key.S when ctrl: Run("SAVE", Array.Empty<string>()); e.Handled = true; break;

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Architecture4D.Core.AsBuilt;
+using Architecture4D.Core.Editing;
 using Architecture4D.Core.Export;
 using Architecture4D.Core.Families;
 using Architecture4D.Core.Geometry;
@@ -705,6 +706,165 @@ Section("Door and window creator (DW-01..06)");
     File.WriteAllLines(pts, new[] { "2", "1 2 3 -100 10 20 30", "4 5 6 50 200 100 0" });
     var rp = OpeningCapture.ReadPoints(pts);
     Check("PTS colour and intensity read", rp.Count == 2 && rp[1].R == 200 && rp[0].HasIntensity);
+}
+
+// ------------------------------------------------------------------ modify commands (CORE-02)
+Section("Move, copy, rotate, align, snapping, temporary dimensions (CORE-02)");
+{
+    Document Box(out Wall s, out Wall e, out Wall n, out Wall w, out Wall mid, out FamilyInstance door)
+    {
+        var p = Project.CreateNew("Modify");
+        var lvl = p.Levels[0].Id;
+        Wall W(double x0, double y0, double x1, double y1) { var x = new Wall { LevelId = lvl, Start = new Vec2(x0, y0), End = new Vec2(x1, y1) }; p.Elements.Add(x); return x; }
+        s = W(0, 0, 20, 0); e = W(20, 0, 20, 10); n = W(20, 10, 0, 10); w = W(0, 10, 0, 0);
+        mid = W(10, 0, 10, 10); // a T at both ends
+        door = FamilyInstance.Create(p, "Door - Single Flush", "36\" x 80\"");
+        door.LevelId = lvl; door.HostId = s.Id; door.OffsetAlongHost = 5; door.Mark = "101";
+        p.Elements.Add(door);
+        return new Document(p);
+    }
+    bool At(Vec2 a, double x, double y) => a.DistanceTo(new Vec2(x, y)) < 1e-9;
+
+    // move a corner wall: its neighbours stretch to stay joined, the door goes with it
+    var doc = Box(out var ws, out var we, out var wn, out var ww, out var wm, out var door);
+    var cs = doc.Edit("move", p => Modify.Move(p, new[] { we.Id }, new Vec2(4, 0)));
+    var P = doc.Project;
+    Check("moved wall moved", At(P.Find<Wall>(we.Id)!.Start, 24, 0) && At(P.Find<Wall>(we.Id)!.End, 24, 10));
+    Check("corner neighbours follow the move", At(P.Find<Wall>(ws.Id)!.End, 24, 0) && At(P.Find<Wall>(wn.Id)!.Start, 24, 10));
+    Check("far walls untouched", At(P.Find<Wall>(ww.Id)!.Start, 0, 10) && At(P.Find<Wall>(wm.Id)!.Start, 10, 0));
+    Check("move is one undoable change", cs.Modified.Count == 3 && doc.UndoName == "move");
+    doc.Undo();
+    Check("undo puts the corner back", At(doc.Project.Find<Wall>(ws.Id)!.End, 20, 0));
+
+    // move the partition sideways: it stays a T on both walls, nothing else moves
+    doc.Edit("move", p => Modify.Move(p, new[] { wm.Id }, new Vec2(3, 0)));
+    P = doc.Project;
+    Check("partition slides along its hosts", At(P.Find<Wall>(wm.Id)!.Start, 13, 0) && At(P.Find<Wall>(wm.Id)!.End, 13, 10));
+    Check("hosts of a T do not stretch", At(P.Find<Wall>(ws.Id)!.End, 20, 0));
+    // move the bottom wall down: the partition's T end and both corners follow
+    var r = new ModifyResult();
+    doc.Edit("move", p => r = Modify.Move(p, new[] { ws.Id }, new Vec2(0, -2)));
+    P = doc.Project;
+    Check("T stem stretches to the moved wall", At(P.Find<Wall>(wm.Id)!.Start, 13, -2) && At(P.Find<Wall>(wm.Id)!.End, 13, 10));
+    Check("corner walls stretch down", At(P.Find<Wall>(ww.Id)!.End, 0, -2) && At(P.Find<Wall>(we.Id)!.Start, 20, -2));
+    Check("stretched walls reported", r.Stretched.Count == 3);
+    Near("door keeps its place on its moving wall", P.Find<FamilyInstance>(door.Id)!.OffsetAlongHost, 5);
+
+    // a door moved alone slides along its wall and stops at the end
+    doc = Box(out ws, out _, out _, out _, out _, out door);
+    doc.Edit("move door", p => Modify.Move(p, new[] { door.Id }, new Vec2(2, 7)));
+    Near("door slides by the part of the move along the wall", doc.Project.Find<FamilyInstance>(door.Id)!.OffsetAlongHost, 7);
+    doc.Edit("move door", p => r = Modify.Move(p, new[] { door.Id }, new Vec2(100, 0)));
+    double half = Modify.OpeningWidth(doc.Project, doc.Project.Find<FamilyInstance>(door.Id)!) / 2;
+    Check("opening width resolved", half > 1 && half < 2.5, $"{half}");
+    Near("door stops at the end of its wall", doc.Project.Find<FamilyInstance>(door.Id)!.OffsetAlongHost, 20 - half);
+    Check("stop reported", r.Notes.Any(x => x.Contains("end of its wall")));
+
+    // rotate: a freestanding element turns about the centre, its rotation adds
+    doc = Box(out _, out _, out _, out _, out _, out _);
+    var chair = FamilyInstance.Create(doc.Project, "Door - Single Flush"); // any family; it is not hosted here
+    doc.Edit("place", p => { chair.LevelId = p.Levels[0].Id; chair.Location = new Vec3(5, 5, 0); chair.Rotation = 350; p.Elements.Add(chair); });
+    doc.Edit("rotate", p => Modify.Rotate(p, new[] { chair.Id }, new Vec2(10, 5), 90));
+    var c2 = doc.Project.Find<FamilyInstance>(chair.Id)!;
+    Check("rotated about the centre", At(c2.Location.XY, 10, 0), c2.Location.ToString());
+    Near("rotation adds and wraps", c2.Rotation, 80);
+    // rotating a wall turns its corner neighbours' ends too
+    doc = Box(out ws, out we, out wn, out _, out _, out _);
+    doc.Edit("rotate", p => Modify.Rotate(p, new[] { we.Id }, new Vec2(20, 0), 90));
+    Check("rotated wall", At(doc.Project.Find<Wall>(we.Id)!.End, 10, 0));
+    Check("corner at the far end follows", At(doc.Project.Find<Wall>(wn.Id)!.Start, 10, 0));
+
+    // copy: walls bring their doors, copies get new ids and marks
+    doc = Box(out ws, out _, out _, out _, out _, out door);
+    int before = doc.Project.Elements.Count;
+    doc.Edit("copy", p => r = Modify.Copy(p, new[] { ws.Id }, Rigid2.Translation(new Vec2(0, -30)), count: 3));
+    Check("array of 3 copies, each with its door", doc.Project.Elements.Count == before + 6 && r.Created.Count == 6);
+    var copies = doc.Project.Elements.OfType<Wall>().Where(x => r.Created.Contains(x.Id)).OrderBy(x => x.Start.Y).ToList();
+    Check("array spacing", copies.Count == 3 && At(copies[0].Start, 0, -90) && At(copies[2].Start, 0, -30));
+    var copiedDoors = doc.Project.Elements.OfType<FamilyInstance>().Where(x => r.Created.Contains(x.Id)).ToList();
+    Check("copied doors hosted by the copies", copiedDoors.All(d => copies.Any(c => c.Id == d.HostId)));
+    Check("copied doors get the next marks", string.Join(",", copiedDoors.Select(d => d.Mark).OrderBy(x => x)) == "102,103,104");
+    Check("original untouched by copy", At(doc.Project.Find<Wall>(ws.Id)!.Start, 0, 0) && doc.Project.Find<FamilyInstance>(door.Id)!.Mark == "101");
+    doc.Undo();
+    Check("copy undoes whole", doc.Project.Elements.Count == before);
+    // a door copied alone goes in the same wall
+    doc.Edit("copy door", p => r = Modify.Copy(p, new[] { door.Id }, Rigid2.Translation(new Vec2(6, 0))));
+    var dc = doc.Project.Find<FamilyInstance>(r.Created.Single())!;
+    Check("copied door in the same wall", dc.HostId == ws.Id && Math.Abs(dc.OffsetAlongHost - 11) < 1e-9 && dc.Mark == "102");
+    // radial array
+    doc = Box(out _, out _, out _, out _, out wm, out _);
+    doc.Edit("radial", p => r = Modify.Copy(p, new[] { wm.Id }, Rigid2.Rotation(new Vec2(10, 0), 90), count: 2));
+    var rad = doc.Project.Elements.OfType<Wall>().Where(x => r.Created.Contains(x.Id)).ToList();
+    Check("radial array turns each copy further", rad.Count == 2 && rad.Any(x => At(x.End, 0, 0)) && rad.Any(x => At(x.End, 10, -10)));
+    Throws<ArgumentException>("copy count is checked", () => Modify.Copy(doc.Project, new[] { wm.Id }, Rigid2.Translation(new Vec2(1, 0)), 0));
+
+    // grid lines move and copy with new names
+    doc = Box(out _, out _, out _, out _, out _, out _);
+    var grid = new GridLine { Name = "A", Start = new Vec2(0, -5), End = new Vec2(0, 15) };
+    doc.Edit("grid", p => p.Grids.Add(grid));
+    doc.Edit("copy grid", p => Modify.Copy(p, new[] { grid.Id }, Rigid2.Translation(new Vec2(10, 0))));
+    Check("grid copied with the next name", doc.Project.Grids.Count == 2 && doc.Project.Grids[1].Name == "B" && At(doc.Project.Grids[1].Start, 10, -5));
+
+    // align: square to the reference, refused when not parallel
+    doc = Box(out ws, out we, out _, out _, out wm, out _);
+    doc.Edit("align", p => Modify.Align(p, new Seg2(new Vec2(14, -5), new Vec2(14, 20)), wm.Id, new Seg2(new Vec2(10, 3), new Vec2(10, 4))));
+    Check("aligned onto the reference line", At(doc.Project.Find<Wall>(wm.Id)!.Start, 14, 0) && At(doc.Project.Find<Wall>(wm.Id)!.End, 14, 10));
+    Throws<ArgumentException>("align refuses lines that are not parallel",
+        () => Modify.Align(doc.Project, new Seg2(new Vec2(0, 0), new Vec2(1, 1)), wm.Id, new Seg2(new Vec2(14, 0), new Vec2(14, 10))));
+    long rev = doc.Project.Revision;
+    try { doc.Edit("align", p => Modify.Align(p, new Seg2(new Vec2(0, 0), new Vec2(1, 1)), wm.Id, new Seg2(new Vec2(14, 0), new Vec2(14, 10)))); } catch (ArgumentException) { }
+    Check("refused align records nothing", doc.Project.Revision == rev);
+    var line = Modify.NearestLine(doc, doc.Project.Levels[0].Id, new Vec2(14.1, 5), 0.5, only: wm.Id);
+    Check("nearest line found on the element", line is { } ln && ln.id == wm.Id && Seg2.Parallel(ln.seg, new Seg2(new Vec2(0, 0), new Vec2(0, 1))));
+
+    // snapping
+    doc = Box(out _, out _, out _, out _, out _, out _);
+    var lv = doc.Project.Levels[0].Id;
+    var snap = new Snapper();
+    var sr = snap.Snap(doc, lv, new Vec2(20.1, 10.05), 0.4);
+    Check("snaps to an endpoint", sr.Kind == SnapKind.Endpoint && sr.Point.DistanceTo(new Vec2(20, 10)) < 0.4, $"{sr.Kind} {sr.Point}");
+    sr = snap.Snap(doc, lv, new Vec2(20.02, 5.05), 0.1);
+    Check("snaps to a midpoint", sr.Kind == SnapKind.Midpoint && At(sr.Point, 20, 5), $"{sr.Kind} {sr.Point}");
+    sr = snap.Snap(doc, lv, new Vec2(5.0, 30.3), 0.5, from: new Vec2(5, 20));
+    Check("polar snap holds 90° and rounds the length", sr.Kind == SnapKind.Angle && At(sr.Point, 5, 20 + 124.0 / 12) && sr.Label == "90°", $"{sr.Kind} {sr.Point}");
+    sr = snap.Snap(doc, lv, new Vec2(9, 27), 0.3, from: new Vec2(5, 20), ortho: true);
+    Check("ortho holds to the nearest axis", sr.Kind == SnapKind.Ortho && Math.Abs(sr.Point.X - 5) < 1e-9, $"{sr.Point}");
+    sr = snap.Snap(doc, lv, new Vec2(7, 25), 0.3, from: new Vec2(5, 20));
+    Check("off the steps the pick is free", sr.Kind == SnapKind.None && At(sr.Point, 7, 25));
+    var lines = new List<Seg2> { new(new Vec2(0, 0), new Vec2(10, 10)), new(new Vec2(0, 10), new Vec2(10, 0)) };
+    Check("intersection snap", Snapper.Best(lines, new Vec2(5.1, 4.9), 0.5)?.Kind == SnapKind.Intersection);
+    Check("perpendicular snap from the last point", Snapper.Best(new List<Seg2> { new(new Vec2(0, 0), new Vec2(10, 0)) }, new Vec2(3.2, 0.1), 0.5, from: new Vec2(3, 8))?.Point is { } pf && At(pf, 3, 0));
+    snap.Enabled = false;
+    Check("snapping off leaves the pick alone", snap.Snap(doc, lv, new Vec2(20.1, 10.05), 0.4).Kind == SnapKind.None);
+
+    // temporary dimensions
+    doc = Box(out ws, out we, out wn, out ww, out wm, out door);
+    var dims = TempDimensions.For(doc, wm.Id);
+    var len = dims.Single(d => d.Kind == TempDimKind.Length);
+    Near("wall length dimension", len.Value, 10);
+    var sides = dims.Where(d => d.Kind == TempDimKind.Offset).OrderBy(d => d.A.X).ToList();
+    Check("distances to the parallel walls on both sides", sides.Count == 2 && Math.Abs(sides[0].Value - 10) < 1e-9 && Math.Abs(sides[1].Value - 10) < 1e-9);
+    doc.Edit("dimension", p => TempDimensions.Set(p, sides[0], 12)); // 12' from the west wall
+    Check("typing a distance moves the wall", At(doc.Project.Find<Wall>(wm.Id)!.Start, 12, 0));
+    dims = TempDimensions.For(doc, ws.Id);
+    doc.Edit("length", p => TempDimensions.Set(p, dims.Single(d => d.Kind == TempDimKind.Length), 25));
+    Check("typing a length moves the end and its corner", At(doc.Project.Find<Wall>(ws.Id)!.End, 25, 0) && At(doc.Project.Find<Wall>(we.Id)!.Start, 25, 0));
+    var dd = TempDimensions.For(doc, door.Id);
+    half = Modify.OpeningWidth(doc.Project, door) / 2;
+    Check("door dimensions to both wall ends", dd.Count == 2 && Math.Abs(dd[0].Value - (5 - half)) < 1e-9 && Math.Abs(dd[1].Value - (25 - 5 - half)) < 1e-9);
+    doc.Edit("door dim", p => TempDimensions.Set(p, dd[0], 2));
+    Near("typing the edge distance slides the door", doc.Project.Find<FamilyInstance>(door.Id)!.OffsetAlongHost, 2 + half);
+    Throws<ArgumentException>("negative distance refused", () => TempDimensions.Set(doc.Project, dd[0], -1));
+    Throws<ArgumentException>("zero length refused", () => TempDimensions.Set(doc.Project, TempDimensions.For(doc, ws.Id)[0], 0));
+    var free = FamilyInstance.Create(doc.Project, "Door - Single Flush");
+    doc.Edit("place", p => { free.LevelId = p.Levels[0].Id; free.Location = new Vec3(3, 4, 0); p.Elements.Add(free); });
+    var fd = TempDimensions.For(doc, free.Id);
+    Check("freestanding element dimensions to two cross walls", fd.Count == 2 && !Seg2.Parallel(new Seg2(fd[0].A, fd[0].B), new Seg2(fd[1].A, fd[1].B)));
+    double t2 = doc.Project.Find<Wall>(ww.Id)!.Thickness(doc.Project) / 2;
+    var toWest = fd.First(d => Math.Abs(d.A.Y - 4) < 1e-9);
+    Near("measured from the wall face", toWest.Value, 3 - t2);
+    doc.Edit("free dim", p => TempDimensions.Set(p, toWest, 5));
+    Near("typing it moves the element square to the wall", doc.Project.Find<FamilyInstance>(free.Id)!.Location.X, 5 + t2);
 }
 
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)

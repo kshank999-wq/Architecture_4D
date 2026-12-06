@@ -21,6 +21,39 @@ public partial class VxIcon
     {
         switch (Kind)
         {
+            // ---- modify: a grey-blue wall piece and its accent-coloured result
+            case "ArchMove":
+                P("M3,8 L11,8 L11,12 L3,12 Z", null, Wall, 1.2);
+                P("M12,13 L20,13 L20,17 L12,17 Z", WallFil, Wall, 1.3);
+                P("M7,12.5 L15,12.5", null, Accent, 1.8);
+                P("M12.6,10.2 L15.4,12.5 L12.6,14.8", null, Accent, 1.8);
+                P("M16,3 L16,8 M13.5,5.5 L18.5,5.5", null, AccentDeep, 1.4);
+                return true;
+            case "ArchCopy":
+                P("M3,5 L13,5 L13,10 L3,10 Z", WallFil, Wall, 1.3);
+                P("M10,14 L20,14 L20,19 L10,19 Z", WallFil, Wall, 1.3);
+                P("M8,10.5 L13,13.5", null, Accent, 1.8);
+                P("M18,3 L18,9 M15,6 L21,6", null, Accent, 1.8);
+                return true;
+            case "ArchRotate":
+                P("M4,19 L14,19 L14,15 L4,15 Z", WallFil, Wall, 1.3);
+                P("M5.5,13 L13,5.5", null, Wall, 3.2);
+                P("M17.5,17 a10,10 0 0 0 -4,-11", null, Accent, 1.8);
+                P("M11.4,4.6 L13.6,6.1 L12.8,8.6", null, Accent, 1.8);
+                AddDot(new Point(4.5, 17), AccentDeep, 1.6);
+                return true;
+            case "ArchAlign":
+                P("M5,3 L5,21", null, Accent, 1.6);
+                P("M9,6 L19,6 L19,10 L9,10 Z", null, Wall, 1.2);
+                P("M5,14 L15,14 L15,18 L5,18 Z", WallFil, Wall, 1.3);
+                P("M12,8 L7.5,8 M9.5,6.2 L7.3,8 L9.5,9.8", null, AccentDeep, 1.4);
+                return true;
+            case "ArchArray":
+                foreach (double x in new[] { 3.0, 9.5, 16.0 })
+                    P($"M{x},9 L{x + 5},9 L{x + 5},15 L{x},15 Z", x == 3.0 ? WallFil : null, Wall, 1.2);
+                P("M4,19.5 L20,19.5", null, Accent, 1.6);
+                P("M4,18 L4,21 M20,18 L20,21", null, Accent, 1.4);
+                return true;
             case "ArchWall":
                 AddFace(new[] { new Point(3, 9), new Point(15, 5), new Point(21, 8), new Point(9, 12) }, IsoTop, Wall, 1.1, false);
                 AddFace(new[] { new Point(3, 9), new Point(9, 12), new Point(9, 20), new Point(3, 17) }, IsoLeft, Wall, 1.1, false);

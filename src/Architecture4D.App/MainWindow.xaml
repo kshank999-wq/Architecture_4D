@@ -214,6 +214,46 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Modify" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="MOVE" ToolTip="Move the selection by a base point and a destination, or a typed distance (MV)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchMove" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Move" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="COPY" ToolTip="Copy the selection; each click makes another copy (CO)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCopy" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Copy" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROTATE" ToolTip="Rotate the selection about a picked centre, or by a typed angle (RO)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRotate" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Rotate" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ALIGN" ToolTip="Bring a line of an element onto a parallel reference line (AL)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchAlign" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Align" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ARRAY" ToolTip="Copy the selection into an evenly spaced row (ARRAY n)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchArray" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Array" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SNAP" ToolTip="Turn object snaps on or off (F3). Shift holds 0/90° while picking." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="SnapObject" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Snap" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="Datum" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="LEVEL" ToolTip="Add a level above the highest" Click="Ribbon_Click">

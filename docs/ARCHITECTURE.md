@@ -78,6 +78,10 @@ repositories reference. Until then, a change to the shared look should be made i
   `3'-6"`, `1 1/2"` and `900mm`. They support `if`, `min`, `max`, `round`, trigonometry in degrees,
   and `[Names With Spaces]`. Circular references are reported with their path, and the last good
   value is kept.
+- **Editing** (`Editing/`) holds the modify commands as plain functions on a project:
+  `Modify.Move`, `Copy` (and arrays), `Rotate` and `Align`, the `Snapper`, and `TempDimensions`.
+  They change the project in place and are run inside `Document.Edit`, so each command is one
+  transaction and one undo step. The plan view only picks points and shows previews.
 - **Document** (`Model/Document.cs`) wraps a project with transactions. `Edit(name, action)`
   snapshots the project, runs the action, rolls back if it throws, and diffs element hashes into a
   ChangeSet. It also bumps the revision, writes the audit log, pushes the undo stack, and

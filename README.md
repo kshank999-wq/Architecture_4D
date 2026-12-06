@@ -62,6 +62,14 @@ The sample house, exported to glTF and viewed in three.js:
   - load LAS or XYZ point clouds;
   - fit an existing wall to the scan with a measured thickness and a confidence score;
   - accept it into the model as Existing.
+- **Editing in plan:**
+  - move, copy, rotate, align and array the selection (MOVE, COPY, ROTATE, ALIGN, ARRAY, or MV,
+    CO, RO, AL), each as one undo step;
+  - joined walls follow a moved wall, and doors and windows go with their wall or slide along it;
+  - object snaps (endpoint, intersection, midpoint, perpendicular, nearest), 15° polar steps and
+    rounded lengths while picking; Shift holds 0/90°, F3 turns snaps off;
+  - temporary dimensions on the selection: click a value and type a new one to move the element;
+  - typed distances, lengths and angles on the command line while a tool waits for a pick.
 - **Transactions:** every edit is undoable, revisioned and audited. Only what changed is rebuilt.
 
 ## Projects
