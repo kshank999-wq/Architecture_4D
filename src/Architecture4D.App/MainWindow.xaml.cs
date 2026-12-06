@@ -58,13 +58,23 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Plan.ModelClick += OnPlanClick;
-        Plan.GripMoved += (id, index, to) =>
+        Plan.GripMoved += (id, grip, to) =>
         {
             try
             {
                 ModifyResult res = new();
-                _doc.Edit("drag grip", p => res = Modify.MoveGrip(p, id, index, to));
+                _doc.Edit(grip.Kind == GripKind.Edge ? "add corner" : "drag grip", p => res = Modify.DragGrip(p, id, grip, to));
                 Report(res, "reshaped");
+            }
+            catch (ArgumentException ex) { Status(ex.Message); Log(ex.Message); }
+        };
+        Plan.GripRemoved += (id, grip) =>
+        {
+            try
+            {
+                ModifyResult res = new();
+                _doc.Edit("remove corner", p => res = Modify.RemoveCorner(p, id, grip.Index));
+                Report(res, "removed a corner from");
             }
             catch (ArgumentException ex) { Status(ex.Message); Log(ex.Message); }
         };
@@ -1074,8 +1084,8 @@ public partial class MainWindow : Window
         Plan.Grips.Clear();
         if (Plan.Selection.Count == 1) Plan.TempDims.AddRange(TempDimensions.For(_doc, Plan.Selection.First()));
         foreach (var id in Plan.Selection)
-            foreach (var (index, at, from) in Modify.Grips(_doc.Project, id))
-                Plan.Grips.Add((id, index, at, from));
+            foreach (var grip in Modify.Grips(_doc.Project, id))
+                Plan.Grips.Add((id, grip));
         Plan.InvalidateVisual();
         if (Plan.Selection.Count != 1)
         {

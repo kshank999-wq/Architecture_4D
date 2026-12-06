@@ -70,6 +70,8 @@ The sample house, exported to glTF and viewed in three.js:
   - drag the grips of the selection (or click a grip, then the new point): wall, beam and grid
     ends, and the corners of floors, ceilings, rooms and roofs. A wall's corner moves with its end
     and doors stay where they are; an outline that would cross itself is refused;
+  - outlines have a diamond grip mid-edge: drag it to add a corner there. Ctrl+click a corner, or
+    drop it on the corner next to it, to remove it (three corners at least);
   - grid lines can be selected in plan (on the line or its bubble), then renamed, moved, copied,
     rotated, mirrored, deleted, or spaced by typing into their temporary dimension;
   - joined walls follow a moved wall, and doors and windows go with their wall or slide along it;

@@ -22,6 +22,15 @@ public readonly record struct Rigid2(Vec2 Center, double Degrees, Vec2 Offset)
     public Vec2 Apply(Vec2 p) => Center + ApplyDir(p - Center) + Offset;
 }
 
+public enum GripKind { End, Corner, Edge }
+
+/// <summary>
+/// A grip on a selected element: an end, an outline corner, or an edge midpoint that adds a corner.
+/// <see cref="From"/> (and <see cref="To"/> for corners and edges) are the neighbouring points the
+/// rubber band runs to while it is dragged.
+/// </summary>
+public readonly record struct Grip(GripKind Kind, int Index, Vec2 At, Vec2 From, Vec2? To = null);
+
 /// <summary>A reflection across the line through <see cref="A"/> and <see cref="B"/>.</summary>
 public readonly record struct Mirror2(Vec2 A, Vec2 B)
 {
@@ -420,32 +429,40 @@ public static class Modify
     }
 
     /// <summary>
-    /// The grips of an element or grid line: the two ends of a wall, beam or grid (0 start, 1 end),
-    /// or each corner of a floor, ceiling, room or roof outline. <c>from</c> is the point a dragged
-    /// grip is measured from (the other end, or the previous corner).
+    /// The grips of an element or grid line: the two ends of a wall, beam or grid (index 0 start,
+    /// 1 end); each corner of a floor, ceiling, room or roof outline; and a grip in the middle of each
+    /// outline edge (index i is the edge from corner i) that adds a corner where it is dropped.
     /// </summary>
-    public static IEnumerable<(int index, Vec2 at, Vec2 from)> Grips(Project p, Guid id)
+    public static IEnumerable<Grip> Grips(Project p, Guid id)
     {
-        IEnumerable<(int, Vec2, Vec2)> Ends(Vec2 a, Vec2 b) => new[] { (0, a, b), (1, b, a) };
-        IEnumerable<(int, Vec2, Vec2)> Corners(List<Vec2> pts) =>
-            pts.Select((q, i) => (i, q, pts[(i + pts.Count - 1) % pts.Count]));
+        IEnumerable<Grip> Ends(Vec2 a, Vec2 b) => new[] { new Grip(GripKind.End, 0, a, b), new Grip(GripKind.End, 1, b, a) };
+        IEnumerable<Grip> Corners(List<Vec2> pts)
+        {
+            int n = pts.Count;
+            for (int i = 0; i < n; i++) yield return new Grip(GripKind.Corner, i, pts[i], pts[(i + n - 1) % n], pts[(i + 1) % n]);
+            for (int i = 0; i < n; i++) yield return new Grip(GripKind.Edge, i, (pts[i] + pts[(i + 1) % n]) / 2, pts[i], pts[(i + 1) % n]);
+        }
         return p.Find(id) switch
         {
             Wall w => Ends(w.Start, w.End),
             Beam b => Ends(b.Start, b.End),
-            Floor f => Corners(f.Boundary),
-            Ceiling c => Corners(c.Boundary),
-            Room r => Corners(r.Boundary),
-            Roof rf => Corners(rf.Footprint),
+            Element e when Outline(e) is { } o => Corners(o),
             null when p.Grids.FirstOrDefault(g => g.Id == id) is { } g => Ends(g.Start, g.End),
-            _ => Array.Empty<(int, Vec2, Vec2)>(),
+            _ => Array.Empty<Grip>(),
         };
     }
 
+    private static List<Vec2>? Outline(Element? e) =>
+        e switch { Floor f => f.Boundary, Ceiling c => c.Boundary, Room rm => rm.Boundary, Roof rf => rf.Footprint, _ => null };
+
+    /// <summary>Applies a grip drag: an end or corner moves, an edge grip adds a corner at <paramref name="to"/>.</summary>
+    public static ModifyResult DragGrip(Project p, Guid id, Grip grip, Vec2 to) =>
+        grip.Kind == GripKind.Edge ? AddCorner(p, id, grip.Index, to) : MoveGrip(p, id, grip.Index, to);
+
     /// <summary>
-    /// Moves one grip (see <see cref="Grips"/>). Wall ends take their corner with them
-    /// (<see cref="MoveEnd"/>); an outline corner is refused if the outline would cross itself or
-    /// lose its area.
+    /// Moves one end or corner (see <see cref="Grips"/>). Wall ends take their corner with them
+    /// (<see cref="MoveEnd"/>). A corner dropped on the corner next to it is removed; otherwise the
+    /// move is refused if the outline would cross itself, lose its area or stack two corners.
     /// </summary>
     public static ModifyResult MoveGrip(Project p, Guid id, int index, Vec2 to)
     {
@@ -459,20 +476,57 @@ public static class Modify
             r.Moved.Add(id);
             return r;
         }
-        var outline = e switch { Floor f => f.Boundary, Ceiling c => c.Boundary, Room rm => rm.Boundary, Roof rf => rf.Footprint, _ => null }
-            ?? throw new ArgumentException("that has no grips");
-        if (index < 0 || index >= outline.Count) throw new ArgumentException("no such corner");
+        var outline = Outline(e) ?? throw new ArgumentException("that has no grips");
+        int n = outline.Count;
+        if (index < 0 || index >= n) throw new ArgumentException("no such corner");
+        if (outline[(index + 1) % n].DistanceTo(to) < WallJoins.Tolerance || outline[(index + n - 1) % n].DistanceTo(to) < WallJoins.Tolerance)
+            return RemoveCorner(p, id, index);
         var moved = outline.ToList();
         moved[index] = to;
-        if (Polygon.Area(moved) < 1e-4) throw new ArgumentException("the outline would have no area");
-        if (SelfCrossing(moved)) throw new ArgumentException("the outline would cross itself");
         if (moved.Where((q, i) => i != index).Any(q => q.DistanceTo(to) < WallJoins.Tolerance))
             throw new ArgumentException("two corners would be on top of each other");
-        outline[index] = to;
+        Commit(e!, outline, moved, r);
+        return r;
+    }
+
+    /// <summary>Adds a corner on edge <paramref name="edge"/> (from corner edge to the next) at <paramref name="at"/>.</summary>
+    public static ModifyResult AddCorner(Project p, Guid id, int edge, Vec2 at)
+    {
+        var e = p.Find(id);
+        var outline = Outline(e) ?? throw new ArgumentException("only floors, ceilings, rooms and roofs have corners to add");
+        if (edge < 0 || edge >= outline.Count) throw new ArgumentException("no such edge");
+        if (outline.Any(q => q.DistanceTo(at) < WallJoins.Tolerance)) throw new ArgumentException("there is already a corner there");
+        var moved = outline.ToList();
+        moved.Insert(edge + 1, at);
+        var r = new ModifyResult();
+        Commit(e!, outline, moved, r);
+        return r;
+    }
+
+    /// <summary>Removes a corner; an outline keeps at least three.</summary>
+    public static ModifyResult RemoveCorner(Project p, Guid id, int index)
+    {
+        var e = p.Find(id);
+        var outline = Outline(e) ?? throw new ArgumentException("only floors, ceilings, rooms and roofs have corners to remove");
+        if (index < 0 || index >= outline.Count) throw new ArgumentException("no such corner");
+        if (outline.Count <= 3) throw new ArgumentException("an outline needs at least three corners");
+        var moved = outline.ToList();
+        moved.RemoveAt(index);
+        var r = new ModifyResult();
+        Commit(e!, outline, moved, r);
+        return r;
+    }
+
+    /// <summary>Checks a reshaped outline and writes it into the element's own list.</summary>
+    private static void Commit(Element e, List<Vec2> outline, List<Vec2> moved, ModifyResult r)
+    {
+        if (Polygon.Area(moved) < 1e-4) throw new ArgumentException("the outline would have no area");
+        if (SelfCrossing(moved)) throw new ArgumentException("the outline would cross itself");
+        outline.Clear();
+        outline.AddRange(moved);
         if (e is Roof { Shape: not RoofShape.Flat } roof && !Roof.TryRectangle(roof.Footprint, out _, out _, out _, out _, out _))
             r.Notes.Add("a pitched roof needs a rectangular footprint; until it is one again the roof shows a warning");
-        r.Moved.Add(id);
-        return r;
+        r.Moved.Add(e.Id);
     }
 
     private static bool SelfCrossing(List<Vec2> pts)

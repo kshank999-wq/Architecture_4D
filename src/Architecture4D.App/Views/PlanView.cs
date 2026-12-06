@@ -52,10 +52,12 @@ public sealed class PlanView : FrameworkElement
     public double ModelUnits(double pixels) => pixels / _scale;
 
     /// <summary>Grips on the selection (wall, beam and grid ends; outline corners), shown when no tool is running.</summary>
-    public List<(Guid id, int index, Vec2 at, Vec2 other)> Grips { get; } = new();
+    public List<(Guid id, Grip grip)> Grips { get; } = new();
     /// <summary>A grip was dragged (or clicked, then a point clicked) to a new place, already snapped.</summary>
-    public event Action<Guid, int, Vec2>? GripMoved;
-    private (Guid id, int index, Vec2 at, Vec2 other)? _grip;
+    public event Action<Guid, Grip, Vec2>? GripMoved;
+    /// <summary>Ctrl+click on an outline corner: remove it.</summary>
+    public event Action<Guid, Grip>? GripRemoved;
+    private (Guid id, Grip grip)? _grip;
     private Point _gripDown;
     private bool _gripDragged;
     public bool DraggingGrip => _grip != null;
@@ -72,12 +74,18 @@ public sealed class PlanView : FrameworkElement
 
     private bool StartGrip(Point p)
     {
-        foreach (var g in Grips)
+        // corners and ends before edge midpoints, which can sit close to them on short edges
+        foreach (var g in Grips.OrderBy(x => x.grip.Kind == GripKind.Edge ? 1 : 0))
         {
-            var s = ToScreen(g.at);
+            var s = ToScreen(g.grip.At);
             if (Math.Abs(s.X - p.X) > 6 || Math.Abs(s.Y - p.Y) > 6) continue;
+            if (g.grip.Kind == GripKind.Corner && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                GripRemoved?.Invoke(g.id, g.grip);
+                return true;
+            }
             _grip = g; _gripDown = p; _gripDragged = false;
-            Snapping = true; SnapFrom = g.other; SnapIgnore.Clear(); SnapIgnore.Add(g.id);
+            Snapping = true; SnapFrom = g.grip.From; SnapIgnore.Clear(); SnapIgnore.Add(g.id);
             CurrentSnap = SnapAt(ToModel(p));
             CaptureMouse();
             return true;
@@ -90,7 +98,7 @@ public sealed class PlanView : FrameworkElement
         var g = _grip!.Value;
         var to = SnapAt(ToModel(p)).Point;
         CancelGrip();
-        if (to.DistanceTo(g.at) > 1e-9) GripMoved?.Invoke(g.id, g.index, to);
+        if (to.DistanceTo(g.grip.At) > 1e-9) GripMoved?.Invoke(g.id, g.grip, to);
     }
 
     public event Action<Vec2, MouseButton, ModifierKeys>? ModelClick;
@@ -322,14 +330,33 @@ public sealed class PlanView : FrameworkElement
         if (_grip == null) DrawTempDims(dc);
         if (_grip is { } gr && CurrentSnap is { } gs)
         {
-            dc.DrawLine(RubberPen, ToScreen(gr.other), ToScreen(gs.Point));
-            Label(dc, Length.Format(gr.other.DistanceTo(gs.Point), _doc.Project.Units),
-                  new Point((ToScreen(gr.other).X + ToScreen(gs.Point).X) / 2, (ToScreen(gr.other).Y + ToScreen(gs.Point).Y) / 2 - 16), center: true);
+            foreach (var from in new[] { (Vec2?)gr.grip.From, gr.grip.To })
+            {
+                if (from is not { } f) continue;
+                dc.DrawLine(RubberPen, ToScreen(f), ToScreen(gs.Point));
+                Label(dc, Length.Format(f.DistanceTo(gs.Point), _doc.Project.Units),
+                      new Point((ToScreen(f).X + ToScreen(gs.Point).X) / 2, (ToScreen(f).Y + ToScreen(gs.Point).Y) / 2 - 16), center: true);
+            }
         }
         foreach (var g in Grips)
         {
-            var c = ToScreen(_grip is { } dg && dg.id == g.id && dg.index == g.index && CurrentSnap is { } cs0 ? cs0.Point : g.at);
-            dc.DrawRectangle(GripFill, GripPen, new Rect(c.X - 4, c.Y - 4, 8, 8));
+            bool dragging = _grip is { } dg && dg.id == g.id && dg.grip == g.grip && CurrentSnap != null;
+            var c = ToScreen(dragging ? CurrentSnap!.Point : g.grip.At);
+            if (g.grip.Kind == GripKind.Edge)
+            {
+                // a small hollow diamond: drag it to add a corner
+                var dia = new StreamGeometry();
+                using (var x = dia.Open())
+                {
+                    x.BeginFigure(new Point(c.X, c.Y - 4), true, true);
+                    x.LineTo(new Point(c.X + 4, c.Y), true, false);
+                    x.LineTo(new Point(c.X, c.Y + 4), true, false);
+                    x.LineTo(new Point(c.X - 4, c.Y), true, false);
+                }
+                dia.Freeze();
+                dc.DrawGeometry(dragging ? GripFill : Back, GripPen, dia);
+            }
+            else dc.DrawRectangle(GripFill, GripPen, new Rect(c.X - 4, c.Y - 4, 8, 8));
         }
         if (CurrentSnap is { Kind: not SnapKind.None } snap) DrawSnap(dc, snap);
         var cursor = CurrentSnap is { } cs ? ToScreen(cs.Point) : _mouse;
