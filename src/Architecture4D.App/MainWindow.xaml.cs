@@ -58,13 +58,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Plan.ModelClick += OnPlanClick;
-        Plan.GripMoved += (id, atStart, to) =>
+        Plan.GripMoved += (id, index, to) =>
         {
             try
             {
                 ModifyResult res = new();
-                _doc.Edit("drag wall end", p => res = Modify.MoveEnd(p, id, atStart, to));
-                Report(res, "moved the end of");
+                _doc.Edit("drag grip", p => res = Modify.MoveGrip(p, id, index, to));
+                Report(res, "reshaped");
             }
             catch (ArgumentException ex) { Status(ex.Message); Log(ex.Message); }
         };
@@ -398,7 +398,7 @@ public partial class MainWindow : Window
             if (Plan.TempDimAt(Plan.ToScreen(m)) is { } dim) { EditTempDim(dim, Plan.ToScreen(m)); return; }
             var hit = Plan.HitTest(Plan.ToScreen(m));
             if ((mods & ModifierKeys.Control) == 0) Plan.Selection.Clear();
-            if (hit != null) Plan.Selection.Add(hit.Id);
+            if (hit is { } hid) Plan.Selection.Add(hid);
             Plan.InvalidateVisual();
             ShowProperties();
             return;
@@ -806,8 +806,11 @@ public partial class MainWindow : Window
         if (Plan.Selection.Count == 0) return;
         var ids = Plan.Selection.ToHashSet();
         _doc.Edit($"delete {ids.Count} element(s)", p =>
+        {
             // openings go with their wall
-            p.Elements.RemoveAll(e => ids.Contains(e.Id) || (e is FamilyInstance { HostId: { } h } && ids.Contains(h))));
+            p.Elements.RemoveAll(e => ids.Contains(e.Id) || (e is FamilyInstance { HostId: { } h } && ids.Contains(h)));
+            p.Grids.RemoveAll(g => ids.Contains(g.Id));
+        });
         Plan.Selection.Clear();
     }
 
@@ -1071,8 +1074,8 @@ public partial class MainWindow : Window
         Plan.Grips.Clear();
         if (Plan.Selection.Count == 1) Plan.TempDims.AddRange(TempDimensions.For(_doc, Plan.Selection.First()));
         foreach (var id in Plan.Selection)
-            foreach (var (atStart, at, other) in Modify.Ends(_doc.Project.Find(id)))
-                Plan.Grips.Add((id, atStart, at, other));
+            foreach (var (index, at, from) in Modify.Grips(_doc.Project, id))
+                Plan.Grips.Add((id, index, at, from));
         Plan.InvalidateVisual();
         if (Plan.Selection.Count != 1)
         {
@@ -1088,6 +1091,23 @@ public partial class MainWindow : Window
             return;
         }
         var el = _doc.Project.Elements.FirstOrDefault(e => e.Id == Plan.Selection.First());
+        if (el == null && _doc.Project.Grids.FirstOrDefault(g => g.Id == Plan.Selection.First()) is { } grid)
+        {
+            TypeSelector.ItemsSource = null;
+            Heading($"Grid  ·  {grid.Name}");
+            var gid = grid.Id;
+            TextEditor("Name", grid.Name, v =>
+            {
+                if (v.Length == 0) return false;
+                if (_doc.Project.Grids.Any(g => g.Id != gid && g.Name == v)) { Status($"There is already a grid {v}."); return false; }
+                _doc.Edit("rename grid", p => p.Grids.First(g => g.Id == gid).Name = v);
+                return true;
+            });
+            Row("Start", $"{Length.Format(grid.Start.X, _doc.Project.Units)}, {Length.Format(grid.Start.Y, _doc.Project.Units)}");
+            Row("End", $"{Length.Format(grid.End.X, _doc.Project.Units)}, {Length.Format(grid.End.Y, _doc.Project.Units)}");
+            Row("Length", Length.Format(grid.Start.DistanceTo(grid.End), _doc.Project.Units));
+            return;
+        }
         if (el == null) return;
         Heading($"{el.Category}  ·  {el.Name}");
         var units = _doc.Project.Units;

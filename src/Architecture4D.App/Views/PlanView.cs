@@ -51,11 +51,11 @@ public sealed class PlanView : FrameworkElement
 
     public double ModelUnits(double pixels) => pixels / _scale;
 
-    /// <summary>End grips on the selection (walls and beams), shown when no tool is running.</summary>
-    public List<(Guid id, bool atStart, Vec2 at, Vec2 other)> Grips { get; } = new();
+    /// <summary>Grips on the selection (wall, beam and grid ends; outline corners), shown when no tool is running.</summary>
+    public List<(Guid id, int index, Vec2 at, Vec2 other)> Grips { get; } = new();
     /// <summary>A grip was dragged (or clicked, then a point clicked) to a new place, already snapped.</summary>
-    public event Action<Guid, bool, Vec2>? GripMoved;
-    private (Guid id, bool atStart, Vec2 at, Vec2 other)? _grip;
+    public event Action<Guid, int, Vec2>? GripMoved;
+    private (Guid id, int index, Vec2 at, Vec2 other)? _grip;
     private Point _gripDown;
     private bool _gripDragged;
     public bool DraggingGrip => _grip != null;
@@ -90,7 +90,7 @@ public sealed class PlanView : FrameworkElement
         var g = _grip!.Value;
         var to = SnapAt(ToModel(p)).Point;
         CancelGrip();
-        if (to.DistanceTo(g.at) > 1e-9) GripMoved?.Invoke(g.id, g.atStart, to);
+        if (to.DistanceTo(g.at) > 1e-9) GripMoved?.Invoke(g.id, g.index, to);
     }
 
     public event Action<Vec2, MouseButton, ModifierKeys>? ModelClick;
@@ -128,12 +128,18 @@ public sealed class PlanView : FrameworkElement
         InvalidateVisual();
     }
 
-    /// <summary>The element whose plan linework passes nearest the point, within a few pixels.</summary>
-    public Element? HitTest(Point screen)
+    /// <summary>The element or grid line whose linework passes nearest the point, within a few pixels.</summary>
+    public Guid? HitTest(Point screen)
     {
         if (_doc == null) return null;
-        Element? best = null;
+        Guid? best = null;
         double bestD = 7;
+        foreach (var gl in _doc.Project.Grids)
+        {
+            // the line, or anywhere in its bubble
+            double d = Math.Min(SegmentDistance(screen, ToScreen(gl.Start), ToScreen(gl.End)), Math.Max(0, (screen - ToScreen(gl.Start)).Length - 10));
+            if (d < bestD) { bestD = d; best = gl.Id; }
+        }
         foreach (var (e, g) in _doc.All())
         {
             if (e.LevelId != _levelId) continue;
@@ -143,7 +149,7 @@ public sealed class PlanView : FrameworkElement
                 for (int i = 0; i < (c.Closed ? n : n - 1); i++)
                 {
                     double d = SegmentDistance(screen, ToScreen(c.Points[i]), ToScreen(c.Points[(i + 1) % n]));
-                    if (d < bestD) { bestD = d; best = e; }
+                    if (d < bestD) { bestD = d; best = e.Id; }
                 }
             }
         }
@@ -259,9 +265,10 @@ public sealed class PlanView : FrameworkElement
 
         foreach (var gl in _doc.Project.Grids)
         {
-            dc.DrawLine(HiddenPen, ToScreen(gl.Start), ToScreen(gl.End));
+            bool gsel = Selection.Contains(gl.Id);
+            dc.DrawLine(gsel ? SelectPen : HiddenPen, ToScreen(gl.Start), ToScreen(gl.End));
             var s = ToScreen(gl.Start);
-            dc.DrawEllipse(null, ProjPen, s, 10, 10);
+            dc.DrawEllipse(null, gsel ? SelectPen : ProjPen, s, 10, 10);
             Label(dc, gl.Name, s, center: true);
         }
 
@@ -321,7 +328,7 @@ public sealed class PlanView : FrameworkElement
         }
         foreach (var g in Grips)
         {
-            var c = ToScreen(_grip is { } dg && dg.id == g.id && dg.atStart == g.atStart && CurrentSnap is { } cs0 ? cs0.Point : g.at);
+            var c = ToScreen(_grip is { } dg && dg.id == g.id && dg.index == g.index && CurrentSnap is { } cs0 ? cs0.Point : g.at);
             dc.DrawRectangle(GripFill, GripPen, new Rect(c.X - 4, c.Y - 4, 8, 8));
         }
         if (CurrentSnap is { Kind: not SnapKind.None } snap) DrawSnap(dc, snap);

@@ -419,13 +419,75 @@ public static class Modify
         return r;
     }
 
-    /// <summary>The draggable ends of an element: walls and beams.</summary>
-    public static IEnumerable<(bool atStart, Vec2 at, Vec2 other)> Ends(Element? e) => e switch
+    /// <summary>
+    /// The grips of an element or grid line: the two ends of a wall, beam or grid (0 start, 1 end),
+    /// or each corner of a floor, ceiling, room or roof outline. <c>from</c> is the point a dragged
+    /// grip is measured from (the other end, or the previous corner).
+    /// </summary>
+    public static IEnumerable<(int index, Vec2 at, Vec2 from)> Grips(Project p, Guid id)
     {
-        Wall w => new[] { (true, w.Start, w.End), (false, w.End, w.Start) },
-        Beam b => new[] { (true, b.Start, b.End), (false, b.End, b.Start) },
-        _ => Array.Empty<(bool, Vec2, Vec2)>(),
-    };
+        IEnumerable<(int, Vec2, Vec2)> Ends(Vec2 a, Vec2 b) => new[] { (0, a, b), (1, b, a) };
+        IEnumerable<(int, Vec2, Vec2)> Corners(List<Vec2> pts) =>
+            pts.Select((q, i) => (i, q, pts[(i + pts.Count - 1) % pts.Count]));
+        return p.Find(id) switch
+        {
+            Wall w => Ends(w.Start, w.End),
+            Beam b => Ends(b.Start, b.End),
+            Floor f => Corners(f.Boundary),
+            Ceiling c => Corners(c.Boundary),
+            Room r => Corners(r.Boundary),
+            Roof rf => Corners(rf.Footprint),
+            null when p.Grids.FirstOrDefault(g => g.Id == id) is { } g => Ends(g.Start, g.End),
+            _ => Array.Empty<(int, Vec2, Vec2)>(),
+        };
+    }
+
+    /// <summary>
+    /// Moves one grip (see <see cref="Grips"/>). Wall ends take their corner with them
+    /// (<see cref="MoveEnd"/>); an outline corner is refused if the outline would cross itself or
+    /// lose its area.
+    /// </summary>
+    public static ModifyResult MoveGrip(Project p, Guid id, int index, Vec2 to)
+    {
+        var e = p.Find(id);
+        if (e is Wall or Beam) return MoveEnd(p, id, index == 0, to);
+        var r = new ModifyResult();
+        if (e == null && p.Grids.FirstOrDefault(g => g.Id == id) is { } grid)
+        {
+            if (to.DistanceTo(index == 0 ? grid.End : grid.Start) < 1e-3) throw new ArgumentException("a grid line needs some length");
+            if (index == 0) grid.Start = to; else grid.End = to;
+            r.Moved.Add(id);
+            return r;
+        }
+        var outline = e switch { Floor f => f.Boundary, Ceiling c => c.Boundary, Room rm => rm.Boundary, Roof rf => rf.Footprint, _ => null }
+            ?? throw new ArgumentException("that has no grips");
+        if (index < 0 || index >= outline.Count) throw new ArgumentException("no such corner");
+        var moved = outline.ToList();
+        moved[index] = to;
+        if (Polygon.Area(moved) < 1e-4) throw new ArgumentException("the outline would have no area");
+        if (SelfCrossing(moved)) throw new ArgumentException("the outline would cross itself");
+        if (moved.Where((q, i) => i != index).Any(q => q.DistanceTo(to) < WallJoins.Tolerance))
+            throw new ArgumentException("two corners would be on top of each other");
+        outline[index] = to;
+        if (e is Roof { Shape: not RoofShape.Flat } roof && !Roof.TryRectangle(roof.Footprint, out _, out _, out _, out _, out _))
+            r.Notes.Add("a pitched roof needs a rectangular footprint; until it is one again the roof shows a warning");
+        r.Moved.Add(id);
+        return r;
+    }
+
+    private static bool SelfCrossing(List<Vec2> pts)
+    {
+        int n = pts.Count;
+        for (int i = 0; i < n; i++)
+            for (int j = i + 1; j < n; j++)
+            {
+                if (j == i + 1 || (i == 0 && j == n - 1)) continue; // neighbours share a corner
+                Vec2 a = pts[i], b = pts[(i + 1) % n], c = pts[j], d = pts[(j + 1) % n];
+                double d1 = (b - a).Cross(c - a), d2 = (b - a).Cross(d - a), d3 = (d - c).Cross(a - c), d4 = (d - c).Cross(b - c);
+                if ((d1 > 1e-12 && d2 < -1e-12 || d1 < -1e-12 && d2 > 1e-12) && (d3 > 1e-12 && d4 < -1e-12 || d3 < -1e-12 && d4 > 1e-12)) return true;
+            }
+        return false;
+    }
 
     // ------------------------------------------------------------------ copy
     /// <summary>

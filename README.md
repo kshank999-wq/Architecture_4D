@@ -67,8 +67,11 @@ The sample house, exported to glTF and viewed in three.js:
     ARRAY, or MV, CO, RO, MM, AL), each as one undo step;
   - mirror keeps a mirrored copy by default (MIRROR MOVE mirrors in place); walls keep their
     exterior on the mirrored side and doors swap hands;
-  - drag the end grips of a selected wall or beam (or click a grip, then the new point); the corner
-    it closes moves with it and doors stay where they are;
+  - drag the grips of the selection (or click a grip, then the new point): wall, beam and grid
+    ends, and the corners of floors, ceilings, rooms and roofs. A wall's corner moves with its end
+    and doors stay where they are; an outline that would cross itself is refused;
+  - grid lines can be selected in plan (on the line or its bubble), then renamed, moved, copied,
+    rotated, mirrored, deleted, or spaced by typing into their temporary dimension;
   - joined walls follow a moved wall, and doors and windows go with their wall or slide along it;
   - object snaps (endpoint, intersection, midpoint, perpendicular, nearest), 15° polar steps and
     rounded lengths while picking; Shift holds 0/90°, F3 turns snaps off;

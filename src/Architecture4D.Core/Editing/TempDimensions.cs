@@ -69,6 +69,26 @@ public static class TempDimensions
             case Element e when Anchor(e) is { } at:
                 list.AddRange(ToWalls(p, e, at));
                 break;
+            case null when p.Grids.FirstOrDefault(g => g.Id == id) is { } grid && grid.Start.DistanceTo(grid.End) > 1e-6:
+            {
+                // to the nearest parallel grid on each side
+                var line = new Seg2(grid.Start, grid.End);
+                var n = line.Dir.Perp;
+                foreach (int side in new[] { 1, -1 })
+                {
+                    GridLine? best = null; double bestD = 1000;
+                    foreach (var o in p.Grids)
+                    {
+                        if (o.Id == grid.Id || !Seg2.Parallel(line, new Seg2(o.Start, o.End))) continue;
+                        double d = (o.Start - grid.Start).Dot(n) * side;
+                        if (d > 1e-6 && d < bestD) { bestD = d; best = o; }
+                    }
+                    if (best == null) continue;
+                    var from = grid.Start;
+                    list.Add(new TempDim(from + n * side * bestD, from, bestD, TempDimKind.Offset, grid.Id, n * -side, $"to grid {best.Name}"));
+                }
+                break;
+            }
         }
         return list;
     }

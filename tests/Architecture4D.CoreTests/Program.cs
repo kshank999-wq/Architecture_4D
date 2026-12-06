@@ -930,7 +930,7 @@ Section("Move, copy, rotate, align, snapping, temporary dimensions (CORE-02)");
 
     // ---- wall end grips ----
     doc = Box(out ws, out we, out wn, out ww, out wm, out door);
-    Check("walls have two end grips", Modify.Ends(doc.Project.Find(ws.Id)).Count() == 2 && !Modify.Ends(doc.Project.Find(door.Id)).Any());
+    Check("walls have two end grips", Modify.Grips(doc.Project, ws.Id).Count() == 2 && !Modify.Grips(doc.Project, door.Id).Any());
     doc.Edit("drag end", p => r = Modify.MoveEnd(p, ws.Id, atStart: true, new Vec2(-4, 0)));
     Check("dragging a corner end moves the corner", At(doc.Project.Find<Wall>(ws.Id)!.Start, -4, 0) && At(doc.Project.Find<Wall>(ww.Id)!.End, -4, 0));
     Near("doors stay put when the wall start moves", (doc.Project.Find<Wall>(ws.Id)!.Start + doc.Project.Find<Wall>(ws.Id)!.Direction * doc.Project.Find<FamilyInstance>(door.Id)!.OffsetAlongHost).X, 5);
@@ -941,6 +941,43 @@ Section("Move, copy, rotate, align, snapping, temporary dimensions (CORE-02)");
     Throws<ArgumentException>("a grip cannot collapse the wall", () => Modify.MoveEnd(doc.Project, ws.Id, true, doc.Project.Find<Wall>(ws.Id)!.End));
     doc.Undo(); doc.Undo(); doc.Undo();
     Check("grip drags undo", At(doc.Project.Find<Wall>(ws.Id)!.Start, 0, 0) && At(doc.Project.Find<Wall>(ww.Id)!.End, 0, 0));
+
+    // ---- outline corner grips ----
+    var pgr = Project.CreateNew("Grips");
+    var flr = new Floor { LevelId = pgr.Levels[0].Id, Boundary = new() { new(0, 0), new(10, 0), new(10, 8), new(0, 8) } };
+    var rf2 = new Roof { LevelId = pgr.Levels[0].Id, Shape = RoofShape.Gable, Footprint = new() { new(0, 0), new(10, 0), new(10, 8), new(0, 8) } };
+    pgr.Elements.Add(flr); pgr.Elements.Add(rf2);
+    var dg = new Document(pgr);
+    var fg = Modify.Grips(dg.Project, flr.Id).ToList();
+    Check("a floor has a grip on each corner, measured from the previous one", fg.Count == 4 && At(fg[2].at, 10, 8) && At(fg[2].from, 10, 0));
+    dg.Edit("drag corner", p => Modify.MoveGrip(p, flr.Id, 2, new Vec2(14, 8)));
+    Near("dragging a corner reshapes the floor", dg.Geometry(dg.Project.Find(flr.Id)!).Quantities["Area"], 96);
+    Throws<ArgumentException>("a corner that makes the outline cross itself is refused", () => Modify.MoveGrip(dg.Project, flr.Id, 2, new Vec2(5, -4)));
+    Throws<ArgumentException>("a corner on top of another is refused", () => Modify.MoveGrip(dg.Project, flr.Id, 2, new Vec2(10, 0)));
+    long rvg = dg.Project.Revision;
+    try { dg.Edit("bad", p => Modify.MoveGrip(p, flr.Id, 1, new Vec2(0, 8))); } catch (ArgumentException) { }
+    Check("refused corner drag records nothing", dg.Project.Revision == rvg && At(dg.Project.Find<Floor>(flr.Id)!.Boundary[1], 10, 0));
+    var rr = new ModifyResult();
+    dg.Edit("roof corner", p => rr = Modify.MoveGrip(p, rf2.Id, 2, new Vec2(12, 8)));
+    Check("a pitched roof dragged out of a rectangle says so", rr.Notes.Any(x => x.Contains("rectangular")));
+
+    // ---- grid lines ----
+    var ga = new GridLine { Name = "A", Start = new Vec2(0, 0), End = new Vec2(0, 20) };
+    var gb = new GridLine { Name = "B", Start = new Vec2(12, 0), End = new Vec2(12, 20) };
+    dg.Edit("grids", p => { p.Grids.Add(ga); p.Grids.Add(gb); });
+    Check("grid lines have end grips", Modify.Grips(dg.Project, ga.Id).Count() == 2);
+    dg.Edit("grid end", p => Modify.MoveGrip(p, ga.Id, 1, new Vec2(0, 30)));
+    Check("dragging a grid end", At(dg.Project.Grids.First(g => g.Id == ga.Id).End, 0, 30));
+    var gdim = TempDimensions.For(dg, gb.Id);
+    Check("a grid dimensions to the parallel grid", gdim.Count == 1 && Math.Abs(gdim[0].Value - 12) < 1e-9 && gdim[0].What == "to grid A");
+    dg.Edit("grid dim", p => TempDimensions.Set(p, gdim[0], 15));
+    Check("typing the grid spacing moves the grid", At(dg.Project.Grids.First(g => g.Id == gb.Id).Start, 15, 0));
+    dg.Edit("rotate grid", p => Modify.Rotate(p, new[] { gb.Id }, new Vec2(15, 0), 90));
+    var gcs = dg.Edit("grid end again", p => Modify.MoveGrip(p, ga.Id, 1, new Vec2(0, 25)));
+    Check("a grid edit is a recorded, undoable change", gcs.GridsChanged && !gcs.IsEmpty && dg.UndoName == "grid end again");
+    dg.Undo();
+    Check("grid edits undo", At(dg.Project.Grids.First(g => g.Id == ga.Id).End, 0, 30));
+    Check("grids rotate", At(dg.Project.Grids.First(g => g.Id == gb.Id).End, -5, 0));
 }
 
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)

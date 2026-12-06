@@ -6,9 +6,9 @@ namespace Architecture4D.Core.Model;
 /// <summary>What one committed edit changed (DATA-02 ChangeSet), by element id.</summary>
 public sealed record ChangeSet(Guid Id, Guid ProjectId, long BaseRevision, long Revision, string Action, string Author,
                                DateTime Utc, IReadOnlyList<Guid> Added, IReadOnlyList<Guid> Modified, IReadOnlyList<Guid> Removed,
-                               bool LevelsOrTypesChanged)
+                               bool LevelsOrTypesChanged, bool GridsChanged = false)
 {
-    public bool IsEmpty => Added.Count == 0 && Modified.Count == 0 && Removed.Count == 0 && !LevelsOrTypesChanged;
+    public bool IsEmpty => Added.Count == 0 && Modified.Count == 0 && Removed.Count == 0 && !LevelsOrTypesChanged && !GridsChanged;
 }
 
 /// <summary>
@@ -57,6 +57,7 @@ public sealed class Document
         var before = Project.ToJson();
         var beforeHashes = Hashes(Project);
         var beforeMeta = MetaHash(Project);
+        var beforeGrids = GridHash(Project);
         try
         {
             edit(Project);
@@ -66,7 +67,7 @@ public sealed class Document
             Project = Project.FromJson(before);
             throw;
         }
-        var cs = Diff(action, beforeHashes, beforeMeta, Project.Revision);
+        var cs = Diff(action, beforeHashes, beforeMeta, Project.Revision, beforeGrids);
         if (cs.IsEmpty) return cs;
         Project.Revision++;
         cs = cs with { Revision = Project.Revision };
@@ -89,19 +90,20 @@ public sealed class Document
         var (action, json) = from.Pop();
         var beforeHashes = Hashes(Project);
         var beforeMeta = MetaHash(Project);
+        var beforeGrids = GridHash(Project);
         to.Push((action, Project.ToJson()));
         long rev = Project.Revision;
         var previous = Project;
         Project = Project.FromJson(json);
         Project.Revision = rev + 1; // undo is itself a new revision; history never runs backwards
-        var cs = Diff($"{verb} {action}", beforeHashes, beforeMeta, rev) with { Revision = Project.Revision };
+        var cs = Diff($"{verb} {action}", beforeHashes, beforeMeta, rev, beforeGrids) with { Revision = Project.Revision };
         IsDirty = true;
         Invalidate(cs, previous);
         Changed?.Invoke(cs);
         return cs;
     }
 
-    private ChangeSet Diff(string action, Dictionary<Guid, string> before, string beforeMeta, long baseRevision)
+    private ChangeSet Diff(string action, Dictionary<Guid, string> before, string beforeMeta, long baseRevision, string beforeGrids)
     {
         var after = Hashes(Project);
         var added = after.Keys.Where(k => !before.ContainsKey(k)).ToList();
@@ -109,10 +111,13 @@ public sealed class Document
         var modified = after.Where(kv => before.TryGetValue(kv.Key, out var h) && h != kv.Value).Select(kv => kv.Key).ToList();
         bool meta = MetaHash(Project) != beforeMeta;
         return new ChangeSet(Guid.NewGuid(), Project.Id, baseRevision, baseRevision, action, Author, DateTime.UtcNow,
-                             added, modified, removed, meta);
+                             added, modified, removed, meta, GridHash(Project) != beforeGrids);
     }
 
     private static Dictionary<Guid, string> Hashes(Project p) => p.Elements.ToDictionary(e => e.Id, Project.Hash);
+
+    /// <summary>Grid lines are datums, not elements: they change no geometry but are still edits.</summary>
+    private static string GridHash(Project p) => JsonSerializer.Serialize(p.Grids, Project.Json);
 
     private static string MetaHash(Project p) => JsonSerializer.Serialize(new { p.Levels, p.Assemblies, p.Families, p.Materials, p.Location }, Project.Json);
 
