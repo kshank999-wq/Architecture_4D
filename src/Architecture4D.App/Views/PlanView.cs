@@ -59,6 +59,21 @@ public sealed class PlanView : FrameworkElement
     public event Action<Guid, Grip>? GripRemoved;
     private (Guid id, Grip grip)? _grip;
     private Point _gripDown;
+    private Vec2 _grabOffset;
+    /// <summary>The reshaped outline a grip drag would give (set by the window), drawn while dragging.</summary>
+    public Func<Guid, Grip, Vec2, IReadOnlyList<Vec2>?>? GripPreview { get; set; }
+
+    /// <summary>Where a grip is drawn: offset grips sit a little outside their edge.</summary>
+    private Point GripScreen(Grip g) =>
+        g.Kind == GripKind.Offset ? ToScreen(g.At) + new Vector(g.Normal.X, -g.Normal.Y) * 16 : ToScreen(g.At);
+
+    /// <summary>
+    /// The model point a drag means. An offset grip grabbed off its edge keeps that gap unless the
+    /// cursor snapped to something, so the edge does not jump when the drag starts.
+    /// </summary>
+    private Vec2 GripTarget(SnapResult snap) =>
+        _grip is { grip.Kind: GripKind.Offset } && snap.Kind is SnapKind.None or SnapKind.Angle or SnapKind.Ortho
+            ? snap.Point - _grabOffset : snap.Point;
     private bool _gripDragged;
     public bool DraggingGrip => _grip != null;
 
@@ -75,9 +90,9 @@ public sealed class PlanView : FrameworkElement
     private bool StartGrip(Point p)
     {
         // corners and ends before edge midpoints, which can sit close to them on short edges
-        foreach (var g in Grips.OrderBy(x => x.grip.Kind == GripKind.Edge ? 1 : 0))
+        foreach (var g in Grips.OrderBy(x => x.grip.Kind is GripKind.Edge or GripKind.Offset ? 1 : 0))
         {
-            var s = ToScreen(g.grip.At);
+            var s = GripScreen(g.grip);
             if (Math.Abs(s.X - p.X) > 6 || Math.Abs(s.Y - p.Y) > 6) continue;
             if (g.grip.Kind == GripKind.Corner && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
             {
@@ -85,7 +100,9 @@ public sealed class PlanView : FrameworkElement
                 return true;
             }
             _grip = g; _gripDown = p; _gripDragged = false;
-            Snapping = true; SnapFrom = g.grip.From; SnapIgnore.Clear(); SnapIgnore.Add(g.id);
+            Snapping = true; SnapIgnore.Clear(); SnapIgnore.Add(g.id);
+            SnapFrom = g.grip.Kind == GripKind.Offset ? g.grip.At : g.grip.From;
+            _grabOffset = ToModel(s) - g.grip.At;
             CurrentSnap = SnapAt(ToModel(p));
             CaptureMouse();
             return true;
@@ -96,7 +113,7 @@ public sealed class PlanView : FrameworkElement
     private void DropGrip(Point p)
     {
         var g = _grip!.Value;
-        var to = SnapAt(ToModel(p)).Point;
+        var to = GripTarget(SnapAt(ToModel(p)));
         CancelGrip();
         if (to.DistanceTo(g.grip.At) > 1e-9) GripMoved?.Invoke(g.id, g.grip, to);
     }
@@ -328,7 +345,16 @@ public sealed class PlanView : FrameworkElement
         foreach (var c in Ghost) dc.DrawGeometry(null, RubberPen, Poly(c.Points, c.Closed));
         if (Highlight is { } hl) dc.DrawLine(HighlightPen, ToScreen(hl.A), ToScreen(hl.B));
         if (_grip == null) DrawTempDims(dc);
-        if (_grip is { } gr && CurrentSnap is { } gs)
+        if (_grip is { } gp && CurrentSnap is { } gs0 && GripPreview?.Invoke(gp.id, gp.grip, GripTarget(gs0)) is { Count: >= 3 } shape)
+        {
+            dc.DrawGeometry(null, RubberPen, Poly(shape, true));
+            if (gp.grip.Kind == GripKind.Offset)
+            {
+                double off = (GripTarget(gs0) - gp.grip.At).Dot(gp.grip.Normal);
+                Label(dc, (off < 0 ? "−" : "+") + Length.Format(Math.Abs(off), _doc.Project.Units), ToScreen(GripTarget(gs0)) + new Vector(12, -16));
+            }
+        }
+        else if (_grip is { } gr && CurrentSnap is { } gs)
         {
             foreach (var from in new[] { (Vec2?)gr.grip.From, gr.grip.To })
             {
@@ -341,7 +367,25 @@ public sealed class PlanView : FrameworkElement
         foreach (var g in Grips)
         {
             bool dragging = _grip is { } dg && dg.id == g.id && dg.grip == g.grip && CurrentSnap != null;
-            var c = ToScreen(dragging ? CurrentSnap!.Point : g.grip.At);
+            if (g.grip.Kind == GripKind.Offset)
+            {
+                if (dragging) continue;
+                // a small arrow pointing out of the edge: drag it to slide the whole edge
+                var at = GripScreen(g.grip);
+                var v = new Vector(g.grip.Normal.X, -g.grip.Normal.Y);
+                var w = new Vector(-v.Y, v.X);
+                var arrow = new StreamGeometry();
+                using (var x = arrow.Open())
+                {
+                    x.BeginFigure(at + v * 5, true, true);
+                    x.LineTo(at - v * 3 + w * 5, true, false);
+                    x.LineTo(at - v * 3 - w * 5, true, false);
+                }
+                arrow.Freeze();
+                dc.DrawGeometry(GripFill, GripPen, arrow);
+                continue;
+            }
+            var c = ToScreen(dragging ? GripTarget(CurrentSnap!) : g.grip.At);
             if (g.grip.Kind == GripKind.Edge)
             {
                 // a small hollow diamond: drag it to add a corner

@@ -72,6 +72,8 @@ The sample house, exported to glTF and viewed in three.js:
     and doors stay where they are; an outline that would cross itself is refused;
   - outlines have a diamond grip mid-edge: drag it to add a corner there. Ctrl+click a corner, or
     drop it on the corner next to it, to remove it (three corners at least);
+  - an arrow grip just outside each edge slides the whole edge in or out; the corners at its ends
+    move along the neighbouring edges, and the new outline is previewed while dragging;
   - grid lines can be selected in plan (on the line or its bubble), then renamed, moved, copied,
     rotated, mirrored, deleted, or spaced by typing into their temporary dimension;
   - joined walls follow a moved wall, and doors and windows go with their wall or slide along it;

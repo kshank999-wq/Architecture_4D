@@ -22,14 +22,16 @@ public readonly record struct Rigid2(Vec2 Center, double Degrees, Vec2 Offset)
     public Vec2 Apply(Vec2 p) => Center + ApplyDir(p - Center) + Offset;
 }
 
-public enum GripKind { End, Corner, Edge }
+public enum GripKind { End, Corner, Edge, Offset }
 
 /// <summary>
-/// A grip on a selected element: an end, an outline corner, or an edge midpoint that adds a corner.
-/// <see cref="From"/> (and <see cref="To"/> for corners and edges) are the neighbouring points the
-/// rubber band runs to while it is dragged.
+/// A grip on a selected element: an end, an outline corner, an edge midpoint that adds a corner, or
+/// an offset grip that slides a whole edge in or out. <see cref="From"/> (and <see cref="To"/> for
+/// corners and edges) are the neighbouring points the rubber band runs to while it is dragged.
+/// <see cref="Normal"/> is the outward direction of an edge; views draw the offset grip a little way
+/// out along it so that it does not sit on the add-corner grip.
 /// </summary>
-public readonly record struct Grip(GripKind Kind, int Index, Vec2 At, Vec2 From, Vec2? To = null);
+public readonly record struct Grip(GripKind Kind, int Index, Vec2 At, Vec2 From, Vec2? To = null, Vec2 Normal = default);
 
 /// <summary>A reflection across the line through <see cref="A"/> and <see cref="B"/>.</summary>
 public readonly record struct Mirror2(Vec2 A, Vec2 B)
@@ -441,6 +443,8 @@ public static class Modify
             int n = pts.Count;
             for (int i = 0; i < n; i++) yield return new Grip(GripKind.Corner, i, pts[i], pts[(i + n - 1) % n], pts[(i + 1) % n]);
             for (int i = 0; i < n; i++) yield return new Grip(GripKind.Edge, i, (pts[i] + pts[(i + 1) % n]) / 2, pts[i], pts[(i + 1) % n]);
+            for (int i = 0; i < n; i++)
+                yield return new Grip(GripKind.Offset, i, (pts[i] + pts[(i + 1) % n]) / 2, pts[i], pts[(i + 1) % n], Outward(pts, i));
         }
         return p.Find(id) switch
         {
@@ -456,8 +460,77 @@ public static class Modify
         e switch { Floor f => f.Boundary, Ceiling c => c.Boundary, Room rm => rm.Boundary, Roof rf => rf.Footprint, _ => null };
 
     /// <summary>Applies a grip drag: an end or corner moves, an edge grip adds a corner at <paramref name="to"/>.</summary>
-    public static ModifyResult DragGrip(Project p, Guid id, Grip grip, Vec2 to) =>
-        grip.Kind == GripKind.Edge ? AddCorner(p, id, grip.Index, to) : MoveGrip(p, id, grip.Index, to);
+    public static ModifyResult DragGrip(Project p, Guid id, Grip grip, Vec2 to) => grip.Kind switch
+    {
+        GripKind.Edge => AddCorner(p, id, grip.Index, to),
+        GripKind.Offset => MoveEdge(p, id, grip.Index, to),
+        _ => MoveGrip(p, id, grip.Index, to),
+    };
+
+    /// <summary>The outward normal of edge <paramref name="i"/> (away from the inside of the outline).</summary>
+    public static Vec2 Outward(IReadOnlyList<Vec2> pts, int i)
+    {
+        var d = (pts[(i + 1) % pts.Count] - pts[i]).Normalized();
+        var left = d.Perp;
+        return Polygon.SignedArea(pts) >= 0 ? -left : left; // counter-clockwise: the inside is on the left
+    }
+
+    /// <summary>
+    /// Slides edge <paramref name="edge"/> square to itself so that it passes through
+    /// <paramref name="to"/> (only the part of the drag across the edge counts). The corners at its
+    /// ends move along the neighbouring edges, so those keep their direction; a neighbour in line with
+    /// the edge has its corner carried straight across instead.
+    /// </summary>
+    public static ModifyResult MoveEdge(Project p, Guid id, int edge, Vec2 to)
+    {
+        var e = p.Find(id);
+        var outline = Outline(e) ?? throw new ArgumentException("only floors, ceilings, rooms and roofs have edges to move");
+        if (edge < 0 || edge >= outline.Count) throw new ArgumentException("no such edge");
+        var moved = EdgeMoved(outline, edge, to);
+        var r = new ModifyResult();
+        if (moved.Zip(outline).All(x => x.First.DistanceTo(x.Second) < 1e-9)) { r.Notes.Add("the edge did not move"); return r; }
+        if (Math.Sign(Polygon.SignedArea(moved)) != Math.Sign(Polygon.SignedArea(outline)))
+            throw new ArgumentException("the edge would pass through the other side of the outline");
+        Commit(e!, outline, moved, r);
+        return r;
+    }
+
+    /// <summary>The outline with an edge slid through a point; nothing is checked.</summary>
+    public static List<Vec2> EdgeMoved(IReadOnlyList<Vec2> pts, int edge, Vec2 to)
+    {
+        int n = pts.Count, a = edge, b = (edge + 1) % n;
+        var n0 = Outward(pts, edge);
+        double d = (to - pts[a]).Dot(n0);
+        var shift = n0 * d;
+        var line = new Seg2(pts[a] + shift, pts[b] + shift);
+        Vec2 Slide(int corner, int neighbour)
+        {
+            var side = new Seg2(pts[neighbour], pts[corner]);
+            return Seg2.Parallel(side, line) || side.Length < 1e-9 ? pts[corner] + shift : Seg2.Intersect(side, line)!.Value;
+        }
+        var result = pts.ToList();
+        result[a] = Slide(a, (a + n - 1) % n);
+        result[b] = Slide(b, (b + 1) % n);
+        return result;
+    }
+
+    /// <summary>
+    /// The outline a grip drag would give, for the view's preview (null for ends of lines). Nothing is
+    /// checked; the drag itself may still be refused.
+    /// </summary>
+    public static List<Vec2>? Preview(Project p, Guid id, Grip grip, Vec2 to)
+    {
+        if (Outline(p.Find(id)) is not { } o || grip.Index < 0 || grip.Index >= o.Count) return null;
+        var r = o.ToList();
+        switch (grip.Kind)
+        {
+            case GripKind.Corner: r[grip.Index] = to; break;
+            case GripKind.Edge: r.Insert(grip.Index + 1, to); break;
+            case GripKind.Offset: return EdgeMoved(o, grip.Index, to);
+            default: return null;
+        }
+        return r;
+    }
 
     /// <summary>
     /// Moves one end or corner (see <see cref="Grips"/>). Wall ends take their corner with them

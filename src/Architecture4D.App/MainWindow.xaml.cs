@@ -63,11 +63,12 @@ public partial class MainWindow : Window
             try
             {
                 ModifyResult res = new();
-                _doc.Edit(grip.Kind == GripKind.Edge ? "add corner" : "drag grip", p => res = Modify.DragGrip(p, id, grip, to));
+                _doc.Edit(grip.Kind switch { GripKind.Edge => "add corner", GripKind.Offset => "move edge", _ => "drag grip" }, p => res = Modify.DragGrip(p, id, grip, to));
                 Report(res, "reshaped");
             }
             catch (ArgumentException ex) { Status(ex.Message); Log(ex.Message); }
         };
+        Plan.GripPreview = (id, grip, to) => Modify.Preview(_doc.Project, id, grip, to);
         Plan.GripRemoved += (id, grip) =>
         {
             try

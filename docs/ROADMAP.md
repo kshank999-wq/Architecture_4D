@@ -25,7 +25,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | SYNC-03 | Dependency propagation | **Done** (local) | Each element declares what it depends on, and a change rebuilds only its dependents. A test confirms that editing a door rebuilds exactly that door and its wall. | `Element.DependsOn`, `Document.Dependents` |
 | SYNC-04 | Offline and failure handling | Partial | Edits run as transactions with rollback, and saves are atomic. No server, so there is nothing to sync yet. | |
 | CORE-01 | Repository discovery | **Done** | See `docs/ARCHITECTURE.md`: what was reused from Civil Survey 4D and how. | |
-| CORE-02 | Modeling commands | Partial | Draw, place, type selector, properties, delete, undo and redo. Move, copy, array, rotate, mirror and align, grips on wall, beam and grid ends and on floor, ceiling, room and roof corners, grid selection in plan, with joined walls following and hosted openings sliding in their wall. Object snaps, polar steps, typed values, and temporary dimensions you can type into. These are tested in the core; the plan view wiring is compiled only. Outline corners can be added (edge grips) and removed (Ctrl+click, or drop on a neighbour). Missing: grips that drag a whole edge. | `Editing/`, `App/MainWindow.xaml.cs` |
+| CORE-02 | Modeling commands | Partial | Draw, place, type selector, properties, delete, undo and redo. Move, copy, array, rotate, mirror and align, grips on wall, beam and grid ends and on floor, ceiling, room and roof corners, grid selection in plan, with joined walls following and hosted openings sliding in their wall. Object snaps, polar steps, typed values, and temporary dimensions you can type into. These are tested in the core; the plan view wiring is compiled only. Outline corners can be added (edge grips) and removed (Ctrl+click, or drop on a neighbour). Edges slide in or out with an offset grip, corners following the neighbouring edges. | `Editing/`, `App/MainWindow.xaml.cs` |
 | CORE-03 | Parametric engine | **Done** | Formulas with units, `if`, maths and `[names]`. Type, instance and formula precedence. Cycle detection with the path reported. Last-good fallback. Range checks. | `Parameters/` |
 | UI-01 | Workspace | Partial | Civil Survey 4D's shell, theme and icons: ribbon, browser, plan and 3D views, properties, command line. Compiled only. | `src/Architecture4D.App` |
 | BLD-01 | Levels and grids | Partial | Levels and grid lines exist. Grids have no bubbles on sheets and no dimensions. | |
@@ -80,7 +80,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 422-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 431-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
