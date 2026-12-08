@@ -1027,6 +1027,59 @@ Section("Move, copy, rotate, align, snapping, temporary dimensions (CORE-02)");
     Check("grids rotate", At(dg.Project.Grids.First(g => g.Id == gb.Id).End, -5, 0));
 }
 
+// ------------------------------------------------------------------ IFC doors and windows with parts (XCH-01)
+Section("IFC doors and windows from the creator");
+{
+    var doc = new Document(SampleProject.House());
+    var dc = OpeningCreator.FromPreset("door-full-glass", "Glass Entry", "36 x 80");
+    dc.Save(doc, 0);
+    var wc = OpeningCreator.FromPreset("win-double-hung", "Hung Window");
+    wc.Save(doc, 0);
+    var wcType = doc.Project.Library.Find("Hung Window")!.DefaultType;
+    FamilyInstance? Try(string fam, string? type, bool flip)
+    {
+        foreach (var w in doc.Project.Elements.OfType<Wall>().Where(w => w.Name == "Exterior Wall").ToList())
+            for (double off = 4; off < w.Length - 4; off += 2)
+                try { return OpeningCreator.Place(doc, fam, type, w.Id, off, handFlipped: flip); } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
+        return null;
+    }
+    var gd = Try("Glass Entry", "36 x 80", true);
+    var gw = Try("Hung Window", wcType, false);
+    Check("creator door and window placed for export", gd != null && gw != null);
+    var ifc = IfcExporter.Export(doc);
+    File.WriteAllText(Tmp("creator.ifc"), ifc);
+    var lines = ifc.Split('\n');
+    int Count(string s) => lines.Count(l => l.Contains("=" + s + "("));
+    string Line(Guid id) => lines.Single(l => l.Contains("('" + IfcExporter.GlobalId(id) + "'"));
+    var doorLine = Line(gd!.Id);
+    // the overall size is the rough opening, the box IFC asks for: 37 1/2" x 80 3/4" here
+    Check("creator door is an IfcDoor with its size", doorLine.Contains("=IFCDOOR(") && doorLine.Contains(",2.05105,0.9525,.DOOR."), doorLine);
+    Check("door operation and hand", doorLine.Contains(".SINGLE_SWING_RIGHT."), doorLine);
+    var winLine = Line(gw!.Id);
+    Check("creator window is an IfcWindow partitioned top and bottom", winLine.Contains("=IFCWINDOW(") && winLine.Contains(".DOUBLE_PANEL_HORIZONTAL."), winLine);
+    Check("door and window types", Count("IFCDOORTYPE") >= 1 && Count("IFCWINDOWTYPE") >= 1 && lines.Any(l => l.Contains("=IFCDOORTYPE(") && l.Contains("'Glass Entry:36 x 80'")));
+    Check("window panels say how they open", Count("IFCWINDOWPANELPROPERTIES") >= 2 && lines.Any(l => l.Contains(".SLIDINGVERTICAL.,.TOP.")));
+    Check("instances are tied to their types", Count("IFCRELDEFINESBYTYPE") == Count("IFCDOORTYPE") + Count("IFCWINDOWTYPE"));
+    Check("the creator door has no body of its own", doorLine.Contains(",$,'") || doorLine.Split(',')[6] == "$", doorLine);
+    var agg = lines.Where(l => l.Contains("=IFCRELAGGREGATES(") && l.Contains("," + doorLine.Split('=')[0] + ",(")).ToList();
+    Check("the door aggregates its parts", agg.Count == 1);
+    var partIds = agg.Count == 1 ? System.Text.RegularExpressions.Regex.Matches(agg[0].Split(",(").Last(), @"#\d+").Select(m => m.Value).ToList() : new();
+    var partLines = partIds.Select(id => lines.First(l => l.StartsWith(id + "="))).ToList();
+    Check("door parts: frame, leaf, glazing and hardware", partLines.Any(l => l.Contains("=IFCPLATE(") && l.Contains("'Glazing'")) &&
+          partLines.Any(l => l.Contains("=IFCDISCRETEACCESSORY(") && l.Contains("'Hardware'")) &&
+          partLines.Any(l => l.Contains("=IFCBUILDINGELEMENTPART(") && l.Contains("'Frame'")) &&
+          partLines.Any(l => l.Contains("'Leaf'")), string.Join(" | ", partLines.Select(l => l[..Math.Min(80, l.Length)])));
+    Check("every part has a body", partLines.All(l => System.Text.RegularExpressions.Regex.IsMatch(l, @",#\d+,\$,\.")));
+    Check("openings carry the rough-opening box", Count("IFCOPENINGELEMENT") == Count("IFCRELVOIDSELEMENT") && Count("IFCEXTRUDEDAREASOLID") == Count("IFCOPENINGELEMENT"));
+    Check("library doors still export whole", Count("IFCDOOR") == 5 && Count("IFCWINDOW") == 9);
+    var gids = System.Text.RegularExpressions.Regex.Matches(ifc, @"=IFC[A-Z]+\('([0-9A-Za-z_$]{22})'").Select(m => m.Groups[1].Value).ToList();
+    Check("GlobalIds still unique with parts and types", gids.Distinct().Count() == gids.Count);
+    var again = IfcExporter.Export(doc);
+    var partGids = partLines.Select(l => l.Split('\'')[1]).ToList();
+    Check("part GlobalIds are stable", partGids.Count > 0 && partGids.All(g => again.Contains("('" + g + "'")));
+    Check("losses name the hand convention", IfcExporter.Losses.Any(l => l.Contains("hand")));
+}
+
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)
 {
     if (Polygon.Contains(poly, q)) return true;

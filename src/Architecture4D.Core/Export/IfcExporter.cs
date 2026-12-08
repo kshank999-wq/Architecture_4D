@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
 using Architecture4D.Core.Geometry;
+using Architecture4D.Core.Families;
 using Architecture4D.Core.Model;
+using Architecture4D.Core.Openings;
 
 namespace Architecture4D.Core.Export;
 
@@ -17,9 +19,11 @@ public sealed class IfcExporter
     public static readonly string[] Losses =
     {
         "Geometry is tessellated (IfcTriangulatedFaceSet); parametric profiles and constraints are not exported.",
-        "Family type definitions are flattened to instance property sets (no IfcTypeObject yet).",
+        "Door and window types are IfcDoorType and IfcWindowType; other family types are flattened to instance property sets.",
+        "Door hands (left/right) follow Architecture 4D's convention: unflipped is LEFT. Check them in the receiving program.",
+        "Pocket and fixed doors have no IFC4 operation type and are written as USERDEFINED.",
         "Wall layer sets are exported as one body per material rather than IfcMaterialLayerSetUsage.",
-        "Opening elements carry no geometry of their own; host walls are exported already cut.",
+        "Host walls are exported already cut; their openings carry the rough-opening box, so arched heads are cut square there.",
         "Annotations, views and sheets are not part of this export.",
     };
 
@@ -133,16 +137,9 @@ public sealed class IfcExporter
             return styleCache[matName] = E($"IFCSURFACESTYLE({Str(matName)},.BOTH.,({Ref(ren)}))");
         }
 
-        var contained = new Dictionary<int, List<int>>();
-        var spaces = new Dictionary<int, List<int>>();
-        var ifcIds = new Dictionary<Guid, int>();
-        var placements = new Dictionary<Guid, int>();
-
-        foreach (var (e, g) in doc.All())
+        string Shape(IReadOnlyDictionary<string, Mesh> meshes)
         {
-            if (!storeys.TryGetValue(e.LevelId, out int storey)) storey = storeys.Values.FirstOrDefault();
             var items = new List<int>();
-            var meshes = e is Room r ? RoomSolid(r, p) : g.Meshes;
             foreach (var (matName, mesh) in meshes)
             {
                 if (mesh.IsEmpty) continue;
@@ -158,14 +155,50 @@ public sealed class IfcExporter
                 E($"IFCSTYLEDITEM({Ref(fs)},({Ref(Style(matName))}),$)");
                 items.Add(fs);
             }
+            if (items.Count == 0) return "$";
+            int rep = E($"IFCSHAPEREPRESENTATION({Ref(body)},'Body','Tessellation',{List(items)})");
+            return Ref(E($"IFCPRODUCTDEFINITIONSHAPE($,$,({Ref(rep)}))"));
+        }
+
+        // one IfcDoorType / IfcWindowType per family type, shared by its instances
+        var types = new Dictionary<string, int>();
+        var typed = new Dictionary<int, List<int>>();
+        int? TypeFor(FamilyInstance fi, FamilyDefinition fam, OpeningInfo info)
+        {
+            if (fi.Category is not (Category.Doors or Category.Windows)) return null;
+            string key = fam.Name + "\n" + fi.TypeName;
+            if (types.TryGetValue(key, out int t)) return t;
+            string gid = GlobalId(Derive(p.Id, "type/" + key)), name = Str($"{fam.Name}:{fi.TypeName}");
+            if (fi.Category == Category.Doors)
+                t = E($"IFCDOORTYPE('{gid}',$,{name},$,$,$,$,$,$,.DOOR.,.{info.TypeOperation}.,.F.,{Str(info.UserOperation)})");
+            else
+            {
+                var panels = info.Panels.Select((x, i) =>
+                    E($"IFCWINDOWPANELPROPERTIES('{GlobalId(Derive(p.Id, $"panel/{key}/{i}"))}',$,{Str($"Panel {i + 1}")},$,.{x.op}.,.{x.pos}.,$,$,$)")).ToList();
+                t = E($"IFCWINDOWTYPE('{gid}',$,{name},$,$,{(panels.Count > 0 ? List(panels) : "$")},$,$,$,.WINDOW.,.{info.Partitioning}.,.F.,$)");
+            }
+            types[key] = t;
+            typed[t] = new List<int>();
+            return t;
+        }
+
+        var contained = new Dictionary<int, List<int>>();
+        var spaces = new Dictionary<int, List<int>>();
+        var ifcIds = new Dictionary<Guid, int>();
+        var placements = new Dictionary<Guid, int>();
+
+        foreach (var (e, g) in doc.All())
+        {
+            if (!storeys.TryGetValue(e.LevelId, out int storey)) storey = storeys.Values.FirstOrDefault();
+            // a door or window made in the creator is exported as its parts; the door itself has no body
+            var fiOpen = e as FamilyInstance;
+            var famOpen = fiOpen != null ? p.Library.Find(fiOpen.Family) : null;
+            var info = fiOpen != null && famOpen != null ? Info(fiOpen, famOpen, p) : null;
+            var parts = info?.Parts;
+            var meshes = e is Room r ? RoomSolid(r, p) : parts is { Count: > 0 } ? new Dictionary<string, Mesh>() : g.Meshes;
             int pl = E($"IFCLOCALPLACEMENT($,{Ref(worldAxis)})");
             placements[e.Id] = pl;
-            string shape = "$";
-            if (items.Count > 0)
-            {
-                int rep = E($"IFCSHAPEREPRESENTATION({Ref(body)},'Body','Tessellation',{List(items)})");
-                shape = Ref(E($"IFCPRODUCTDEFINITIONSHAPE($,$,({Ref(rep)}))"));
-            }
+            string shape = Shape(meshes);
             string gid = GlobalId(e.Id), name = Str(string.IsNullOrEmpty(e.Name) ? e.Category.ToString() : e.Name), tag = Str(e.Mark);
             string head = $"'{gid}',$,{name},$,$,{Ref(pl)},{shape}";
             int ent = e switch
@@ -180,8 +213,8 @@ public sealed class IfcExporter
                 Room rm => E($"IFCSPACE('{gid}',$,{Str(rm.Mark)},{Str(rm.Name)},$,{Ref(pl)},{shape},{Str(rm.Name)},.ELEMENT.,.INTERNAL.,$)"),
                 FamilyInstance fi => fi.Category switch
                 {
-                    Category.Doors => E($"IFCDOOR({head},{tag},$,$,.DOOR.,.NOTDEFINED.,$)"),
-                    Category.Windows => E($"IFCWINDOW({head},{tag},$,$,.WINDOW.,.NOTDEFINED.,$)"),
+                    Category.Doors => E($"IFCDOOR({head},{tag},{Size(info?.Height)},{Size(info?.Width)},.DOOR.,.{info?.Operation ?? "NOTDEFINED"}.,{Str(info?.UserOperation)})"),
+                    Category.Windows => E($"IFCWINDOW({head},{tag},{Size(info?.Height)},{Size(info?.Width)},.WINDOW.,.{info?.Partitioning ?? "NOTDEFINED"}.,$)"),
                     Category.Columns => E($"IFCCOLUMN({head},{tag},.COLUMN.)"),
                     Category.Furniture or Category.Casework => E($"IFCFURNITURE({head},{tag},$)"),
                     Category.LightingFixtures => E($"IFCLIGHTFIXTURE({head},{tag},$)"),
@@ -191,6 +224,23 @@ public sealed class IfcExporter
                 _ => E($"IFCBUILDINGELEMENTPROXY({head},{tag},$)"),
             };
             ifcIds[e.Id] = ent;
+            if (fiOpen != null && famOpen != null && info != null && TypeFor(fiOpen, famOpen, info) is { } typeEnt) typed[typeEnt].Add(ent);
+            if (parts is { Count: > 0 })
+            {
+                var partEnts = new List<int>();
+                foreach (var (component, pg) in parts)
+                {
+                    int ppl = E($"IFCLOCALPLACEMENT({Ref(pl)},{Ref(worldAxis)})");
+                    string ph = $"'{GlobalId(Derive(e.Id, "part/" + component))}',$,{Str(component)},$,{Str(component)},{Ref(ppl)},{Shape(pg.Meshes)}";
+                    partEnts.Add(component switch
+                    {
+                        "Glazing" => E($"IFCPLATE({ph},$,.NOTDEFINED.)"),
+                        "Hardware" => E($"IFCDISCRETEACCESSORY({ph},$,.NOTDEFINED.)"),
+                        _ => E($"IFCBUILDINGELEMENTPART({ph},$,.USERDEFINED.)"),
+                    });
+                }
+                E($"IFCRELAGGREGATES('{GlobalId(Derive(e.Id, "parts"))}',$,$,$,{Ref(ent)},{List(partEnts)})");
+            }
             if (e is Room) { if (!spaces.TryGetValue(storey, out var sl)) spaces[storey] = sl = new(); sl.Add(ent); }
             else { if (!contained.TryGetValue(storey, out var cl)) contained[storey] = cl = new(); cl.Add(ent); }
 
@@ -220,10 +270,48 @@ public sealed class IfcExporter
         foreach (var fi in p.Elements.OfType<FamilyInstance>().Where(f => f.HostId != null))
         {
             if (!ifcIds.TryGetValue(fi.HostId!.Value, out int wallEnt) || !ifcIds.TryGetValue(fi.Id, out int fillEnt)) continue;
+            string opShape = "$";
+            var host = p.Find<Wall>(fi.HostId!.Value);
+            var ofam = p.Library.Find(fi.Family);
+            if (host != null && ofam?.Opening != null && host.Length > 1e-9)
+            {
+                try
+                {
+                    var rp = ofam.Resolve(fi.TypeName, fi.Params, fi.HostContext(host, p));
+                    double w = FamilyGeometry.Num(ofam.Opening.Width, rp), h = FamilyGeometry.Num(ofam.Opening.Height, rp), sill = FamilyGeometry.Num(ofam.Opening.Sill, rp);
+                    if (w > 1e-6 && h > 1e-6)
+                    {
+                        // a box through the wall: X along the wall, Y up, extruded from just outside the exterior face inward
+                        const double margin = 1.0 / 12;
+                        var d = host.Direction; var n = host.ExteriorNormal;
+                        var at = host.Start + d * fi.OffsetAlongHost + n * (host.ExteriorFaceOffset(p) + margin);
+                        double z = host.BaseElevation(p) + sill;
+                        int o = E($"IFCCARTESIANPOINT(({R(at.X * M)},{R(at.Y * M)},{R(z * M)}))");
+                        int ax = E($"IFCDIRECTION(({R(-n.X)},{R(-n.Y)},0.))");
+                        int rx = E($"IFCDIRECTION(({R(d.X)},{R(d.Y)},0.))");
+                        int pos = E($"IFCAXIS2PLACEMENT3D({Ref(o)},{Ref(ax)},{Ref(rx)})");
+                        int c2 = E($"IFCCARTESIANPOINT((0.,{R(h / 2 * M)}))");
+                        int pos2 = E($"IFCAXIS2PLACEMENT2D({Ref(c2)},$)");
+                        int prof = E($"IFCRECTANGLEPROFILEDEF(.AREA.,'Rough opening',{Ref(pos2)},{R(w * M)},{R(h * M)})");
+                        int solid = E($"IFCEXTRUDEDAREASOLID({Ref(prof)},$,{Ref(zDir)},{R((host.Thickness(p) + 2 * margin) * M)})");
+                        int srep = E($"IFCSHAPEREPRESENTATION({Ref(body)},'Body','SweptSolid',({Ref(solid)}))");
+                        opShape = Ref(E($"IFCPRODUCTDEFINITIONSHAPE($,$,({Ref(srep)}))"));
+                        // the solid's own placement goes in the opening's placement
+                        int opl = E($"IFCLOCALPLACEMENT($,{Ref(pos)})");
+                        int op2 = E($"IFCOPENINGELEMENT('{GlobalId(Derive(fi.Id, "opening"))}',$,'Opening',$,$,{Ref(opl)},{opShape},$,.OPENING.)");
+                        E($"IFCRELVOIDSELEMENT('{GlobalId(Derive(fi.Id, "void"))}',$,$,$,{Ref(wallEnt)},{Ref(op2)})");
+                        E($"IFCRELFILLSELEMENT('{GlobalId(Derive(fi.Id, "fill"))}',$,$,$,{Ref(op2)},{Ref(fillEnt)})");
+                        continue;
+                    }
+                }
+                catch (Exception ex) when (ex is Parameters.FormulaException or ArgumentException or InvalidOperationException) { }
+            }
             int op = E($"IFCOPENINGELEMENT('{GlobalId(Derive(fi.Id, "opening"))}',$,'Opening',$,$,{Ref(placements[fi.Id])},$,$,.OPENING.)");
             E($"IFCRELVOIDSELEMENT('{GlobalId(Derive(fi.Id, "void"))}',$,$,$,{Ref(wallEnt)},{Ref(op)})");
             E($"IFCRELFILLSELEMENT('{GlobalId(Derive(fi.Id, "fill"))}',$,$,$,{Ref(op)},{Ref(fillEnt)})");
         }
+        foreach (var (t, list) in typed.Where(x => x.Value.Count > 0))
+            E($"IFCRELDEFINESBYTYPE('{GlobalId(Derive(p.Id, "bytype/" + t))}',$,$,$,{List(list)},{Ref(t)})");
         foreach (var (storey, list) in contained)
             E($"IFCRELCONTAINEDINSPATIALSTRUCTURE('{GlobalId(Guid.NewGuid())}',$,$,$,{List(list)},{Ref(storey)})");
         foreach (var (storey, list) in spaces)
@@ -242,6 +330,62 @@ public sealed class IfcExporter
     {
         var h = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(id + "/" + salt));
         return new Guid(h.AsSpan(0, 16));
+    }
+
+    private string Size(double? feet) => feet is { } f && f > 0 ? R(f * M) : "$";
+
+    /// <summary>What IFC needs to know about a door or window beyond its geometry.</summary>
+    private sealed record OpeningInfo(double? Width, double? Height, string Operation, string TypeOperation, string? UserOperation,
+                                      string Partitioning, List<(string op, string pos)> Panels,
+                                      List<(string Component, ElementGeometry Geometry)>? Parts);
+
+    private static OpeningInfo? Info(FamilyInstance fi, FamilyDefinition fam, Project p)
+    {
+        if (fi.Category is not (Category.Doors or Category.Windows)) return null;
+        var host = fi.HostId is { } h ? p.Find<Wall>(h) : null;
+        Parameters.ResolvedParameters? rp = null;
+        double? w = null, ht = null;
+        try
+        {
+            rp = fam.Resolve(fi.TypeName, fi.Params, host != null ? fi.HostContext(host, p) : fi.FreeContext(p));
+            if (fam.Opening != null) { w = FamilyGeometry.Num(fam.Opening.Width, rp); ht = FamilyGeometry.Num(fam.Opening.Height, rp); }
+        }
+        catch (Exception e) when (e is Parameters.FormulaException or ArgumentException or InvalidOperationException) { }
+
+        var a = fam.Assembly;
+        string hand = fi.HandFlipped ? "RIGHT" : "LEFT";
+        string op = "NOTDEFINED", typeOp = "NOTDEFINED", part = "NOTDEFINED";
+        string? user = null;
+        var panels = new List<(string, string)>();
+        if (a?.Kind == OpeningKind.Door)
+        {
+            (op, typeOp, user) = a.DoorOperation switch
+            {
+                DoorOperation.SingleHinged => ($"SINGLE_SWING_{hand}", "SINGLE_SWING_LEFT", (string?)null),
+                DoorOperation.DoubleHinged => ("DOUBLE_DOOR_SINGLE_SWING", "DOUBLE_DOOR_SINGLE_SWING", null),
+                DoorOperation.Sliding => ($"SLIDING_TO_{hand}", "SLIDING_TO_LEFT", null),
+                DoorOperation.Bifold => ($"FOLDING_TO_{hand}", "FOLDING_TO_LEFT", null),
+                DoorOperation.Pocket => ("USERDEFINED", "USERDEFINED", "POCKET"),
+                _ => ("USERDEFINED", "USERDEFINED", "FIXED"),
+            };
+        }
+        else if (a?.Kind == OpeningKind.Window)
+        {
+            string side = fi.HandFlipped ? "RIGHTHAND" : "LEFTHAND";
+            (part, panels) = a.WindowOperation switch
+            {
+                WindowOperation.Casement => ("SINGLE_PANEL", new List<(string, string)> { ($"SIDEHUNG{side}", "MIDDLE") }),
+                WindowOperation.Awning => ("SINGLE_PANEL", new() { ("TOPHUNG", "MIDDLE") }),
+                WindowOperation.Hopper => ("SINGLE_PANEL", new() { ("BOTTOMHUNG", "MIDDLE") }),
+                WindowOperation.SingleHung => ("DOUBLE_PANEL_HORIZONTAL", new() { ("FIXEDCASEMENT", "TOP"), ("SLIDINGVERTICAL", "BOTTOM") }),
+                WindowOperation.DoubleHung => ("DOUBLE_PANEL_HORIZONTAL", new() { ("SLIDINGVERTICAL", "TOP"), ("SLIDINGVERTICAL", "BOTTOM") }),
+                WindowOperation.Slider => ("DOUBLE_PANEL_VERTICAL", new() { ("SLIDINGHORIZONTAL", "LEFT"), ("FIXEDCASEMENT", "RIGHT") }),
+                _ => ("SINGLE_PANEL", new() { ("FIXEDCASEMENT", "MIDDLE") }),
+            };
+        }
+        List<(string, ElementGeometry)>? parts = null;
+        if (a != null && rp != null) parts = OpeningGenerator.BuildParts(fam, rp, fi.Placement(p, out _));
+        return new OpeningInfo(w, ht, op, typeOp, user, part, panels, parts);
     }
 
     private static Dictionary<string, Mesh> RoomSolid(Room r, Project p)

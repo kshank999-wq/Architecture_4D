@@ -246,6 +246,26 @@ fault, and `Resize` offers the nearest size that does build.
 - **Pixel calibration.**
 - **Saving and placement:** stale saves, placement and undo, previews, and the project round trip.
 
+## IFC export
+
+Doors and windows made in the creator export as `IfcDoor` and `IfcWindow` made of their parts
+(`IfcRelAggregates`): frame, leaf or sash, panels, casing, sill and the rest as
+`IfcBuildingElementPart`, glazing as `IfcPlate`, and hardware as `IfcDiscreteAccessory`. Each
+part has its own body and a stable GlobalId.
+
+- The overall width and height are the rough opening.
+- How it opens is written on the door (single swing left or right, double, sliding, folding)
+  and as panel properties on the window type (side-hung, top-hung, bottom-hung, sliding, fixed).
+  Pocket and fixed doors have no IFC4 value and are written as USERDEFINED.
+- Left and right follow Architecture 4D's convention (unflipped is left), which may not match
+  the receiving program's. The export's loss list says so.
+- Each family type is one `IfcDoorType` or `IfcWindowType`, shared by its instances. Library
+  doors and windows get types and sizes too, but export whole, without parts.
+- Each opening in a wall carries its rough-opening box, so programs that cut walls themselves
+  cut them correctly. Arched heads are cut square there.
+
+The exported files pass IfcOpenShell's IFC4 schema and rule validation.
+
 ## Undo
 
 Every edit in the creator is one undo step: a parameter, a design choice, a hardware item, a
@@ -263,7 +283,5 @@ keeps its own undo for what is being typed. The tooltips name the step ("Undo Fr
 
 - **Run the creator window on Windows.** It compiles but has not been opened.
 - **Exports:**
-  - IFC export of creator families as `IfcDoor` and `IfcWindow` with their parts. Today they
-    export as meshes through the existing exporters.
   - Per-component loss reports on export.
 - **Shared (multi-project) library revisions.** Revisions are per project for now.

@@ -70,7 +70,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | QTO-02 | Material calculations | Partial | Volumes per material, paint gallons. | |
 | QTO-03 | Framing and fabrication | Partial | Casework cut list with a sheet estimate, and beam cut lists. No stud framing. | |
 | COST-01 | Construction breakdown | Not started | | |
-| XCH-01 | BIM exchange | Partial | IFC4 export: storeys, spaces, openings with voids and fills, property sets, stable GlobalIds. Geometry is tessellated. The losses are listed on every export. No IFC import. | `Export/IfcExporter.cs` |
+| XCH-01 | BIM exchange | Partial | IFC4 export: storeys, spaces, openings with voids, fills and rough-opening boxes, property sets, stable GlobalIds. Doors and windows carry size, operation and IfcDoorType/IfcWindowType; creator-made ones are aggregates of their parts. Exports pass IfcOpenShell schema and rule validation. Geometry is tessellated. The losses are listed on every export. No IFC import. | `Export/IfcExporter.cs` |
 | XCH-02 | CAD and 3D | Partial | glTF/GLB and OBJ export. No DXF, FBX or USD yet. DWG is deliberately left out until release because it needs a paid library; until then the formats are DXF and the programs' own JSON (`.a4d` here, `.cs4d` in Civil Survey 4D). | |
 | XCH-03 | Revit interoperability | Not started | IFC is the path for now. | |
 | XCH-04 | Import safety | Partial | The only importers (Civil companion file, scans) are read only. | |
@@ -80,7 +80,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 431-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 447-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 

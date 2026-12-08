@@ -137,6 +137,24 @@ public static class OpeningGenerator
         foreach (var (k, v) in L.Derived) g.Quantities[k] = v;
     }
 
+    /// <summary>
+    /// The opening meshed component by component (frame, leaf, glazing, hardware...), in drawing
+    /// order, for exports that keep the parts apart (IFC). Empty when the layout has errors.
+    /// </summary>
+    public static List<(string Component, ElementGeometry Geometry)> BuildParts(FamilyDefinition fam, ResolvedParameters p, Mat4 placement)
+    {
+        var L = Evaluate(fam, p);
+        var parts = new List<(string, ElementGeometry)>();
+        if (!L.IsValid) return parts;
+        foreach (var grp in L.Pieces.GroupBy(x => x.Component))
+        {
+            var g = new ElementGeometry();
+            foreach (var piece in grp) Mesh(piece, placement, g);
+            parts.Add((grp.Key, g));
+        }
+        return parts;
+    }
+
     private static void Mesh(OpeningPiece piece, Mat4 m, ElementGeometry g)
     {
         var b = g.For(piece.Material);
