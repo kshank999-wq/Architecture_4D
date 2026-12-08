@@ -14,7 +14,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 |---|---|---|---|---|
 | PRD-01 | Project initiation | Partial | New project with levels, survey origin, Civil link, sample house. No templates or setup wizard. | `Model/Project.cs`, `SampleProject.cs` |
 | PRD-02 | Architectural authoring | Partial | Walls, openings, floors, roofs, stairs, rooms, casework, furniture and lighting. See the rows below. | |
-| PRD-03 | Coordination and delivery | Partial | IFC4, glTF and the Civil coordination package. No sheets yet. | `Export/`, `Interop/` |
+| PRD-03 | Coordination and delivery | Partial | IFC4, glTF, the Civil coordination package, and sheets printed to PDF. | `Export/`, `Interop/` |
 | PRD-04 | Roles and scope | Not started | | |
 | INT-01 | Separate authoritative datasets | **Done** | Civil drawings are read only and checksummed (SHA-256). A test confirms the file is never changed. Architecture publishes its own package. | `Interop/CivilSurvey.cs` |
 | INT-02 | Native package | Partial | `.a4d` JSON is saved atomically, with a `.bak`. It is not yet a package holding textures and scans. | `Model/Project.cs` |
@@ -28,7 +28,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | CORE-02 | Modeling commands | Partial | Draw, place, type selector, properties, delete, undo and redo. Move, copy, array, rotate, mirror and align, grips on wall, beam and grid ends and on floor, ceiling, room and roof corners, grid selection in plan, with joined walls following and hosted openings sliding in their wall. Object snaps, polar steps, typed values, and temporary dimensions you can type into. These are tested in the core; the plan view wiring is compiled only. Outline corners can be added (edge grips) and removed (Ctrl+click, or drop on a neighbour). Edges slide in or out with an offset grip, corners following the neighbouring edges. | `Editing/`, `App/MainWindow.xaml.cs` |
 | CORE-03 | Parametric engine | **Done** | Formulas with units, `if`, maths and `[names]`. Type, instance and formula precedence. Cycle detection with the path reported. Last-good fallback. Range checks. | `Parameters/` |
 | UI-01 | Workspace | Partial | Civil Survey 4D's shell, theme and icons: ribbon, browser, plan and 3D views, properties, command line. Compiled only. | `src/Architecture4D.App` |
-| BLD-01 | Levels and grids | Partial | Levels and grid lines exist. Grids have no bubbles on sheets and no dimensions. | |
+| BLD-01 | Levels and grids | Partial | Levels and grid lines exist, with bubbles on sheets. No dimensions between grids. | |
 | BLD-02 | Foundations and slabs | Partial | Layered slabs and floors. No footings or thickened edges. | `Floor` |
 | BLD-03 | Structural framing | Partial | Rectangular, wide-flange and glulam beams, plus column families, with cut lists. No analysis or bracing. | `Beam` |
 | BLD-04 | Circulation | Partial | Straight stairs, riser layout and rule warnings. The limits are sample values, labelled as not verified. No landings, railings or ramps. | `Stair` |
@@ -61,7 +61,8 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | SCAN-04 | Measurement | Partial | Least-squares plane fitting with residuals. | `ScanFitting.FitPlane` |
 | ASB-01 | Assisted extraction | Partial | A wall from three picks: extent, height and thickness from the far face (or "unknown"), with confidence and notes. The user accepts it as Existing. Tested on synthetic scans. | `ScanFitting.WallFromPicks` |
 | ASB-02..04 | Roofs, floors, stairs; workflow; deliverables | Not started | | |
-| DOC-01..04 | Views, sheets, annotation, details | Not started | The plan view is on screen only. | |
+| DOC-01 | Sheets | Partial | Sheets with a title block, plans at standard scales, schedules as tables, vector PDF, the sheet view with draggable viewports. No elevations, sections or 3D views on sheets, and no crop regions. | `Sheets/`, `Views/SheetView.cs` |
+| DOC-02..04 | Annotation, dimensions, details | Not started | Room tags, marks and grid bubbles are drawn automatically; nothing is placed by hand. | |
 | LIB-01 | Catalog system | Partial | Built-in and project families with search, tags, source, licence and status. | `FamilyLibrary` |
 | LIB-02 | Manufacturer models | Not started | | |
 | SCH-01 | Schedule engine | **Done** (initial) | Doors, windows, rooms, lighting, furniture, cut list, and walls and paint, with CSV export. | `Schedules/` |
@@ -80,7 +81,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 447-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 480-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
@@ -88,7 +89,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 2. **Civil Survey 4D side of the link.** In review as kshank999-wq/civil-survey-4d#15: IMPORTARCH reads `*.a4d-civil.json`, draws the footprint and floor elevations, and gives sanitary ports to the sewer lateral. Still to do: run it on Windows, and a water service command in Civil.
 3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
 4. **Modify tools.** Move, copy, rotate, align and mirror, with snapping to wall ends, faces and grids.
-5. **Sheets and annotation (DOC-01..03).** Views on sheets, dimensions, tags, title blocks, PDF.
+5. **Annotation (DOC-02..03).** Dimensions and tags placed by hand, elevations and sections on sheets.
 6. **Roofs on any footprint** (straight skeleton) and room detection from walls.
 7. **Wall framing (WALL-03)**, then the framing takeoff (QTO-03).
 8. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.

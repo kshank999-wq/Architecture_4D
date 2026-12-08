@@ -19,6 +19,7 @@ using Architecture4D.Core.Model;
 using Architecture4D.Core.Openings;
 using Architecture4D.Core.Render;
 using Architecture4D.Core.Schedules;
+using Architecture4D.Core.Sheets;
 using Architecture4D.Core.Units;
 using Microsoft.Win32;
 
@@ -33,6 +34,8 @@ public partial class MainWindow : Window
 {
     private Document _doc = new(Project.CreateNew());
     private Guid _levelId;
+    /// <summary>The sheet shown in the Sheet tab.</summary>
+    private Guid? _sheetId;
     private string? _tool;
     private Vec2 _cursor;
     /// <summary>The selection's plan linework when a modify tool starts, for its preview.</summary>
@@ -86,6 +89,13 @@ public partial class MainWindow : Window
             UpdateGhost();
         };
         Model3D.Picked += id => Select(id);
+        SheetPane.ViewportSelected += _ => ShowProperties();
+        SheetPane.ViewportMoved += (vid, to) =>
+        {
+            if (_sheetId is not { } sid) return;
+            _doc.Edit("move view", p => p.Sheets.First(s => s.Id == sid).Viewports.First(v => v.Id == vid).Center = to);
+            foreach (var i in CurrentSheet is { } sh ? SheetLayout.Issues(_doc, sh) : new()) Status(i);
+        };
         Loaded += (_, _) => { Attach(new Document(SampleProject.House())); Plan.ZoomExtents(); };
         Log("Architecture 4D. Type a command (COMMANDS lists them) or use the ribbon.");
     }
@@ -105,6 +115,7 @@ public partial class MainWindow : Window
             catch (Exception e) { Log($"civil link {link.Path}: {e.Message}"); }
         }
         Plan.Selection.Clear();
+        _sheetId = _doc.Project.Sheets.FirstOrDefault()?.Id;
         RefreshAll();
     }
 
@@ -124,6 +135,8 @@ public partial class MainWindow : Window
         Plan.Show(_doc, _levelId);
         _model3DStale = true;
         if (ViewTabs.SelectedIndex == 1) Show3D();
+        if (CurrentSheet == null) _sheetId = null;
+        SheetPane.Show(_doc, CurrentSheet);
         BuildBrowser();
         ShowProperties();
         ProjectNameText.Text = (_doc.FilePath != null ? Path.GetFileNameWithoutExtension(_doc.FilePath) : _doc.Project.Name) + (_doc.IsDirty ? " *" : "");
@@ -137,6 +150,9 @@ public partial class MainWindow : Window
         Model3D.Show(_doc, _cloud, _civil);
         _model3DStale = false;
     }
+
+    private Sheet? CurrentSheet => _sheetId is { } id ? _doc.Project.Sheets.FirstOrDefault(s => s.Id == id) : null;
+    private bool OnSheet => ViewTabs.SelectedItem == SheetTab;
 
     private Level CurrentLevel => _doc.Project.Level(_levelId) ?? _doc.Project.Levels[0];
 
@@ -174,6 +190,7 @@ public partial class MainWindow : Window
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
+        "SHEET", "SHEETSET", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
         "LINKCIVIL", "REFRESHCIVIL", "PUBLISHCIVIL", "AUDIT", "COMMANDS", "ABOUT",
     };
 
@@ -280,7 +297,20 @@ public partial class MainWindow : Window
                 case "RENDER": case "SUN": new RenderWindow(this, _doc).ShowDialog(); break;
                 case "PLAN": ViewTabs.SelectedIndex = 0; break;
                 case "3D": ViewTabs.SelectedIndex = 1; break;
-                case "ZOOMEXT": if (ViewTabs.SelectedIndex == 0) Plan.ZoomExtents(); else Model3D.ZoomExtents(_doc); break;
+                case "ZOOMEXT": if (ViewTabs.SelectedIndex == 0) Plan.ZoomExtents(); else if (OnSheet) SheetPane.Fit(); else Model3D.ZoomExtents(_doc); break;
+
+                case "SHEET": NewSheet(args); break;
+                case "SHEETSET": SheetSet(args); break;
+                case "PLACEVIEW": PlaceView(args); break;
+                case "PLACESCHEDULE": PlaceSchedule(args); break;
+                case "EXPORTPDF": ExportPdf(); break;
+                case "DELETESHEET":
+                    if (CurrentSheet is not { } gone) { Log("No sheet is open."); break; }
+                    _doc.Edit($"delete sheet {gone.Number}", p => p.Sheets.RemoveAll(s => s.Id == gone.Id));
+                    _sheetId = _doc.Project.Sheets.FirstOrDefault()?.Id;
+                    RefreshAll();
+                    Log($"deleted sheet {gone.Number}");
+                    break;
 
                 case "LINKCIVIL": LinkCivil(); break;
                 case "REFRESHCIVIL": RefreshCivil(); break;
@@ -814,6 +844,13 @@ public partial class MainWindow : Window
 
     private void DeleteSelection()
     {
+        if (OnSheet)
+        {
+            if (CurrentSheet is not { } sh || SheetPane.SelectedViewport is not { } vid) return;
+            var sid = sh.Id;
+            _doc.Edit("remove view from sheet", p => p.Sheets.First(s => s.Id == sid).Viewports.RemoveAll(v => v.Id == vid));
+            return;
+        }
         if (Plan.Selection.Count == 0) return;
         var ids = Plan.Selection.ToHashSet();
         _doc.Edit($"delete {ids.Count} element(s)", p =>
@@ -1007,6 +1044,155 @@ public partial class MainWindow : Window
         w.Show();
     }
 
+    // ================================================================== sheets
+    private void OpenSheet(Guid id)
+    {
+        _sheetId = id;
+        SheetPane.Show(_doc, CurrentSheet);
+        if (!OnSheet) ViewTabs.SelectedItem = SheetTab; else ShowProperties();
+    }
+
+    private string SizeArg(string[] args, int from) =>
+        args.Length > from ? SheetSize.Find(string.Join(' ', args.Skip(from))).Name : CurrentSheet?.Size ?? SheetSize.Standard[0].Name;
+
+    /// <summary>SHEET [number] [size]: a new sheet with a title block.</summary>
+    private void NewSheet(string[] args)
+    {
+        string size = SizeArg(args, 1);
+        Guid id = Guid.Empty;
+        _doc.Edit("new sheet", p => id = SheetLayout.AddSheet(p, args.Length > 0 ? args[0].ToUpperInvariant() : null, "Untitled", size).Id);
+        OpenSheet(id);
+        Log($"sheet {CurrentSheet!.Number} on {size}. PLACEVIEW puts the current level's plan on it; PLACESCHEDULE a schedule.");
+    }
+
+    /// <summary>SHEETSET [size]: a plan sheet per storey and a schedule sheet.</summary>
+    private void SheetSet(string[] args)
+    {
+        string size = SizeArg(args, 0);
+        var made = new List<Guid>();
+        _doc.Edit("sheet set", p => made = SheetLayout.DefaultSet(_doc, size).Select(s => s.Id).ToList());
+        if (made.Count == 0) { Log("The set's sheets are already there."); return; }
+        OpenSheet(made[0]);
+        Log("made " + string.Join(", ", _doc.Project.Sheets.Where(s => made.Contains(s.Id)).Select(s => $"{s.Number} {s.Title}")));
+        LogIssues();
+    }
+
+    /// <summary>PLACEVIEW [level]: the plan of a level (the current one by default) on the open sheet.</summary>
+    private void PlaceView(string[] args)
+    {
+        if (CurrentSheet is not { } sh) { Log("Open a sheet first (SHEET makes one)."); return; }
+        var name = string.Join(' ', args);
+        var lvl = args.Length == 0 ? CurrentLevel : _doc.Project.Levels.FirstOrDefault(l => l.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (lvl == null) { Log($"There is no level '{name}'."); return; }
+        var sid = sh.Id;
+        double fpi = 0;
+        _doc.Edit($"place {lvl.Name} plan", p => fpi = SheetLayout.AddPlan(_doc, p.Sheets.First(s => s.Id == sid), lvl.Id).FeetPerInch);
+        if (!OnSheet) ViewTabs.SelectedItem = SheetTab;
+        Log($"placed the {lvl.Name} plan on {sh.Number} at {DrawingScale.LabelFor(fpi)}");
+        LogIssues();
+    }
+
+    /// <summary>PLACESCHEDULE [doors|windows|rooms|lighting|furniture] on the open sheet.</summary>
+    private void PlaceSchedule(string[] args)
+    {
+        if (CurrentSheet is not { } sh) { Log("Open a sheet first (SHEET makes one)."); return; }
+        var kind = ScheduleKind.Doors;
+        if (args.Length > 0 && !Enum.TryParse(args[0], true, out kind))
+        {
+            Log($"'{args[0]}' is not a schedule: {string.Join(", ", Enum.GetNames<ScheduleKind>()).ToLowerInvariant()}");
+            return;
+        }
+        var sid = sh.Id;
+        _doc.Edit($"place {kind.ToString().ToLowerInvariant()} schedule", p => SheetLayout.AddSchedule(_doc, p.Sheets.First(s => s.Id == sid), kind));
+        if (!OnSheet) ViewTabs.SelectedItem = SheetTab;
+        Log($"placed the {kind.ToString().ToLowerInvariant()} schedule on {sh.Number}");
+        LogIssues();
+    }
+
+    private void LogIssues()
+    {
+        foreach (var sh in _doc.Project.Sheets)
+            foreach (var i in SheetLayout.Issues(_doc, sh))
+                Log($"  {sh.Number}: {i}");
+    }
+
+    private void ExportPdf()
+    {
+        if (_doc.Project.Sheets.Count == 0) { Log("No sheets yet. SHEETSET makes a starting set."); return; }
+        var sheets = _doc.Project.Sheets.OrderBy(s => s.Number, StringComparer.OrdinalIgnoreCase).ToList();
+        Export("PDF (*.pdf)|*.pdf", ".pdf", path =>
+            File.WriteAllBytes(path, PdfWriter.Write(sheets.Select(s => SheetRenderer.Render(_doc, s)), _doc.Project.Name)));
+        LogIssues();
+    }
+
+    private void ShowSheetProperties()
+    {
+        TypeSelector.ItemsSource = null;
+        if (CurrentSheet is not { } sh)
+        {
+            Heading("No sheet open");
+            Row("", "SHEET adds a sheet; SHEETSET makes a plan sheet per storey and a schedule sheet.");
+            return;
+        }
+        var sid = sh.Id;
+        void SetSheet(string action, Action<Sheet> change) => _doc.Edit(action, p => change(p.Sheets.First(s => s.Id == sid)));
+        ComboBox Combo(IEnumerable<string> items, string? selected, Action<string> changed)
+        {
+            var box = new ComboBox { ItemsSource = items.ToList(), SelectedItem = selected, FontSize = 11 };
+            box.SelectionChanged += (_, _) => { if (box.SelectedItem is string v && v != selected) changed(v); };
+            return box;
+        }
+
+        if (SheetPane.SelectedViewport is { } vid && sh.Viewports.FirstOrDefault(v => v.Id == vid) is { } vp)
+        {
+            void SetView(string action, Action<Viewport> change) => SetSheet(action, s => change(s.Viewports.First(v => v.Id == vid)));
+            Heading($"View {vp.Number}  ·  {SheetLayout.Name(_doc, vp)}");
+            TextEditor("Title", vp.Title, v => { SetView("set view title", x => x.Title = v); return true; });
+            TextEditor("Number", vp.Number.ToString(CultureInfo.CurrentCulture), v =>
+            {
+                if (!int.TryParse(v, out var n) || n < 1) return false;
+                if (sh.Viewports.Any(o => o.Id != vid && o.Number == n)) { Status($"View {n} is already on {sh.Number}."); return false; }
+                SetView("renumber view", x => x.Number = n);
+                return true;
+            });
+            if (vp.Kind == ViewportKind.Plan)
+            {
+                var levels = _doc.Project.Levels.OrderBy(l => l.Elevation).ToList();
+                Editor("Level", Combo(levels.Select(l => l.Name), vp.LevelId is { } l0 ? _doc.Project.Level(l0)?.Name : null,
+                    v => SetView("set view level", x => x.LevelId = levels.First(l => l.Name == v).Id)));
+                var scales = DrawingScale.Standard.Select(x => x.Label).ToList();
+                var current = DrawingScale.LabelFor(vp.FeetPerInch);
+                if (!scales.Contains(current)) scales.Add(current);
+                Editor("Scale", Combo(scales, current,
+                    v => SetView("set view scale", x => x.FeetPerInch = DrawingScale.Standard.First(d => d.Label == v).FeetPerInch)));
+            }
+            else
+                Editor("Schedule", Combo(Enum.GetNames<ScheduleKind>(), vp.Schedule?.ToString(),
+                    v => SetView("set schedule", x => x.Schedule = Enum.Parse<ScheduleKind>(v))));
+            Row("Centre", $"{vp.Center.X:0.###}\", {vp.Center.Y:0.###}\" from the lower left");
+            Row("", "Drag to move it; Delete takes it off the sheet.");
+        }
+        else
+        {
+            Heading($"Sheet  ·  {sh.Number}");
+            TextEditor("Number", sh.Number, v =>
+            {
+                if (v.Length == 0) return false;
+                if (_doc.Project.Sheets.Any(o => o.Id != sid && o.Number.Equals(v, StringComparison.OrdinalIgnoreCase))) { Status($"There is already a sheet {v}."); return false; }
+                SetSheet("renumber sheet", s => s.Number = v);
+                return true;
+            });
+            TextEditor("Title", sh.Title, v => { SetSheet("set sheet title", s => s.Title = v); return true; });
+            Editor("Size", Combo(SheetSize.Standard.Select(z => z.Name), sh.Size, v => SetSheet("set sheet size", s => s.Size = v)));
+            TextEditor("Drawn by", sh.DrawnBy, v => { SetSheet("set drawn by", s => s.DrawnBy = v); return true; });
+            TextEditor("Checked by", sh.CheckedBy, v => { SetSheet("set checked by", s => s.CheckedBy = v); return true; });
+            TextEditor("Date", sh.Date, v => { SetSheet("set sheet date", s => s.Date = v); return true; });
+            TextEditor("Revision", sh.Revision, v => { SetSheet("set revision", s => s.Revision = v); return true; });
+            Row("Views", sh.Viewports.Count == 0 ? "none: PLACEVIEW, PLACESCHEDULE" : string.Join(", ", sh.Viewports.Select(v => SheetLayout.Name(_doc, v))));
+        }
+        foreach (var issue in SheetLayout.Issues(_doc, sh)) Warn(issue);
+    }
+
     // ================================================================== browser
     private void BuildBrowser()
     {
@@ -1023,6 +1209,12 @@ public partial class MainWindow : Window
                                             ("Furniture & Equipment", "FURNSCHEDULE"), ("Casework Cut List", "CUTLIST"), ("Walls & Paint", "PAINT") })
             sched.Items.Add(Node(name, ("cmd", cmd)));
         Browser.Items.Add(sched);
+
+        var sheets = Node("Sheets", open: true);
+        foreach (var sh in _doc.Project.Sheets.OrderBy(s => s.Number, StringComparer.OrdinalIgnoreCase))
+            sheets.Items.Add(Node($"{sh.Number} - {sh.Title}", ("sheet", sh.Id)));
+        if (sheets.Items.Count == 0) sheets.Items.Add(Node("(none: SHEETSET makes a set)", ("cmd", "SHEETSET")));
+        Browser.Items.Add(sheets);
 
         var fams = Node("Families");
         foreach (var g in _doc.Project.Library.All.GroupBy(f => f.Category).OrderBy(g => g.Key.ToString()))
@@ -1048,6 +1240,7 @@ public partial class MainWindow : Window
             case ("level", Guid id): _levelId = id; ViewTabs.SelectedIndex = 0; RefreshAll(); Plan.ZoomExtents(); break;
             case ("cmd", string cmd): Run(cmd, Array.Empty<string>()); break;
             case ("family", string fam): StartPlacing(fam); break;
+            case ("sheet", Guid sid): OpenSheet(sid); break;
         }
     }
 
@@ -1069,6 +1262,9 @@ public partial class MainWindow : Window
             Show3D();
             if (first) Model3D.ZoomExtents(_doc);
         }
+        if (OnSheet && CurrentSheet == null && _doc.Project.Sheets.Count > 0) _sheetId = _doc.Project.Sheets[0].Id;
+        if (OnSheet) SheetPane.Show(_doc, CurrentSheet);
+        ShowProperties();
     }
 
     // ================================================================== properties
@@ -1088,6 +1284,7 @@ public partial class MainWindow : Window
             foreach (var grip in Modify.Grips(_doc.Project, id))
                 Plan.Grips.Add((id, grip));
         Plan.InvalidateVisual();
+        if (OnSheet) { ShowSheetProperties(); return; }
         if (Plan.Selection.Count != 1)
         {
             TypeSelector.ItemsSource = null;
@@ -1301,7 +1498,8 @@ public partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.Escape:
-                if (Plan.DraggingGrip) Plan.CancelGrip();
+                if (OnSheet) SheetPane.CancelDrag();
+                else if (Plan.DraggingGrip) Plan.CancelGrip();
                 else if (_tool != null) EndTool();
                 else Select(null);
                 e.Handled = true;

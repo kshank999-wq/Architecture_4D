@@ -189,6 +189,31 @@ public partial class VxIcon
                 P("M3,6 L21,6 L21,18 L3,18 Z", WoodFil, Wood, 1.1);
                 P("M9,6 L9,18 M15,6 L15,12 M9,12 L21,12", null, Red, 1.1);
                 return true;
+            case "ArchSheet":
+                // landscape sheet with a plan on it and the title block strip
+                P("M2.5,5 L21.5,5 L21.5,19 L2.5,19 Z", PaperFil, EdgeDeep, 1.1);
+                P("M2.5,16 L21.5,16 M16,16 L16,19", null, EdgeDeep, 0.9);
+                P("M5,7.5 L13,7.5 L13,13.5 L5,13.5 Z M9,7.5 L9,11", null, Wall, 1.2);
+                P("M15,8 L19.5,8 M15,10 L19.5,10 M15,12 L18,12", null, Dim, 0.9);
+                return true;
+            case "ArchSheetSet":
+                P("M6,3 L22,3 L22,15 L6,15 Z", PaperFil, EdgeDeep, 1.0);
+                P("M4,5.5 L20,5.5 L20,17.5 L4,17.5 Z", PaperFil, EdgeDeep, 1.0);
+                P("M2,8 L18,8 L18,20 L2,20 Z", PaperFil, EdgeDeep, 1.1);
+                P("M2,17.5 L18,17.5", null, EdgeDeep, 0.9);
+                P("M5,10.5 L11,10.5 L11,15 L5,15 Z", null, Wall, 1.1);
+                return true;
+            case "ArchPlaceView":
+                P("M2.5,5 L21.5,5 L21.5,19 L2.5,19 Z", PaperFil, EdgeDeep, 1.1);
+                P("M5,8 L12,8 L12,14 L5,14 Z", null, Wall, 1.2);
+                P("M14,13 L19,13 L19,17 L14,17 Z", null, Accent, 1.2);
+                P("M18,4 L18,10 M15,7 L21,7", null, AccentDeep, 1.5);
+                return true;
+            case "ArchPdf":
+                P("M4,3.5 L15,3.5 L20,8.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
+                P("M15,3.5 L15,8.5 L20,8.5", null, EdgeDeep, 0.9);
+                P("M6.5,17 L6.5,12 L8.5,12 a1.3,1.3 0 0 1 0,2.6 L6.5,14.6 M10.5,12 L10.5,17 L11.6,17 a2.5,2.5 0 0 0 0,-5 Z M15.5,17 L15.5,12 L18,12 M15.5,14.5 L17.5,14.5", null, Red, 1.1);
+                return true;
             case "ArchIfc":
                 P("M4,3.5 L15,3.5 L20,8.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
                 P("M7,16 L7,11 M9.5,16 L9.5,11 L12,11 M9.5,13.5 L11.5,13.5 M16.5,11 L14,11 L14,16 L16.5,16", null, Accent, 1.3);

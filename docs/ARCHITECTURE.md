@@ -82,6 +82,10 @@ repositories reference. Until then, a change to the shared look should be made i
   `Modify.Move`, `Copy` (and arrays), `Rotate` and `Align`, the `Snapper`, and `TempDimensions`.
   They change the project in place and are run inside `Document.Edit`, so each command is one
   transaction and one undo step. The plan view only picks points and shows previews.
+- **Sheets** (`Sheets/`) are part of the project. `SheetLayout` places views and picks scales;
+  `SheetRenderer` turns a sheet into lines and text in paper inches (`SheetDrawing`). The sheet
+  view draws that on screen and `PdfWriter` writes the same thing as a PDF, so what is on screen is
+  what prints. Sheet edits are tracked like grids (`ChangeSet.SheetsChanged`) and undo.
 - **Document** (`Model/Document.cs`) wraps a project with transactions. `Edit(name, action)`
   snapshots the project, runs the action, rolls back if it throws, and diffs element hashes into a
   ChangeSet. It also bumps the revision, writes the audit log, pushes the undo stack, and

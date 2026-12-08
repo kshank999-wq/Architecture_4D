@@ -48,6 +48,11 @@ The sample house, exported to glTF and viewed in three.js:
   - furniture and equipment;
   - casework cut list;
   - wall paint.
+- **Sheets and PDF.** Drawing sheets (ARCH D, ARCH C, Letter, ISO A1 and others) with a title
+  block. Floor plans go on at a standard scale (1/4" = 1'-0", 1/8" = 1'-0"...), with room tags,
+  door and window marks, grid bubbles and a view title. Door, window and room schedules go on as
+  tables. SHEETSET makes a plan sheet per storey and a schedule sheet. Drag views on the sheet;
+  EXPORTPDF prints every sheet to one vector PDF.
 - **Export:**
   - IFC4, with storeys, spaces, openings and property sets;
   - glTF/GLB, with PBR materials, glass, real light fixtures and BIM data;
@@ -107,6 +112,7 @@ a4d sample house.a4d
 a4d info house.a4d
 a4d export house.a4d house.ifc        # or .glb, .obj
 a4d schedules house.a4d schedules/
+a4d sheets house.a4d house.pdf      # --size letter, --save
 a4d link-civil house.a4d site.cs4d
 a4d publish-civil house.a4d
 a4d render house.a4d house.png --samples 256

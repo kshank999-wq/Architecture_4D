@@ -5,6 +5,7 @@ using Architecture4D.Core.Interop;
 using Architecture4D.Core.Model;
 using Architecture4D.Core.Render;
 using Architecture4D.Core.Schedules;
+using Architecture4D.Core.Sheets;
 
 const string Usage = """
     a4d — Architecture 4D command line
@@ -12,6 +13,9 @@ const string Usage = """
       a4d sample <out.a4d>                         write the sample house
       a4d info <project.a4d>                       levels, element counts, warnings
       a4d export <project.a4d> <out.glb|.gltf|.obj|.ifc>
+      a4d sheets <project.a4d> <out.pdf> [--size NAME] [--save]
+                                                   print the sheets to PDF; with none, a plan sheet
+                                                   per storey and a schedule sheet (--save keeps them)
       a4d schedules <project.a4d> [folder]         door, window, room, lighting, furniture, cut list, paint (CSV)
       a4d families [search]                        the built-in family library
       a4d link-civil <project.a4d> <drawing.cs4d>  link a Civil Survey 4D drawing (read only)
@@ -74,6 +78,34 @@ try
                     break;
                 default:
                     throw new ArgumentException($"unknown export type '{ext}' (use .glb, .obj or .ifc)");
+            }
+            Console.WriteLine($"wrote {outPath} ({new FileInfo(outPath).Length:N0} bytes)");
+            return 0;
+        }
+        case "sheets":
+        {
+            var doc = Document.Open(Arg(1));
+            string outPath = Arg(2);
+            string size = SheetSize.Standard[0].Name;
+            bool save = false;
+            for (int i = 3; i < args.Length; i++)
+                switch (args[i])
+                {
+                    case "--size": size = SheetSize.Find(args[++i]).Name; break;
+                    case "--save": save = true; break;
+                    default: throw new ArgumentException($"unknown option '{args[i]}'");
+                }
+            if (doc.Project.Sheets.Count == 0)
+            {
+                doc.Edit("sheet set", _ => SheetLayout.DefaultSet(doc, size));
+                if (save) { doc.Save(doc.FilePath!); Console.WriteLine($"added {doc.Project.Sheets.Count} sheets to {doc.FilePath}"); }
+            }
+            var sheets = doc.Project.Sheets.OrderBy(s => s.Number, StringComparer.OrdinalIgnoreCase).ToList();
+            File.WriteAllBytes(outPath, PdfWriter.Write(sheets.Select(s => SheetRenderer.Render(doc, s)), doc.Project.Name));
+            foreach (var sh in sheets)
+            {
+                Console.WriteLine($"  {sh.Number}  {sh.Title}  ({sh.Size}, {sh.Viewports.Count} view(s))");
+                foreach (var issue in SheetLayout.Issues(doc, sh)) Console.WriteLine($"    ! {issue}");
             }
             Console.WriteLine($"wrote {outPath} ({new FileInfo(outPath).Length:N0} bytes)");
             return 0;

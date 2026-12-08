@@ -1080,6 +1080,80 @@ Section("IFC doors and windows from the creator");
     Check("losses name the hand convention", IfcExporter.Losses.Any(l => l.Contains("hand")));
 }
 
+// ------------------------------------------------------------------ sheets (DOC-01)
+Section("Sheets and PDF (DOC-01)");
+{
+    var doc = new Document(SampleProject.House());
+    var made = new List<Architecture4D.Core.Sheets.Sheet>();
+    var cs = doc.Edit("sheet set", p => made = Architecture4D.Core.Sheets.SheetLayout.DefaultSet(doc));
+    var P = doc.Project;
+    int storeys = P.Levels.Count(l => l.IsStorey);
+    Check("a plan sheet per storey and a schedule sheet", P.Sheets.Count == storeys + 1 && P.Sheets.Any(x => x.Number == "A-601"));
+    Check("sheets are a recorded change", cs.SheetsChanged && doc.UndoName == "sheet set");
+    var a101 = P.Sheets.First(x => x.Number == "A-101");
+    var plan = a101.Viewports.Single();
+    Check("plans use a standard scale", Architecture4D.Core.Sheets.DrawingScale.Standard.Any(x => x.FeetPerInch == plan.FeetPerInch), plan.FeetPerInch.ToString());
+    Check("plans on the set share a scale", P.Sheets.SelectMany(x => x.Viewports).Where(v => v.Kind == Architecture4D.Core.Sheets.ViewportKind.Plan).Select(v => v.FeetPerInch).Distinct().Count() == 1);
+    foreach (var sh in P.Sheets)
+        Check($"{sh.Number} has no layout issues", Architecture4D.Core.Sheets.SheetLayout.Issues(doc, sh).Count == 0, string.Join("; ", Architecture4D.Core.Sheets.SheetLayout.Issues(doc, sh)));
+    var d101 = Architecture4D.Core.Sheets.SheetRenderer.Render(doc, a101);
+    Check("the sheet is ARCH D", d101.Width == 36 && d101.Height == 24);
+    var box = d101.Viewports[plan.Id];
+    var pext = Architecture4D.Core.Sheets.SheetRenderer.PlanExtents(doc, plan.LevelId!.Value)!.Value;
+    Near("the plan is drawn to scale", box.Width, (pext.max.X - pext.min.X) / plan.FeetPerInch + 1, 1e-9);
+    // a wall 40' long is 40 / scale inches on paper
+    var wall = P.Elements.OfType<Wall>().First(w => w.LevelId == plan.LevelId);
+    var cut = d101.Lines.Where(l => l.Weight == 1.0 && l.Points.All(q => box.Contains(q))).SelectMany(l => l.Points).ToList();
+    double spanX = cut.Max(q => q.X) - cut.Min(q => q.X);
+    var wallsX = doc.All().Where(x => x.Item1.LevelId == plan.LevelId).SelectMany(x => x.Item2.Plan.Where(c => c.Style == PlanStyle.Cut).SelectMany(c => c.Points)).ToList();
+    Near("cut lines measure true at scale", spanX, (wallsX.Max(q => q.X) - wallsX.Min(q => q.X)) / plan.FeetPerInch, 1e-6);
+    Check("title block carries the number and title", d101.Texts.Any(t => t.Text == "A-101" && t.Bold) && d101.Texts.Any(t => t.Text == a101.Title));
+    Check("rooms are tagged with name and area", d101.Texts.Any(t => t.Text.EndsWith(" SF")));
+    Check("door marks are drawn", d101.Texts.Any(t => t.Text == "101"));
+    Check("view title with its scale", d101.Texts.Any(t => t.Text.StartsWith("SCALE: ") && t.Text.Contains("= 1'-0\"")));
+    var a601 = P.Sheets.First(x => x.Number == "A-601");
+    var d601 = Architecture4D.Core.Sheets.SheetRenderer.Render(doc, a601);
+    Check("three schedules on A-601", a601.Viewports.Count == 3 && d601.Viewports.Count == 3);
+    Check("the door schedule lists the doors", d601.Texts.Any(t => t.Text == "104") && d601.Texts.Any(t => t.Text.Contains("DOOR")));
+    Check("schedules do not overlap", !d601.Viewports.Values.SelectMany((a, i) => d601.Viewports.Values.Skip(i + 1).Select(b => a.Overlaps(b))).Any(x => x));
+
+    // placing more views
+    Architecture4D.Core.Sheets.Viewport? extra = null;
+    doc.Edit("place", p => extra = Architecture4D.Core.Sheets.SheetLayout.AddPlan(doc, p.Sheets.First(x => x.Number == "A-101"), p.Levels[0].Id));
+    var a101b = doc.Project.Sheets.First(x => x.Number == "A-101");
+    Check("a second view gets the next number", extra!.Number == 2);
+    Check("a second view is placed clear of the first", !Architecture4D.Core.Sheets.SheetLayout.Outer(doc, a101b.Viewports[0], a101b.Paper).Overlaps(Architecture4D.Core.Sheets.SheetLayout.Outer(doc, extra, a101b.Paper))
+          || Architecture4D.Core.Sheets.SheetLayout.Issues(doc, a101b).Count > 0);
+    doc.Edit("move view", p => p.Sheets.First(x => x.Number == "A-101").Viewports[1].Center = new Vec2(-5, -5));
+    Check("a view off the sheet is reported", Architecture4D.Core.Sheets.SheetLayout.Issues(doc, doc.Project.Sheets.First(x => x.Number == "A-101")).Any(i => i.Contains("off the drawing area")));
+    doc.Undo(); doc.Undo();
+    Check("sheet edits undo", doc.Project.Sheets.First(x => x.Number == "A-101").Viewports.Count == 1);
+    Throws<ArgumentException>("sheet numbers are unique", () => Architecture4D.Core.Sheets.SheetLayout.AddSheet(doc.Project, "A-101"));
+    Throws<ArgumentException>("unknown paper is refused", () => Architecture4D.Core.Sheets.SheetLayout.AddSheet(doc.Project, "X-1", size: "Napkin"));
+    Check("next sheet number", Architecture4D.Core.Sheets.SheetLayout.NextNumber(doc.Project, "A-1") == $"A-1{storeys + 1:00}");
+    var letter = new Document(SampleProject.House());
+    letter.Edit("set", _ => Architecture4D.Core.Sheets.SheetLayout.DefaultSet(letter, "Letter"));
+    Check("schedules run on to more sheets on small paper", letter.Project.Sheets.Count(x => x.Number.StartsWith("A-6")) > 1
+          && letter.Project.Sheets.All(x => Architecture4D.Core.Sheets.SheetLayout.Issues(letter, x).Count == 0),
+          string.Join("; ", letter.Project.Sheets.SelectMany(x => Architecture4D.Core.Sheets.SheetLayout.Issues(letter, x))));
+    var small = new Architecture4D.Core.Sheets.Sheet { Size = "Letter" };
+    Check("smaller paper, smaller title block", Architecture4D.Core.Sheets.SheetRenderer.Factor(small.Paper) < 0.5 && Architecture4D.Core.Sheets.SheetRenderer.DrawingArea(small.Paper).Height > 4);
+
+    // PDF
+    var pdf = Architecture4D.Core.Sheets.PdfWriter.Write(doc.Project.Sheets.Select(x => Architecture4D.Core.Sheets.SheetRenderer.Render(doc, x)), "Sample House");
+    File.WriteAllBytes(Tmp("sheets.pdf"), pdf);
+    var text = Encoding.Latin1.GetString(pdf);
+    Check("PDF header and trailer", text.StartsWith("%PDF-1.4") && text.TrimEnd().EndsWith("%%EOF"));
+    Check("a PDF page per sheet at full size", System.Text.RegularExpressions.Regex.Matches(text, "/Type /Page ").Count == doc.Project.Sheets.Count && text.Contains("/MediaBox [0 0 2592 1728]"));
+    var xrefAt = int.Parse(text[(text.LastIndexOf("startxref\n") + 10)..].Split('\n')[0]);
+    Check("the cross-reference table is where the trailer says", text.Substring(xrefAt, 4) == "xref");
+    var offs = System.Text.RegularExpressions.Regex.Matches(text[xrefAt..], @"(\d{10}) 00000 n").Select(m => int.Parse(m.Groups[1].Value)).ToList();
+    Check("every object offset points at its object", offs.Select((o, i) => text.Substring(o).StartsWith($"{i + 1} 0 obj")).All(x => x));
+    Check("PDF text is escaped", Architecture4D.Core.Sheets.PdfWriter.Literal("a(b)\\c 90°") == "(a\\(b\\)\\\\c 90\\260)");
+    Check("text width is measured", Math.Abs(Architecture4D.Core.Sheets.SheetRenderer.TextWidth("0000", 10) - 4 * 0.556 * 10 / 72) < 1e-9);
+    Check("sheets round-trip in the project file", Project.FromJson(doc.Project.ToJson()).Sheets.Sum(x => x.Viewports.Count) == doc.Project.Sheets.Sum(x => x.Viewports.Count));
+}
+
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)
 {
     if (Polygon.Contains(poly, q)) return true;

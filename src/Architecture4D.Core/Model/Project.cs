@@ -61,6 +61,8 @@ public sealed class Project
 
     public List<Level> Levels { get; set; } = new();
     public List<GridLine> Grids { get; set; } = new();
+    /// <summary>Drawing sheets with their title blocks and placed views (DOC-01).</summary>
+    public List<Sheets.Sheet> Sheets { get; set; } = new();
     public List<Element> Elements { get; set; } = new();
     public List<AssemblyType> Assemblies { get; set; } = new();
     public List<Material> Materials { get; set; } = new();

@@ -470,6 +470,40 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Sheets" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SHEET" ToolTip="New drawing sheet with a title block" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSheet" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Sheet" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SHEETSET" ToolTip="A plan sheet per storey and a schedule sheet" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSheetSet" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Sheet Set" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLACEVIEW" ToolTip="Place the current level's plan on the open sheet" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPlaceView" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Place Plan" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLACESCHEDULE" ToolTip="Place a schedule on the open sheet (PLACESCHEDULE doors|windows|rooms|lighting|furniture)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Place Sched." TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="EXPORTPDF" ToolTip="Print every sheet to one PDF" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPdf" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="PDF" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="Schedules" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="DOORSCHEDULE" ToolTip="Door schedule" Click="Ribbon_Click">
@@ -578,6 +612,9 @@
                 </TabItem>
                 <TabItem Header="3D">
                     <views:ModelView x:Name="Model3D"/>
+                </TabItem>
+                <TabItem Header="Sheet" x:Name="SheetTab">
+                    <views:SheetView x:Name="SheetPane"/>
                 </TabItem>
             </TabControl>
             <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="{DynamicResource BorderStrongBrush}"/>
