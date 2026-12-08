@@ -197,7 +197,7 @@ public static class Modify
             case Beam b: b.Start = t.Apply(b.Start); b.End = t.Apply(b.End); break;
             case Floor f: f.Boundary = f.Boundary.Select(t.Apply).ToList(); break;
             case Ceiling c: c.Boundary = c.Boundary.Select(t.Apply).ToList(); break;
-            case Room rm: rm.Boundary = rm.Boundary.Select(t.Apply).ToList(); break;
+            case Room rm: rm.Boundary = rm.Boundary.Select(t.Apply).ToList(); if (rm.Seed is { } sd) rm.Seed = t.Apply(sd); break;
             case Roof rf: rf.Footprint = rf.Footprint.Select(t.Apply).ToList(); break;
             case Stair s: s.Start = t.Apply(s.Start); s.Rotation = Norm(s.Rotation + t.Degrees); break;
             case Cabinet cb: cb.Location = t.Apply(cb.Location); cb.Rotation = Norm(cb.Rotation + t.Degrees); break;
@@ -328,7 +328,7 @@ public static class Modify
             case Beam b: b.Start = m.Apply(b.Start); b.End = m.Apply(b.End); break;
             case Floor f: f.Boundary = Outline(f.Boundary); break;
             case Ceiling c: c.Boundary = Outline(c.Boundary); break;
-            case Room rm: rm.Boundary = Outline(rm.Boundary); break;
+            case Room rm: rm.Boundary = Outline(rm.Boundary); if (rm.Seed is { } sd) rm.Seed = m.Apply(sd); break;
             case Roof rf: rf.Footprint = Outline(rf.Footprint); break;
             case Stair s:
             {
@@ -597,6 +597,11 @@ public static class Modify
         if (SelfCrossing(moved)) throw new ArgumentException("the outline would cross itself");
         outline.Clear();
         outline.AddRange(moved);
+        if (e is Room { Bounded: true } bounded)
+        {
+            bounded.Bounded = false; // drawn by hand now, so the walls no longer move it
+            r.Notes.Add("the room is no longer bounded by its walls; set Bounded to find it from them again");
+        }
         if (e is Roof { Shape: not RoofShape.Flat } roof && !Roof.TryRectangle(roof.Footprint, out _, out _, out _, out _, out _))
             r.Notes.Add("a pitched roof needs a rectangular footprint; until it is one again the roof shows a warning");
         r.Moved.Add(e.Id);

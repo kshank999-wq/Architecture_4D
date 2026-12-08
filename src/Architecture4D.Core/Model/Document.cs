@@ -62,6 +62,8 @@ public sealed class Document
         try
         {
             edit(Project);
+            // rooms bounded by walls follow them, in the same step
+            RoomFinder.Refresh(Project);
         }
         catch
         {

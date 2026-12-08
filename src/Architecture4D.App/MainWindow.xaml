@@ -200,7 +200,7 @@
                     </GroupBox>
                     <GroupBox Header="Room" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROOM" ToolTip="Room by rectangle" Click="Ribbon_Click">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROOM" ToolTip="Room: click inside a space enclosed by walls (ROOMRECT draws one by corners)" Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchRoom" Width="26" Height="26" Margin="0,2,0,4"/>
                                     <TextBlock Text="Room" TextAlignment="Center" FontSize="11"/>

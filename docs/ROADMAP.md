@@ -41,7 +41,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | ROOF-01 | Roof creator | Partial | Flat (any outline), plus shed, gable, hip, mansard and gambrel on rectangles, with overhangs. The roof sits on its bearing. No general footprints (needs a straight skeleton) and no dormers. | `Roof` |
 | ENV-01 | Floors, ceilings and facade | Partial | Floors and ceilings. No curtain wall or facade system. | |
 | FAM-02 | Family editor | Partial | Declarative JSON families, validation before use, and copy-and-modify. The furniture creator covers furniture. No general visual family editor. | `Families/`, `Interiors/FurnitureCreator.cs` |
-| ID-01 | Rooms and finishes | Partial | Rooms with finishes, area, perimeter, volume, an overlap check and a finish schedule. Rooms are drawn, not detected from walls. | `Room` |
+| ID-01 | Rooms and finishes | Partial | Rooms with finishes, area, perimeter, volume, an overlap check and a finish schedule. Click inside walls to place a room (ROOM), or fill every enclosed space (ROOMS); bounded rooms follow their walls when they move or change type, in the same undo step. Rooms can still be drawn by corners (ROOMRECT). No room separation lines yet. | `Room`, `Model/RoomFinder.cs` |
 | ID-02 | Texture and pattern designer | Not started | Materials already carry texture and tile sizes, which are used in glTF. | |
 | ID-03 | Furniture and equipment | **Done** (initial) | Library of 9 furniture, 2 appliance and 3 plumbing families. Creator templates for tables, built-ins and banquettes. Parametric cabinets, casework runs with fillers, and cut lists. | `Interiors/` |
 | VIS-01 | Presentation | Partial | glTF with PBR, glass transmission, real light fixtures (lumens, colour temperature, beam) and cameras. Headless Blender Cycles rendering with the sun from site and date. The generated script is tested, but **a Cycles render has not been run in CI**. | `Export/GltfExporter.cs`, `Render/` |
@@ -81,7 +81,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 480-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 507-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
@@ -90,6 +90,6 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
 4. **Modify tools.** Move, copy, rotate, align and mirror, with snapping to wall ends, faces and grids.
 5. **Annotation (DOC-02..03).** Dimensions and tags placed by hand, elevations and sections on sheets.
-6. **Roofs on any footprint** (straight skeleton) and room detection from walls.
+6. **Roofs on any footprint** (straight skeleton).
 7. **Wall framing (WALL-03)**, then the framing takeoff (QTO-03).
 8. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.

@@ -369,7 +369,17 @@ public sealed class Room : Element
     public string FloorFinish { get; set; } = "";
     public string WallFinish { get; set; } = "";
     public string CeilingFinish { get; set; } = "";
+    /// <summary>
+    /// Bounded by walls: the boundary is found from the walls around <see cref="Seed"/> and found
+    /// again whenever walls change (<see cref="RoomFinder"/>). Reshaping the outline by hand clears it.
+    /// </summary>
+    public bool Bounded { get; set; }
+    /// <summary>The point the room was placed at, inside it.</summary>
+    public Vec2? Seed { get; set; }
     public override Category Category => Category.Rooms;
+
+    public override IEnumerable<Guid> DependsOn(Project p) =>
+        Bounded ? p.Elements.OfType<Wall>().Where(w => w.LevelId == LevelId).Select(w => w.Id) : Enumerable.Empty<Guid>();
 
     public override ElementGeometry Generate(RegenContext ctx)
     {
@@ -381,6 +391,8 @@ public sealed class Room : Element
         g.Quantities["Volume"] = area * Height;
         g.Quantities["Wall Finish Area"] = per * Height; // gross: openings deducted by the takeoff (QTO-01)
         g.Plan.Add(new PlanCurve(Boundary, true, PlanStyle.Symbol));
+        if (Bounded && Seed is { } seed && RoomFinder.Find(ctx.Project, LevelId, seed) == null)
+            g.Warnings.Add("the walls around this room no longer enclose it; it keeps its last boundary");
         foreach (var other in ctx.Project.Elements.OfType<Room>())
         {
             if (other.Id == Id || other.LevelId != LevelId || other.Boundary.Count < 3) continue;

@@ -186,7 +186,7 @@ public partial class MainWindow : Window
     {
         "MOVE", "COPY", "ROTATE", "MIRROR", "ALIGN", "ARRAY", "SNAP",
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "UNDO", "REDO", "DELETE",
-        "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "STAIR", "ROOM", "LEVEL", "GRID",
+        "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
@@ -268,7 +268,18 @@ public partial class MainWindow : Window
                 case "FLOOR": StartTool(cmd, "Click two opposite corners.", Assemblies(Category.Floors), rubber: true, rect: true); break;
                 case "CEILING": StartTool(cmd, "Click two opposite corners.", Assemblies(Category.Ceilings), rubber: true, rect: true); break;
                 case "ROOF": StartTool(cmd, "Click two opposite corners of the footprint (the wall line).", Assemblies(Category.Roofs), rubber: true, rect: true); break;
-                case "ROOM": StartTool(cmd, "Click two opposite corners of the room.", null, rubber: true, rect: true); break;
+                case "ROOM":
+                    StartTool(cmd, "Click inside a space enclosed by walls. The room follows the walls when they move. Esc to finish.", null);
+                    Plan.Snapping = false; // a click inside the space, not on a wall
+                    break;
+                case "ROOMS":
+                {
+                    var made = new List<string>();
+                    _doc.Edit("rooms from walls", p => made = RoomFinder.PlaceAll(p, CurrentLevel.Id).Select(r => r.Mark ?? "").ToList());
+                    Log(made.Count == 0 ? "Every enclosed space on this level already has a room." : $"placed rooms {string.Join(", ", made)}");
+                    break;
+                }
+                case "ROOMRECT": StartTool(cmd, "Click two opposite corners of the room.", null, rubber: true, rect: true); break;
                 case "STAIR": StartTool(cmd, "Click the foot of the stair, then a point in the direction of travel.", null, rubber: true); break;
                 case "CASEWORK": StartTool(cmd, "Click the two ends of the run, with the wall on your left.", null, rubber: true); break;
                 case "UPPERS": StartTool(cmd, "Click the two ends of the run, with the wall on your left.", null, rubber: true); break;
@@ -569,7 +580,17 @@ public partial class MainWindow : Window
                 break;
             }
 
-            case "BEAM": case "GRID": case "FLOOR": case "CEILING": case "ROOF": case "ROOM": case "STAIR": case "CASEWORK": case "UPPERS": case "FITWALL":
+            case "ROOM":
+                try
+                {
+                    string mark = "";
+                    _doc.Edit("place room", p => mark = RoomFinder.Place(p, lvl.Id, m).Mark ?? "");
+                    var placed = _doc.Project.Elements.OfType<Room>().First(r => r.Mark == mark && r.LevelId == lvl.Id);
+                    Log($"room {mark}: {Polygon.Area(placed.Boundary):0.#} SF");
+                }
+                catch (ArgumentException ex) { Status(ex.Message); Log(ex.Message); }
+                break;
+            case "BEAM": case "GRID": case "FLOOR": case "CEILING": case "ROOF": case "ROOMRECT": case "STAIR": case "CASEWORK": case "UPPERS": case "FITWALL":
                 if (picks.Count == 0) { picks.Add(m); break; }
                 var a = picks[0];
                 if (a.DistanceTo(m) < 0.25) return;
@@ -784,7 +805,7 @@ public partial class MainWindow : Window
                     p.Elements.Add(new Roof { Name = "Roof", LevelId = (top ?? lvl).Id, BaseOffset = top == null ? 9 : 0, Footprint = rect, Assembly = asm ?? "Roof - Asphalt Shingle on Rafters" });
                 });
                 break;
-            case "ROOM":
+            case "ROOMRECT":
                 _doc.Edit("place room", p => p.Elements.Add(new Room { Name = "Room", Mark = NextRoomNumber(p, lvl), LevelId = lvl.Id, Boundary = rect }));
                 break;
             case "STAIR":

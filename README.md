@@ -26,7 +26,7 @@ The sample house, exported to glTF and viewed in three.js:
   - roofs: flat, shed, gable, hip, mansard and gambrel;
   - stairs, with riser layout and rule warnings;
   - beams and columns;
-  - rooms, levels and grids.
+  - rooms, levels and grids. Click inside walls to place a room; it follows the walls when they move.
 - **Family library** of 33 built-in parametric families:
   - doors and windows;
   - columns;

@@ -1154,6 +1154,106 @@ Section("Sheets and PDF (DOC-01)");
     Check("sheets round-trip in the project file", Project.FromJson(doc.Project.ToJson()).Sheets.Sum(x => x.Viewports.Count) == doc.Project.Sheets.Sum(x => x.Viewports.Count));
 }
 
+// ------------------------------------------------------------------ rooms from walls (ROOM-02)
+Section("Rooms found from walls (ROOM-02)");
+{
+    var p = Project.CreateNew("Rooms");
+    var lvl = p.Levels[0].Id;
+    const string extA = "Exterior - 2x6 Wood Stud, Fiber Cement", part = "Interior - 2x4 Partition";
+    Wall W(double x0, double y0, double x1, double y1, string asm = part) { var x = new Wall { LevelId = lvl, Start = new Vec2(x0, y0), End = new Vec2(x1, y1), Assembly = asm }; p.Elements.Add(x); return x; }
+    // drawn clockwise so the exterior faces out
+    var s = W(0, 0, 0, 15, extA); var wn = W(0, 15, 30, 15, extA); var e = W(30, 15, 30, 0, extA); var so = W(30, 0, 0, 0, extA);
+    var mid = W(18, 0, 18, 15); // a partition, T at both ends
+    var doc = new Document(p);
+    double te = s.Thickness(p), tp = mid.Thickness(p);
+    var found = RoomFinder.Find(doc.Project, lvl, new Vec2(5, 5))!;
+    Check("a room is found inside closed walls", found != null && found.Count == 4, found == null ? "null" : found.Count.ToString());
+    Near("its area runs to the wall faces", Polygon.Area(found!), (18 - te / 2 - tp / 2) * (15 - te), 1e-6);
+    Check("it is counter-clockwise", Polygon.SignedArea(found!) > 0);
+    Near("the other side of the partition", Polygon.Area(RoomFinder.Find(doc.Project, lvl, new Vec2(25, 5))!), (12 - te / 2 - tp / 2) * (15 - te), 1e-6);
+    Check("outside the walls is not a room", RoomFinder.Find(doc.Project, lvl, new Vec2(-5, 5)) == null);
+
+        var cs = doc.Edit("place room", q => RoomFinder.Place(q, lvl, new Vec2(5, 5), "Living"));
+    var room = doc.Project.Elements.OfType<Room>().Single();
+    Check("placing a room by clicking inside", room.Bounded && room.Seed is { } sd && sd.DistanceTo(new Vec2(5, 5)) < 1e-9 && room.Mark == "101", room.Mark ?? "");
+    Throws<ArgumentException>("a second room in the same space is refused", () => doc.Edit("again", q => RoomFinder.Place(q, lvl, new Vec2(10, 10))));
+    Throws<ArgumentException>("a click outside any walls is refused", () => doc.Edit("out", q => RoomFinder.Place(q, lvl, new Vec2(50, 50))));
+
+    // the partition moves: the room follows in the same undo step
+    double before = Polygon.Area(room.Boundary);
+    doc.Edit("move partition", q => Modify.Move(q, new[] { mid.Id }, new Vec2(3, 0)));
+    room = doc.Project.Elements.OfType<Room>().Single();
+    Near("the room follows a moved wall", Polygon.Area(room.Boundary), (21 - te / 2 - tp / 2) * (15 - te), 1e-6);
+    Check("in the same undo step", doc.UndoName == "move partition");
+    doc.Undo();
+    Near("undo puts the room back with the wall", Polygon.Area(doc.Project.Elements.OfType<Room>().Single().Boundary), before, 1e-6);
+
+    // a thicker wall moves the face in
+    doc.Edit("thicker", q => q.Elements.OfType<Wall>().First(w => w.Id == mid.Id).Assembly = extA);
+    Near("a change of wall type moves the room's face", Polygon.Area(doc.Project.Elements.OfType<Room>().Single().Boundary), (18 - te) * (15 - te), 1e-6);
+    doc.Undo();
+
+    // an L-shaped space
+    var lp = Project.CreateNew("L");
+    var ll = lp.Levels[0].Id;
+    foreach (var (a, b) in new[] { ((0.0, 0.0), (0.0, 20.0)), ((0.0, 20.0), (10.0, 20.0)), ((10.0, 20.0), (10.0, 10.0)), ((10.0, 10.0), (20.0, 10.0)), ((20.0, 10.0), (20.0, 0.0)), ((20.0, 0.0), (0.0, 0.0)) })
+        lp.Elements.Add(new Wall { LevelId = ll, Start = new Vec2(a.Item1, a.Item2), End = new Vec2(b.Item1, b.Item2), Assembly = part });
+    var lroom = RoomFinder.Find(lp, ll, new Vec2(3, 15))!;
+    Check("an L-shaped room has six corners", lroom?.Count == 6, lroom?.Count.ToString() ?? "null");
+    Near("and the L's area", Polygon.Area(lroom!), (20 - tp) * (10 - tp) + (10 - tp) * 10, 1e-6);
+
+    // a wall that stops at another's face (not its line) still closes the room
+    var fp = Project.CreateNew("Face");
+    var fl = fp.Levels[0].Id;
+    void F(double x0, double y0, double x1, double y1) => fp.Elements.Add(new Wall { LevelId = fl, Start = new Vec2(x0, y0), End = new Vec2(x1, y1), Assembly = part });
+    F(0, 0, 0, 10); F(0, 10, 12, 10); F(12, 10, 12, 0); F(12, 0, 0, 0);
+    F(6, tp / 2, 6, 10 - tp / 2); // drawn face to face
+    var half = RoomFinder.Find(fp, fl, new Vec2(2, 5));
+    Check("a wall drawn to a face still divides the space", half != null && Math.Abs(Polygon.Area(half) - (6 - tp) * (10 - tp)) < 1e-6, half == null ? "null" : Polygon.Area(half).ToString("0.###"));
+    // a stub in the middle of a room does not split it
+    F(3, 5, 4, 5);
+    Check("a free-standing stub wall does not divide a room", RoomFinder.Find(fp, fl, new Vec2(2, 2)) is { } stub && Polygon.Area(stub) > (6 - tp) * (10 - tp) - 1e-6);
+
+    // opening a gap: the room keeps its boundary and says so
+    var gdoc = new Document(Project.FromJson(doc.Project.ToJson()));
+    gdoc.Project.Elements.RemoveAll(x => x is Room);
+    gdoc.Edit("room", q => RoomFinder.Place(q, lvl, new Vec2(5, 5)));
+    gdoc.RegenerateAll();
+    var keep = gdoc.Project.Elements.OfType<Room>().Single().Boundary.ToList();
+    gdoc.Edit("delete wall", q => q.Elements.RemoveAll(x => x.Id == s.Id));
+    gdoc.RegenerateAll();
+    var open = gdoc.Project.Elements.OfType<Room>().Single();
+    Check("a room no longer enclosed keeps its last boundary", open.Boundary.Zip(keep).All(z => z.First.DistanceTo(z.Second) < 1e-9));
+    Check("and warns", gdoc.Geometry(open).Warnings.Any(x => x.Contains("no longer enclose")));
+
+    // reshaping by hand stops it following the walls
+    var hdoc = new Document(Project.FromJson(doc.Project.ToJson()));
+    hdoc.Project.Elements.RemoveAll(x => x is Room);
+    hdoc.Edit("room", q => RoomFinder.Place(q, lvl, new Vec2(5, 5)));
+    var hr = hdoc.Project.Elements.OfType<Room>().Single();
+    ModifyResult hres = new();
+    hdoc.Edit("drag", q => hres = Modify.MoveGrip(q, hr.Id, 0, hr.Boundary[0] + new Vec2(1, 1)));
+    Check("a room reshaped by hand is no longer bounded", !hdoc.Project.Elements.OfType<Room>().Single().Bounded && hres.Notes.Any(n => n.Contains("no longer bounded")));
+
+    // the sample house: rooms found from its walls match the ones drawn
+    var house = new Document(SampleProject.House());
+    var drawn = house.Project.Elements.OfType<Room>().ToList();
+    house.Edit("clear rooms", q => q.Elements.RemoveAll(x => x is Room));
+    foreach (var d in drawn)
+    {
+        var f = RoomFinder.Find(house.Project, d.LevelId, Polygon.Centroid(d.Boundary));
+        Check($"sample {d.Name} is found from its walls", f != null && Math.Abs(Polygon.Area(f) - Polygon.Area(d.Boundary)) / Polygon.Area(d.Boundary) < 0.03,
+              f == null ? "not enclosed" : $"{Polygon.Area(f):0.#} vs {Polygon.Area(d.Boundary):0.#}");
+    }
+    List<Room> all = new();
+    house.Edit("rooms", q => all = RoomFinder.PlaceAll(q, q.Levels.OrderBy(l => l.Elevation).First().Id));
+    Check("ROOMS fills every enclosed space on a level", all.Count == drawn.Count(d => d.LevelId == house.Project.Levels.OrderBy(l => l.Elevation).First().Id), all.Count.ToString());
+    Check("each with its own number", all.Select(r => r.Mark).Distinct().Count() == all.Count);
+    house.Edit("again", q => all = RoomFinder.PlaceAll(q, q.Levels.OrderBy(l => l.Elevation).First().Id));
+    Check("and leaves spaces that have a room alone", all.Count == 0);
+    Check("bounded rooms round-trip in the project file", Project.FromJson(doc.Project.ToJson()).Elements.OfType<Room>().Single().Bounded);
+}
+
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)
 {
     if (Polygon.Contains(poly, q)) return true;
