@@ -1,0 +1,47 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # The building model, exporters and the a4d command line are plain .NET 8: test them on Linux.
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Core tests
+        run: dotnet run --project tests/Architecture4D.CoreTests -c Release
+      - name: Command line smoke test
+        run: |
+          dotnet build src/Architecture4D.Cli -c Release
+          A="dotnet src/Architecture4D.Cli/bin/Release/net8.0/a4d.dll"
+          mkdir -p out
+          $A sample out/house.a4d
+          $A info out/house.a4d
+          $A export out/house.a4d out/house.glb
+          $A export out/house.a4d out/house.ifc
+          $A export out/house.a4d out/house.obj
+          $A schedules out/house.a4d out/schedules
+          $A publish-civil out/house.a4d out/house.a4d-civil.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-exports
+          path: out/
+
+  # The desktop program is WPF: build the whole solution on Windows, like Civil Survey 4D.
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build
+        run: dotnet build Architecture4D.sln -c Release
+      - name: Core tests
+        run: dotnet run --project tests/Architecture4D.CoreTests -c Release --no-build

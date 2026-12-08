@@ -1,0 +1,658 @@
+﻿<Window x:Class="Architecture4D.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="clr-namespace:Architecture4D.App.Icons"
+        xmlns:views="clr-namespace:Architecture4D.App.Views"
+        Title="Architecture 4D" Height="860" Width="1440"
+        Icon="/Assets/Architecture4D.ico"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBrush}"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
+        PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
+
+    <!-- The same shell as Civil Survey 4D: top bar with quick access, ribbon, browser | view | properties,
+         command line, status bar. Every ribbon button is a command name; the command line takes the same names. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ============================ TOP BAR / QAT ============================ -->
+        <Border Grid.Row="0" Background="{DynamicResource ChromeBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Height="34">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Style="{StaticResource AppBrandButton}" Margin="4,0,2,0" Tag="ABOUT"
+                        ToolTip="Architecture 4D" Click="Ribbon_Click"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0">
+                    <Button Style="{StaticResource ToolButton}" Tag="OPEN" ToolTip="Open a project" Click="Ribbon_Click"><icons:VxIcon Kind="FileOpen" Width="17" Height="17"/></Button>
+                    <Button Style="{StaticResource ToolButton}" Tag="SAVE" ToolTip="Save the project" Click="Ribbon_Click"><icons:VxIcon Kind="FileSave" Width="17" Height="17"/></Button>
+                    <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="4,5"/>
+                    <Button x:Name="BtnUndo" Style="{StaticResource ToolButton}" Tag="UNDO" ToolTip="Undo" Click="Ribbon_Click"><icons:VxIcon Kind="Undo" Width="17" Height="17"/></Button>
+                    <Button x:Name="BtnRedo" Style="{StaticResource ToolButton}" Tag="REDO" ToolTip="Redo" Click="Ribbon_Click"><icons:VxIcon Kind="Redo" Width="17" Height="17"/></Button>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="ARCHITECTURE 4D" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock Text="  •  " FontSize="13" Foreground="{DynamicResource TextSubtleBrush}"/>
+                    <TextBlock x:Name="ProjectNameText" Text="Project1" FontSize="13" Foreground="{DynamicResource TextSubtleBrush}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <TextBlock Text="Level " Foreground="{DynamicResource TextSubtleBrush}" VerticalAlignment="Center" FontSize="11"/>
+                    <ComboBox x:Name="LevelBox" Width="130" Height="22" FontSize="11" SelectionChanged="LevelBox_SelectionChanged"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ============================ RIBBON ============================ -->
+        <TabControl Grid.Row="1" x:Name="Ribbon" AutomationProperties.Name="Ribbon"
+                    Style="{StaticResource RibbonTabControl}" SelectedIndex="1">
+            <TabItem Header="_Files" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Project" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="NEW" ToolTip="New project" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="FileNew" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="New" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="OPEN" ToolTip="Open a project (.a4d)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="FileOpen" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Open" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SAVE" ToolTip="Save the project" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="FileSave" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Save" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SAVEAS" ToolTip="Save under a new name" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="FileSaveAs" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Save As" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SAMPLE" ToolTip="Open the sample house" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRoof" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Sample" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Export" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="EXPORTGLB" ToolTip="Export a binary glTF (.glb) with PBR materials, lights and BIM properties" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="FileExport" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="glTF" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="EXPORTOBJ" ToolTip="Export Wavefront OBJ + MTL" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="FileExport" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="OBJ" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="EXPORTIFC" ToolTip="Export IFC4 (STEP) with spatial structure, openings and property sets" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchIfc" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="IFC4" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="_Architecture" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Build" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WALL" ToolTip="Draw walls: click points, Esc to finish" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchWall" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Wall" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DOOR" ToolTip="Place a door in a wall" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchDoor" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Door" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WINDOW" ToolTip="Place a window in a wall" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchWindow" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Window" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="COMPONENT" ToolTip="Place any family" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchComponent" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Component" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="COLUMN" ToolTip="Place a column" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchColumn" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Column" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Openings" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="OPENINGCREATOR" ToolTip="Door and window creator: design a parametric door or window from presets, or edit the selected one" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchOpeningCreator" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Creator" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CAPTURE" ToolTip="Capture a door or window from the scan: click its wall, then two corners on the scan" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCapture" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Capture" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Enclose" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="FLOOR" ToolTip="Floor by rectangle" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchFloor" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Floor" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CEILING" ToolTip="Ceiling by rectangle" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCeiling" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Ceiling" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROOF" ToolTip="Roof by rectangle (shape and pitch in Properties). ROOFWALLS roofs the outline of the walls; grips reshape it to any outline." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRoof" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Roof" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Circulation" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="STAIR" ToolTip="Stair: click the start, then the direction of travel" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchStair" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Stair" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Room" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROOM" ToolTip="Room: click inside a space enclosed by walls (ROOMRECT draws one by corners)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRoom" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Room" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROOMSCHEDULE" ToolTip="Room finish schedule" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Rooms" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Modify" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="MOVE" ToolTip="Move the selection by a base point and a destination, or a typed distance (MV)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchMove" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Move" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="COPY" ToolTip="Copy the selection; each click makes another copy (CO)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCopy" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Copy" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROTATE" ToolTip="Rotate the selection about a picked centre, or by a typed angle (RO)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRotate" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Rotate" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="MIRROR" ToolTip="Mirror a copy of the selection about an axis by two points; MIRROR MOVE mirrors in place (MM)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchMirror" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Mirror" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ALIGN" ToolTip="Bring a line of an element onto a parallel reference line (AL)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchAlign" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Align" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ARRAY" ToolTip="Copy the selection into an evenly spaced row (ARRAY n)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchArray" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Array" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SNAP" ToolTip="Turn object snaps on or off (F3). Shift holds 0/90° while picking." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="SnapObject" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Snap" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Datum" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="LEVEL" ToolTip="Add a level above the highest" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchLevel" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Level" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="GRID" ToolTip="Grid line by two points" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchGrid" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Grid" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="_Structure" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Structure" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SCOLUMN" ToolTip="Place a structural column" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchColumn" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Column" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="BEAM" ToolTip="Beam by two points" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchBeam" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Beam" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="S_ystems" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Lighting" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="LIGHT" ToolTip="Place a lighting fixture" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchLight" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Fixture" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="LIGHTSCHEDULE" ToolTip="Lighting fixture schedule with power density" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Schedule" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Plumbing" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLUMBING" ToolTip="Place a plumbing fixture" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPlumbing" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Fixture" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="_Interiors" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Casework" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CASEWORK" ToolTip="Base cabinet run between two points (wall on your left)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCabinet" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Base Run" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="UPPERS" ToolTip="Wall cabinet run between two points" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCabinet" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Wall Run" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CUTLIST" ToolTip="Casework cut list with sheet estimate" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCutList" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Cut List" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Furniture" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="FURNITURE" ToolTip="Place furniture or equipment" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchFurniture" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Furniture" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CREATOR" ToolTip="Furniture and millwork creator" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchFurnitureCreator" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Creator" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Finishes" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PAINT" ToolTip="Wall areas and paint quantities" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Paint" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="FURNSCHEDULE" ToolTip="Furniture and equipment schedule" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="FF&amp;E" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="As-_Built" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Point Cloud" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CLOUD" ToolTip="Load a scan (LAS, XYZ, PTS) for tracing" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="CloudImport" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Import" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CLOUDCLEAR" ToolTip="Hide the scan" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="CloudRemove" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Clear" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Extract" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="FITWALL" ToolTip="Fit an existing wall to the scan: click two points along its face" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchFitWall" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Fit Wall" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="_Render" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Render" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="RENDER" ToolTip="Photoreal render with Blender Cycles" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRender" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Render" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SUN" ToolTip="Sun position from site, date and time" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSun" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Sun" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Exchange" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="EXPORTGLB" ToolTip="For Twinmotion, Enscape, Unreal, Blender, three.js" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="FileExport" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="glTF" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="_View" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Views" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLAN" ToolTip="Floor plan of the current level" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ViewPlan" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Plan" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="3D" ToolTip="Shaded 3D view" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ViewIso" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="3D" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ZOOMEXT" ToolTip="Zoom to the whole model" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ZoomExtents" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Extents" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Sheets" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SHEET" ToolTip="New drawing sheet with a title block" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSheet" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Sheet" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SHEETSET" ToolTip="A plan sheet per storey and a schedule sheet" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSheetSet" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Sheet Set" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLACEVIEW" ToolTip="Place the current level's plan on the open sheet" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPlaceView" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Place Plan" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLACESCHEDULE" ToolTip="Place a schedule on the open sheet (PLACESCHEDULE doors|windows|rooms|lighting|furniture)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Place Sched." TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="EXPORTPDF" ToolTip="Print every sheet to one PDF" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPdf" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="PDF" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Schedules" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DOORSCHEDULE" ToolTip="Door schedule" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Doors" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WINDOWSCHEDULE" ToolTip="Window schedule" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Windows" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="_Collaborate" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Civil Survey 4D" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="LINKCIVIL" ToolTip="Link a Civil Survey 4D drawing (read only)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCivilLink" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Link" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="REFRESHCIVIL" ToolTip="Re-read linked drawings that changed" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="Regen" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Refresh" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PUBLISHCIVIL" ToolTip="Publish footprint, floors and utility ports for Civil Survey 4D" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPublish" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Publish" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="History" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="AUDIT" ToolTip="Who changed what, by revision" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="Audit" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Audit" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="_Help" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Help" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="COMMANDS" ToolTip="List every command" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="Recent" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Commands" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ABOUT" ToolTip="About Architecture 4D" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRoof" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="About" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+
+        <!-- ============================ MAIN AREA ============================ -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="240"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="300"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Project browser -->
+            <DockPanel Grid.Column="0" Background="{DynamicResource PanelBrush}">
+                <Border DockPanel.Dock="Top" Style="{StaticResource PanelHeader}">
+                    <TextBlock Text="PROJECT BROWSER" Foreground="{DynamicResource TextBrush}" FontSize="11" FontWeight="SemiBold" Margin="8,4"/>
+                </Border>
+                <TreeView x:Name="Browser" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextBrush}"
+                          MouseDoubleClick="Browser_DoubleClick"/>
+            </DockPanel>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{DynamicResource BorderStrongBrush}"/>
+
+            <!-- Views -->
+            <TabControl Grid.Column="2" x:Name="ViewTabs" Background="{DynamicResource ViewportBrush}" BorderThickness="0" Padding="0"
+                        SelectionChanged="ViewTabs_SelectionChanged">
+                <TabItem Header="Plan">
+                    <views:PlanView x:Name="Plan"/>
+                </TabItem>
+                <TabItem Header="3D">
+                    <views:ModelView x:Name="Model3D"/>
+                </TabItem>
+                <TabItem Header="Sheet" x:Name="SheetTab">
+                    <views:SheetView x:Name="SheetPane"/>
+                </TabItem>
+            </TabControl>
+            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="{DynamicResource BorderStrongBrush}"/>
+
+            <!-- Properties, with the type selector on top as in other BIM tools -->
+            <DockPanel Grid.Column="4" Background="{DynamicResource PanelBrush}">
+                <Border DockPanel.Dock="Top" Style="{StaticResource PanelHeader}">
+                    <TextBlock Text="PROPERTIES" Foreground="{DynamicResource TextBrush}" FontSize="11" FontWeight="SemiBold" Margin="8,4"/>
+                </Border>
+                <StackPanel DockPanel.Dock="Top" Margin="8,6">
+                    <TextBlock x:Name="TypeLabel" Text="Type" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11"/>
+                    <ComboBox x:Name="TypeSelector" Margin="0,2,0,0" FontSize="11" IsEditable="False"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="PropertiesPanel" Margin="8,4"/>
+                </ScrollViewer>
+            </DockPanel>
+
+            <!-- Command line -->
+            <Border Grid.Row="1" Grid.ColumnSpan="5" Background="{DynamicResource ConsoleBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <TextBox x:Name="CommandLine" DockPanel.Dock="Bottom" Background="Transparent" BorderThickness="0"
+                             Foreground="{DynamicResource TextBrush}" CaretBrush="{DynamicResource TextBrush}"
+                             FontFamily="Consolas" FontSize="12" Margin="6,2,6,4" KeyDown="CommandLine_KeyDown"/>
+                    <TextBox x:Name="History" Height="72" IsReadOnly="True" Background="Transparent" BorderThickness="0"
+                             Foreground="{DynamicResource TextSubtleBrush}" FontFamily="Consolas" FontSize="11"
+                             VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="6,4,6,0"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ============================ STATUS BAR ============================ -->
+        <Border Grid.Row="3" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Height="24">
+            <DockPanel Margin="8,0">
+                <TextBlock x:Name="CoordText" DockPanel.Dock="Right" Foreground="{DynamicResource TextSubtleBrush}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center"/>
+                <TextBlock x:Name="StatusText" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" VerticalAlignment="Center" Text="Ready"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

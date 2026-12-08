@@ -1,0 +1,86 @@
+{
+  "name": "Column - Rectangular",
+  "category": "Columns",
+  "description": "Rectangular concrete column from its level to the level above.",
+  "tags": [
+    "column",
+    "concrete",
+    "structural"
+  ],
+  "parameters": [
+    {
+      "name": "b",
+      "kind": "Length",
+      "isType": true,
+      "default": "12\"",
+      "description": "width"
+    },
+    {
+      "name": "h",
+      "kind": "Length",
+      "isType": true,
+      "default": "12\"",
+      "description": "depth"
+    },
+    {
+      "name": "Top Offset",
+      "kind": "Length",
+      "default": "0",
+      "group": "Constraints"
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "formula": "LevelHeight + [Top Offset]",
+      "group": "Constraints"
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Concrete",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "12\" x 12\"": {},
+    "16\" x 16\"": {
+      "b": "16\"",
+      "h": "16\""
+    },
+    "24\" x 24\"": {
+      "b": "24\"",
+      "h": "24\""
+    },
+    "12\" x 24\"": {
+      "b": "12\"",
+      "h": "24\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Column",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-b/2",
+      "y": "-h/2",
+      "z": "0",
+      "sx": "b",
+      "sy": "h",
+      "sz": "Height"
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-b/2",
+      "y": "-h/2",
+      "sx": "b",
+      "sy": "h",
+      "style": "Cut"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The building model: geometry, parameters and formulas, families, walls/openings/roofs,
+    casework and furniture, schedules, Civil Survey 4D interchange and export.
+
+    Plain net8.0 with no WPF so it builds and tests on any machine (CI, Linux, a render farm)
+    and so the arithmetic can later move into a kernel shared with Civil Survey 4D.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Architecture4D.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Library\families\*.json" LogicalName="families/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

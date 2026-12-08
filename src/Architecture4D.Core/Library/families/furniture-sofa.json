@@ -1,0 +1,190 @@
+{
+  "name": "Furniture - Sofa",
+  "category": "Furniture",
+  "description": "Sofa with seat cushions that multiply with the length. Front at -Y.",
+  "tags": [
+    "sofa",
+    "couch",
+    "seating",
+    "living",
+    "furniture"
+  ],
+  "parameters": [
+    {
+      "name": "Length",
+      "kind": "Length",
+      "isType": true,
+      "default": "84\"",
+      "min": 3.0
+    },
+    {
+      "name": "Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "38\""
+    },
+    {
+      "name": "Seat Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "18\""
+    },
+    {
+      "name": "Back Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "32\""
+    },
+    {
+      "name": "Arm Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "6\""
+    },
+    {
+      "name": "Arm Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "25\""
+    },
+    {
+      "name": "Has Arms",
+      "kind": "Boolean",
+      "isType": true,
+      "default": "true",
+      "group": "Construction"
+    },
+    {
+      "name": "Cushions",
+      "kind": "Integer",
+      "formula": "max(1, round((Length - 2*[Arm Width]) / 28\"))",
+      "group": "Construction"
+    },
+    {
+      "name": "Fabric",
+      "kind": "Material",
+      "isType": true,
+      "default": "Fabric - Slate",
+      "group": "Materials"
+    },
+    {
+      "name": "Leg Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Walnut",
+      "group": "Materials"
+    },
+    {
+      "name": "Inner",
+      "kind": "Length",
+      "formula": "Length - if([Has Arms], 2*[Arm Width], 0)",
+      "group": "Construction"
+    }
+  ],
+  "types": {
+    "84\" Three Seat": {},
+    "96\" Four Seat": {
+      "Length": "96\""
+    },
+    "64\" Loveseat": {
+      "Length": "64\""
+    },
+    "84\" Armless Cognac": {
+      "Has Arms": "false",
+      "Fabric": "Leather - Cognac"
+    }
+  },
+  "parts": [
+    {
+      "name": "Leg",
+      "shape": "box",
+      "material": "=Leg Material",
+      "x": "-Length/2 + 2\" + mod(i,2)*(Length - 6\")",
+      "y": "-Depth/2 + 2\" + rounddown(i/2)*(Depth - 6\")",
+      "z": "0",
+      "sx": "2\"",
+      "sy": "2\"",
+      "sz": "4\"",
+      "repeat": "4"
+    },
+    {
+      "name": "Base",
+      "shape": "box",
+      "material": "=Fabric",
+      "x": "-Length/2",
+      "y": "-Depth/2",
+      "z": "4\"",
+      "sx": "Length",
+      "sy": "Depth",
+      "sz": "[Seat Height] - 8\""
+    },
+    {
+      "name": "Seat Cushion",
+      "shape": "box",
+      "material": "=Fabric",
+      "x": "-[Inner]/2 + i*[Inner]/Cushions + 1/4\"",
+      "y": "-Depth/2",
+      "z": "[Seat Height] - 4\"",
+      "sx": "[Inner]/Cushions - 1/2\"",
+      "sy": "Depth - 8\"",
+      "sz": "4\"",
+      "repeat": "Cushions"
+    },
+    {
+      "name": "Back",
+      "shape": "box",
+      "material": "=Fabric",
+      "x": "-Length/2",
+      "y": "Depth/2 - 8\"",
+      "z": "[Seat Height] - 4\"",
+      "sx": "Length",
+      "sy": "8\"",
+      "sz": "[Back Height] - [Seat Height] + 4\""
+    },
+    {
+      "name": "Arm",
+      "shape": "box",
+      "material": "=Fabric",
+      "x": "-Length/2",
+      "y": "-Depth/2",
+      "z": "4\"",
+      "sx": "[Arm Width]",
+      "sy": "Depth",
+      "sz": "[Arm Height] - 4\"",
+      "visible": "[Has Arms]"
+    },
+    {
+      "name": "Arm",
+      "shape": "box",
+      "material": "=Fabric",
+      "x": "Length/2 - [Arm Width]",
+      "y": "-Depth/2",
+      "z": "4\"",
+      "sx": "[Arm Width]",
+      "sy": "Depth",
+      "sz": "[Arm Height] - 4\"",
+      "visible": "[Has Arms]"
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-Length/2",
+      "y": "-Depth/2",
+      "sx": "Length",
+      "sy": "Depth",
+      "style": "Projection"
+    },
+    {
+      "type": "line",
+      "x1": "-Length/2",
+      "y1": "Depth/2 - 8\"",
+      "x2": "Length/2",
+      "y2": "Depth/2 - 8\"",
+      "style": "Projection"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

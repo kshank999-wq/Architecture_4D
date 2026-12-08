@@ -1,0 +1,92 @@
+{
+  "name": "Appliance - Refrigerator",
+  "category": "SpecialtyEquipment",
+  "description": "French-door refrigerator; front at -Y.",
+  "tags": [
+    "refrigerator",
+    "fridge",
+    "kitchen",
+    "appliance"
+  ],
+  "manufacturer": "Generic",
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "36\""
+    },
+    {
+      "name": "Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "30\""
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "70\""
+    },
+    {
+      "name": "Finish",
+      "kind": "Material",
+      "isType": true,
+      "default": "Stainless Steel",
+      "group": "Materials"
+    },
+    {
+      "name": "Utility Service",
+      "kind": "Text",
+      "isType": true,
+      "default": "Domestic Cold Water",
+      "group": "Utility"
+    }
+  ],
+  "types": {
+    "36\" French Door": {},
+    "30\" Top Freezer": {
+      "Width": "30\"",
+      "Height": "66\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Cabinet",
+      "shape": "box",
+      "material": "=Finish",
+      "x": "-Width/2",
+      "y": "-Depth/2",
+      "z": "0",
+      "sx": "Width",
+      "sy": "Depth",
+      "sz": "Height"
+    },
+    {
+      "name": "Handle",
+      "shape": "box",
+      "material": "Stainless Steel",
+      "x": "-1 1/2\"",
+      "y": "-Depth/2 - 2\"",
+      "z": "Height*0.45",
+      "sx": "1\"",
+      "sy": "1 1/2\"",
+      "sz": "Height*0.4"
+    },
+    {
+      "name": "Handle",
+      "shape": "box",
+      "material": "Stainless Steel",
+      "x": "1/2\"",
+      "y": "-Depth/2 - 2\"",
+      "z": "Height*0.45",
+      "sx": "1\"",
+      "sy": "1 1/2\"",
+      "sz": "Height*0.4"
+    }
+  ],
+  "frontClearance": "36\"",
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

@@ -1,0 +1,131 @@
+# Architecture 4D
+
+Building design and BIM for architects and interior designers. It is the companion to
+**Civil Survey 4D**:
+
+- **Same workspace.** It uses Civil Survey 4D's workspace: ribbon, command line, panels, theme and
+  icons.
+- **Shared coordinates.** It shares Civil Survey 4D's survey coordinates.
+- **Two-way link.** It reads Civil Survey 4D's site data and publishes the building back to it.
+
+It is built to replace Revit for residential and light-commercial work. This first version is the
+foundation. `docs/ROADMAP.md` lists every requirement in the development spec and how far each one
+has got.
+
+The sample house, exported to glTF and viewed in three.js:
+
+![The sample house](docs/images/sample-house.png)
+![Its ground floor, with the upper floor and roof hidden](docs/images/sample-house-ground-floor.png)
+
+## What it does today
+
+- **Parametric building elements:**
+  - layered walls with mitred corners and T-joins;
+  - doors and windows that cut their host wall;
+  - floors and ceilings;
+  - roofs: flat, shed, gable, hip, mansard and gambrel. Hip and gable roofs work on any outline
+    (L, T, U, bays), with valleys where wings meet; ROOFWALLS roofs the outline of the walls;
+  - stairs, with riser layout and rule warnings;
+  - beams and columns;
+  - rooms, levels and grids. Click inside walls to place a room; it follows the walls when they move.
+- **Family library** of 33 built-in parametric families:
+  - doors and windows;
+  - columns;
+  - light fixtures;
+  - plumbing fixtures;
+  - furniture and appliances.
+
+  Families are JSON with formula-driven geometry (`3'-6"`, `1 1/2"`, `900mm`, `if(...)`). Every
+  family is validated before use.
+- **Furniture and millwork creator.** Make tables, built-ins, media walls and banquettes to any
+  size. They become real families that schedule and export.
+- **Parametric cabinets** with casework runs that fill a wall with standard boxes and a filler.
+  Cut lists include a sheet estimate.
+- **Schedules** as CSV:
+  - doors;
+  - windows;
+  - room finishes;
+  - lighting (with power density);
+  - furniture and equipment;
+  - casework cut list;
+  - wall paint.
+- **Sheets and PDF.** Drawing sheets (ARCH D, ARCH C, Letter, ISO A1 and others) with a title
+  block. Floor plans go on at a standard scale (1/4" = 1'-0", 1/8" = 1'-0"...), with room tags,
+  door and window marks, grid bubbles and a view title. Door, window and room schedules go on as
+  tables. SHEETSET makes a plan sheet per storey and a schedule sheet. Drag views on the sheet;
+  EXPORTPDF prints every sheet to one vector PDF.
+- **Export:**
+  - IFC4, with storeys, spaces, openings and property sets;
+  - glTF/GLB, with PBR materials, glass, real light fixtures and BIM data;
+  - OBJ.
+- **Photoreal rendering** through Blender Cycles, with a sun computed from the site and date. The
+  glTF also opens in Twinmotion, Unreal, D5, Enscape, KeyShot and others. See `docs/RENDERING.md`.
+- **Civil Survey 4D link:**
+  - link a civil drawing (read only, checksummed);
+  - show its terrain;
+  - publish the footprint, floor elevations and utility ports for the site design.
+- **As-built from scans:**
+  - load LAS or XYZ point clouds;
+  - fit an existing wall to the scan with a measured thickness and a confidence score;
+  - accept it into the model as Existing.
+- **Editing in plan:**
+  - move, copy, rotate, mirror, align and array the selection (MOVE, COPY, ROTATE, MIRROR, ALIGN,
+    ARRAY, or MV, CO, RO, MM, AL), each as one undo step;
+  - mirror keeps a mirrored copy by default (MIRROR MOVE mirrors in place); walls keep their
+    exterior on the mirrored side and doors swap hands;
+  - drag the grips of the selection (or click a grip, then the new point): wall, beam and grid
+    ends, and the corners of floors, ceilings, rooms and roofs. A wall's corner moves with its end
+    and doors stay where they are; an outline that would cross itself is refused;
+  - outlines have a diamond grip mid-edge: drag it to add a corner there. Ctrl+click a corner, or
+    drop it on the corner next to it, to remove it (three corners at least);
+  - an arrow grip just outside each edge slides the whole edge in or out; the corners at its ends
+    move along the neighbouring edges, and the new outline is previewed while dragging;
+  - grid lines can be selected in plan (on the line or its bubble), then renamed, moved, copied,
+    rotated, mirrored, deleted, or spaced by typing into their temporary dimension;
+  - joined walls follow a moved wall, and doors and windows go with their wall or slide along it;
+  - object snaps (endpoint, intersection, midpoint, perpendicular, nearest), 15° polar steps and
+    rounded lengths while picking; Shift holds 0/90°, F3 turns snaps off;
+  - temporary dimensions on the selection: click a value and type a new one to move the element;
+  - typed distances, lengths and angles on the command line while a tool waits for a pick.
+- **Transactions:** every edit is undoable, revisioned and audited. Only what changed is rebuilt.
+
+## Projects
+
+| Project | What it is | Runs on |
+|---|---|---|
+| `src/Architecture4D.Core` | The building model, families, exporters, civil link, as-built, rendering bridge | .NET 8, any OS |
+| `src/Architecture4D.Cli` | `a4d`, the command line | .NET 8, any OS |
+| `src/Architecture4D.App` | The desktop program (WPF) | Windows |
+| `tests/Architecture4D.CoreTests` | 173 checks on the core | .NET 8, any OS |
+
+## Build and run
+
+```
+dotnet build Architecture4D.sln
+dotnet run --project tests/Architecture4D.CoreTests
+dotnet run --project src/Architecture4D.App              # Windows
+```
+
+The command line:
+
+```
+a4d sample house.a4d
+a4d info house.a4d
+a4d export house.a4d house.ifc        # or .glb, .obj
+a4d schedules house.a4d schedules/
+a4d sheets house.a4d house.pdf      # --size letter, --save
+a4d link-civil house.a4d site.cs4d
+a4d publish-civil house.a4d
+a4d render house.a4d house.png --samples 256
+a4d fit-wall scan.las 1,0,1 10,0,1.5 5,0,8
+```
+
+## Documents
+
+- `docs/Architecture 4D Development Spec v1.0.docx`: the development spec
+- `docs/ROADMAP.md`: requirement-by-requirement status, and what comes next
+- `docs/ARCHITECTURE.md`: structure, what was reused from Civil Survey 4D, units and axes, the civil link
+- `docs/RENDERING.md`: rendering with Blender Cycles and other renderers
+
+Rule checks such as stair limits use sample values that are labelled "not verified".
+Architecture 4D never claims that a design complies with a building code.

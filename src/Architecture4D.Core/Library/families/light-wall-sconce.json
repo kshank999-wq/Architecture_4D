@@ -1,0 +1,131 @@
+{
+  "name": "Light - Wall Sconce",
+  "category": "LightingFixtures",
+  "description": "Wall-mounted up/down sconce; place on the wall face at mounting height, facing into the room (+Y).",
+  "tags": [
+    "light",
+    "sconce",
+    "wall",
+    "decorative"
+  ],
+  "parameters": [
+    {
+      "name": "Type Mark",
+      "kind": "Text",
+      "isType": true,
+      "default": "S",
+      "group": "Identity"
+    },
+    {
+      "name": "Lumens",
+      "kind": "Number",
+      "isType": true,
+      "default": "600",
+      "group": "Photometrics",
+      "min": 0
+    },
+    {
+      "name": "Watts",
+      "kind": "Number",
+      "isType": true,
+      "default": "8",
+      "group": "Electrical",
+      "min": 0
+    },
+    {
+      "name": "CCT",
+      "kind": "Number",
+      "isType": true,
+      "default": "2700",
+      "group": "Photometrics",
+      "min": 1500,
+      "max": 10000
+    },
+    {
+      "name": "Beam Angle",
+      "kind": "Angle",
+      "isType": true,
+      "default": "300",
+      "group": "Photometrics",
+      "min": 1,
+      "max": 360
+    },
+    {
+      "name": "Efficacy",
+      "kind": "Number",
+      "formula": "Lumens / max(Watts, 0.001)",
+      "group": "Photometrics"
+    },
+    {
+      "name": "Finish",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Shade Diameter",
+      "kind": "Length",
+      "isType": true,
+      "default": "5\""
+    },
+    {
+      "name": "Shade Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Brass",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "Brass Cylinder": {},
+    "Black Cylinder": {
+      "Shade Material": "Aluminum - Anodized Black"
+    }
+  },
+  "parts": [
+    {
+      "name": "Backplate",
+      "shape": "box",
+      "material": "=Finish",
+      "x": "-2 1/2\"",
+      "y": "0",
+      "z": "-2 1/2\"",
+      "sx": "5\"",
+      "sy": "3/4\"",
+      "sz": "5\""
+    },
+    {
+      "name": "Arm",
+      "shape": "cylinder",
+      "material": "=Shade Material",
+      "x": "0",
+      "y": "0",
+      "z": "0",
+      "radius": "3/8\"",
+      "height": "[Shade Diameter]/2 + 2\"",
+      "axis": "y"
+    },
+    {
+      "name": "Shade",
+      "shape": "cylinder",
+      "material": "=Shade Material",
+      "x": "0",
+      "y": "[Shade Diameter]/2 + 2\"",
+      "z": "-4\"",
+      "radius": "[Shade Diameter]/2",
+      "height": "8\""
+    }
+  ],
+  "light": {
+    "lumens": "Lumens",
+    "cct": "CCT",
+    "beamAngle": "[Beam Angle]",
+    "shape": "Point",
+    "y": "[Shade Diameter]/2 + 2\"",
+    "z": "0"
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

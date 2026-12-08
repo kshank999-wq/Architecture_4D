@@ -1,0 +1,215 @@
+using Architecture4D.Core.AsBuilt;
+using Architecture4D.Core.Export;
+using Architecture4D.Core.Families;
+using Architecture4D.Core.Interop;
+using Architecture4D.Core.Model;
+using Architecture4D.Core.Render;
+using Architecture4D.Core.Schedules;
+using Architecture4D.Core.Sheets;
+
+const string Usage = """
+    a4d — Architecture 4D command line
+
+      a4d sample <out.a4d>                         write the sample house
+      a4d info <project.a4d>                       levels, element counts, warnings
+      a4d export <project.a4d> <out.glb|.gltf|.obj|.ifc>
+      a4d sheets <project.a4d> <out.pdf> [--size NAME] [--save]
+                                                   print the sheets to PDF; with none, a plan sheet
+                                                   per storey and a schedule sheet (--save keeps them)
+      a4d schedules <project.a4d> [folder]         door, window, room, lighting, furniture, cut list, paint (CSV)
+      a4d families [search]                        the built-in family library
+      a4d link-civil <project.a4d> <drawing.cs4d>  link a Civil Survey 4D drawing (read only)
+      a4d publish-civil <project.a4d> [out.json]   footprint, floors and utility ports for Civil Survey 4D
+      a4d render <project.a4d> <out.png> [--samples N] [--size WxH] [--camera NAME] [--blender PATH]
+      a4d fit-wall <cloud.las|.xyz> x1,y1,z1 x2,y2,z2 x3,y3,z3   propose an as-built wall from three picks
+
+    Lengths are feet. Survey files are never written.
+    """;
+
+try
+{
+    if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Usage); return 0; }
+    switch (args[0])
+    {
+        case "sample":
+        {
+            var doc = new Document(SampleProject.House());
+            doc.Save(Arg(1));
+            Console.WriteLine($"wrote {Arg(1)} ({doc.Project.Elements.Count} elements)");
+            return 0;
+        }
+        case "info":
+        {
+            var doc = Document.Open(Arg(1));
+            var p = doc.Project;
+            Console.WriteLine($"{p.Name}  revision {p.Revision}  units {p.Units}");
+            foreach (var l in p.Levels.OrderBy(l => l.Elevation))
+                Console.WriteLine($"  level {l.Name,-12} {l.Elevation,8:0.###}'  {p.Elements.Count(e => e.LevelId == l.Id)} elements");
+            foreach (var g in p.Elements.GroupBy(e => e.Category).OrderBy(g => g.Key.ToString()))
+                Console.WriteLine($"  {g.Key,-20} {g.Count()}");
+            doc.RegenerateAll();
+            var warnings = doc.All().SelectMany(x => x.geometry.Warnings.Select(w => $"{x.element.Category} {x.element.Name}: {w}")).ToList();
+            Console.WriteLine(warnings.Count == 0 ? "  no warnings" : $"  {warnings.Count} warnings:");
+            foreach (var w in warnings) Console.WriteLine("    " + w);
+            foreach (var l in p.CivilLinks) Console.WriteLine($"  civil link {l.Path} (sha256 {l.Checksum?[..12]}…)");
+            return 0;
+        }
+        case "export":
+        {
+            var doc = Document.Open(Arg(1));
+            string outPath = Arg(2);
+            string ext = Path.GetExtension(outPath).ToLowerInvariant();
+            switch (ext)
+            {
+                case ".glb":
+                    File.WriteAllBytes(outPath, GltfExporter.ToGlb(Scene.From(doc)));
+                    break;
+                case ".obj":
+                {
+                    string mtl = Path.ChangeExtension(Path.GetFileName(outPath), ".mtl");
+                    var (obj, m) = ObjExporter.Write(Scene.From(doc), mtl);
+                    File.WriteAllText(outPath, obj);
+                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outPath))!, mtl), m);
+                    break;
+                }
+                case ".ifc":
+                    File.WriteAllText(outPath, IfcExporter.Export(doc, Environment.UserName));
+                    foreach (var loss in IfcExporter.Losses) Console.WriteLine("  note: " + loss);
+                    break;
+                default:
+                    throw new ArgumentException($"unknown export type '{ext}' (use .glb, .obj or .ifc)");
+            }
+            Console.WriteLine($"wrote {outPath} ({new FileInfo(outPath).Length:N0} bytes)");
+            return 0;
+        }
+        case "sheets":
+        {
+            var doc = Document.Open(Arg(1));
+            string outPath = Arg(2);
+            string size = SheetSize.Standard[0].Name;
+            bool save = false;
+            for (int i = 3; i < args.Length; i++)
+                switch (args[i])
+                {
+                    case "--size": size = SheetSize.Find(args[++i]).Name; break;
+                    case "--save": save = true; break;
+                    default: throw new ArgumentException($"unknown option '{args[i]}'");
+                }
+            if (doc.Project.Sheets.Count == 0)
+            {
+                doc.Edit("sheet set", _ => SheetLayout.DefaultSet(doc, size));
+                if (save) { doc.Save(doc.FilePath!); Console.WriteLine($"added {doc.Project.Sheets.Count} sheets to {doc.FilePath}"); }
+            }
+            var sheets = doc.Project.Sheets.OrderBy(s => s.Number, StringComparer.OrdinalIgnoreCase).ToList();
+            File.WriteAllBytes(outPath, PdfWriter.Write(sheets.Select(s => SheetRenderer.Render(doc, s)), doc.Project.Name));
+            foreach (var sh in sheets)
+            {
+                Console.WriteLine($"  {sh.Number}  {sh.Title}  ({sh.Size}, {sh.Viewports.Count} view(s))");
+                foreach (var issue in SheetLayout.Issues(doc, sh)) Console.WriteLine($"    ! {issue}");
+            }
+            Console.WriteLine($"wrote {outPath} ({new FileInfo(outPath).Length:N0} bytes)");
+            return 0;
+        }
+        case "schedules":
+        {
+            var doc = Document.Open(Arg(1));
+            string dir = args.Length > 2 ? args[2] : ".";
+            Directory.CreateDirectory(dir);
+            var all = new (string file, Schedule s)[]
+            {
+                ("doors.csv", Schedules.Openings(doc, Category.Doors)),
+                ("windows.csv", Schedules.Openings(doc, Category.Windows)),
+                ("rooms.csv", Schedules.Rooms(doc)),
+                ("lighting.csv", Schedules.Lighting(doc)),
+                ("furniture.csv", Schedules.Furniture(doc)),
+                ("casework-cut-list.csv", Schedules.CaseworkCutList(doc)),
+                ("walls-paint.csv", Schedules.WallsAndPaint(doc)),
+            };
+            foreach (var (file, s) in all)
+            {
+                File.WriteAllText(Path.Combine(dir, file), s.ToCsv());
+                Console.WriteLine(s);
+            }
+            return 0;
+        }
+        case "families":
+        {
+            var lib = FamilyLibrary.BuiltIn();
+            var list = args.Length > 1 ? lib.Search(args[1]) : lib.All;
+            foreach (var f in list.OrderBy(f => f.Category.ToString()).ThenBy(f => f.Name))
+                Console.WriteLine($"{f.Category,-18} {f.Name,-34} {string.Join(" | ", f.Types.Keys)}");
+            return 0;
+        }
+        case "link-civil":
+        {
+            var doc = Document.Open(Arg(1));
+            var path = Path.GetFullPath(Arg(2));
+            var data = CivilSurveyReader.Read(path);
+            doc.Edit("link Civil Survey 4D drawing", p =>
+            {
+                p.CivilLinks.RemoveAll(l => string.Equals(l.Path, path, StringComparison.OrdinalIgnoreCase));
+                var link = new CivilLink { Path = path };
+                CivilSurveyReader.Refresh(link);
+                p.CivilLinks.Add(link);
+            });
+            doc.Save();
+            Console.WriteLine($"linked {path}: {data.Points.Count} points, {data.Surfaces.Count} surfaces, {data.Solids.Count} solids");
+            foreach (var n in data.Notes) Console.WriteLine("  note: " + n);
+            return 0;
+        }
+        case "publish-civil":
+        {
+            var doc = Document.Open(Arg(1));
+            var pkg = CoordinationPackage.Build(doc.Project);
+            string outPath = args.Length > 2 ? args[2] : Path.ChangeExtension(Arg(1), ".a4d-civil.json");
+            pkg.Write(outPath);
+            Console.WriteLine($"wrote {outPath}: {pkg.Footprints.Count} footprints, {pkg.FinishedFloors.Count} floors, {pkg.UtilityPorts.Count} utility ports");
+            return 0;
+        }
+        case "render":
+        {
+            var doc = Document.Open(Arg(1));
+            var s = new RenderSettings();
+            string? blender = null;
+            for (int i = 3; i < args.Length; i++)
+                switch (args[i])
+                {
+                    case "--samples": s.Samples = int.Parse(args[++i]); break;
+                    case "--size": var wh = args[++i].Split('x'); s.Width = int.Parse(wh[0]); s.Height = int.Parse(wh[1]); break;
+                    case "--camera": s.Camera = args[++i]; break;
+                    case "--blender": blender = args[++i]; break;
+                    default: throw new ArgumentException($"unknown option {args[i]}");
+                }
+            var engine = new BlenderCyclesEngine(blender);
+            if (engine.BlenderPath == null)
+            {
+                Console.Error.WriteLine("Blender was not found. Install Blender 4.x, or set A4D_BLENDER or pass --blender.");
+                return 2;
+            }
+            var r = await engine.RenderAsync(Scene.From(doc), s, Path.GetFullPath(Arg(2)));
+            Console.WriteLine(r.Success ? $"rendered {r.ImagePath} in {r.Elapsed.TotalSeconds:0}s" : "render failed:\n" + r.Log);
+            return r.Success ? 0 : 1;
+        }
+        case "fit-wall":
+        {
+            var cloud = PointReader.Read(Arg(1));
+            var picks = args.Skip(2).Take(3).Select(a => a.Split(',').Select(double.Parse).ToArray()).Select(v => new Architecture4D.Core.Geometry.Vec3(v[0], v[1], v[2])).ToArray();
+            if (picks.Length != 3) throw new ArgumentException("give three picked points x,y,z");
+            var w = ScanFitting.WallFromPicks(picks[0], picks[1], picks[2], cloud);
+            Console.WriteLine($"face {w.Start} -> {w.End}, height {w.Height:0.###}', thickness {(w.Thickness is { } t ? $"{t * 12:0.##}\"" : "unknown")}, confidence {w.Confidence:P0}");
+            foreach (var n in w.Notes) Console.WriteLine("  " + n);
+            return 0;
+        }
+        default:
+            Console.Error.WriteLine($"unknown command '{args[0]}'\n");
+            Console.Error.WriteLine(Usage);
+            return 1;
+    }
+}
+catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException or FormatException or System.Text.Json.JsonException or UnauthorizedAccessException)
+{
+    Console.Error.WriteLine("a4d: " + e.Message);
+    return 1;
+}
+
+string Arg(int i) => args.Length > i ? args[i] : throw new ArgumentException($"missing argument {i}; run a4d --help");

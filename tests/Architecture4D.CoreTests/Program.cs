@@ -1,0 +1,1352 @@
+using System.Text;
+using System.Text.Json;
+using Architecture4D.Core.AsBuilt;
+using Architecture4D.Core.Editing;
+using Architecture4D.Core.Export;
+using Architecture4D.Core.Families;
+using Architecture4D.Core.Geometry;
+using Architecture4D.Core.Interiors;
+using Architecture4D.Core.Interop;
+using Architecture4D.Core.Model;
+using Architecture4D.Core.Openings;
+using Architecture4D.Core.Parameters;
+using Architecture4D.Core.Render;
+using Architecture4D.Core.Schedules;
+using Architecture4D.Core.Units;
+
+// A plain harness, like Civil Survey 4D's: every check names the requirement it covers, prints what
+// it found, and the process exits non-zero if any failed. Run: dotnet run --project tests/Architecture4D.CoreTests
+
+int passed = 0, failed = 0;
+var failures = new List<string>();
+void Check(string name, bool ok, string detail = "")
+{
+    if (ok) { passed++; Console.WriteLine($"  ok   {name}"); }
+    else { failed++; failures.Add(name + (detail.Length > 0 ? " — " + detail : "")); Console.WriteLine($"  FAIL {name} {detail}"); }
+}
+void Near(string name, double actual, double expected, double tol = 1e-6) =>
+    Check(name, Math.Abs(actual - expected) <= tol, $"expected {expected}, got {actual}");
+void Throws<T>(string name, Action a) where T : Exception
+{
+    try { a(); Check(name, false, "no exception"); }
+    catch (T) { Check(name, true); }
+    catch (Exception e) { Check(name, false, $"threw {e.GetType().Name}: {e.Message}"); }
+}
+void Section(string s) => Console.WriteLine("\n" + s);
+string Tmp(string name) { var d = Path.Combine(Path.GetTempPath(), "a4d-tests"); Directory.CreateDirectory(d); return Path.Combine(d, name); }
+
+// ------------------------------------------------------------------ units
+Section("Units");
+Check("format 10'-6 1/2\"", Length.Format(10 + 6.5 / 12, UnitSystem.Imperial) == "10'-6 1/2\"", Length.Format(10 + 6.5 / 12, UnitSystem.Imperial));
+Check("format 3/4\"", Length.Format(0.75 / 12, UnitSystem.Imperial) == "3/4\"");
+Check("format metric", Length.Format(Length.FromMm(1200), UnitSystem.Metric) == "1200 mm");
+Check("parse 10'-6\"", Length.TryParse("10'-6\"", UnitSystem.Imperial, out var f1) && Math.Abs(f1 - 10.5) < 1e-9);
+Check("parse 10' 6 1/2\"", Length.TryParse("10' 6 1/2\"", UnitSystem.Imperial, out var f2) && Math.Abs(f2 - (10 + 6.5 / 12)) < 1e-9);
+Check("parse 42\"", Length.TryParse("42\"", UnitSystem.Imperial, out var f3) && Math.Abs(f3 - 3.5) < 1e-9);
+Check("parse 1200mm", Length.TryParse("1200mm", UnitSystem.Imperial, out var f4) && Math.Abs(f4 - Length.FromMm(1200)) < 1e-9);
+Check("bare number is mm in metric", Length.TryParse("900", UnitSystem.Metric, out var f5) && Math.Abs(f5 - Length.FromMm(900)) < 1e-9);
+Check("nonsense does not parse", !Length.TryParse("abc", UnitSystem.Imperial, out _));
+
+// ------------------------------------------------------------------ formulas (CORE-03)
+Section("Formulas (CORE-03)");
+double Ev(string f, params (string, object)[] vars)
+{
+    var d = vars.ToDictionary(v => v.Item1, v => v.Item2, StringComparer.OrdinalIgnoreCase);
+    return Formula.Parse(f).EvaluateNumber(n => d.TryGetValue(n, out var v) ? v : null);
+}
+Near("3'-6\" literal", Ev("3'-6\""), 3.5);
+Near("units mix", Ev("1' + 6\" + 152.4mm"), 2.0, 1e-9);
+Near("precedence", Ev("2 + 3 * 4 ^ 2"), 50);
+Near("brackets and names", Ev("[Rough Width] - 2*Frame", ("Rough Width", 3.5), ("Frame", 0.25)), 3.0);
+Near("if()", Ev("if(Width > 3', 2, 1)", ("Width", 4.0)), 2);
+Near("roundup", Ev("roundup(Height / 7\")", ("Height", 10.0)), 18);
+Near("mod and rounddown", Ev("mod(7, 3) + rounddown(7/2)"), 4);
+Near("inch fractions", Ev("1 1/2\" + 3/4\""), 2.25 / 12, 1e-12);
+Near("fraction without a quote is division", Ev("3/4"), 0.75, 1e-12);
+Near("trig in degrees", Ev("sin(30)"), 0.5, 1e-12);
+Check("boolean logic", Formula.ToBool(Formula.Parse("not(a) or (b and c)").Evaluate(n => n switch { "a" => true, "b" => true, "c" => 1.0, _ => null })));
+Throws<FormulaException>("unknown parameter is reported", () => Ev("Nope * 2"));
+Throws<FormulaException>("division by zero is reported", () => Ev("1 / (2 - 2)"));
+Throws<FormulaException>("bad syntax is reported", () => Formula.Parse("2 * (3 + "));
+Check("references", Formula.Parse("[A B] + C * if(D, 1, 2)").References().SetEquals(new[] { "A B", "C", "D" }));
+
+Section("Parameter resolution (CORE-03)");
+var defs = new List<ParameterDef>
+{
+    new("Width", ParamKind.Length, "3'", isType: true),
+    new("Frame", ParamKind.Length, "2\"", isType: true),
+    new("Rough", ParamKind.Length, formula: "Width + 2*Frame"),
+    new("Area", ParamKind.Area, formula: "Rough * Height"),
+    new("Height", ParamKind.Length, "6'-8\"", min: 5, max: 12),
+};
+var r1 = ParameterResolver.Resolve(defs, new Dictionary<string, object?> { ["Width"] = "2'-8\"" }, new Dictionary<string, object?> { ["Height"] = 7.0 });
+Check("resolves without issues", r1.IsValid, string.Join("; ", r1.Issues.Select(i => i.Message)));
+Near("type value used", r1.Num("Width"), 8.0 / 3, 1e-9);
+Near("formula chain", r1.Num("Area"), (8.0 / 3 + 4.0 / 12) * 7, 1e-9);
+var r2 = ParameterResolver.Resolve(defs, null, new Dictionary<string, object?> { ["Width"] = 10.0 });
+Near("instance cannot override a type parameter", r2.Num("Width"), 3);
+var r3 = ParameterResolver.Resolve(defs, null, new Dictionary<string, object?> { ["Height"] = 20.0 });
+Check("out of range is reported", r3.Issues.Any(i => i.Parameter == "Height" && i.Message.Contains("maximum")));
+var cyc = new List<ParameterDef> { new("A", ParamKind.Length, formula: "B + 1"), new("B", ParamKind.Length, formula: "C * 2"), new("C", ParamKind.Length, formula: "A"), new("D", ParamKind.Length, formula: "A + 1") };
+var good = new ResolvedParameters(); good.Values["A"] = 1.0; good.Values["D"] = 2.0;
+var r4 = ParameterResolver.Resolve(cyc, null, null, good);
+Check("circular formula detected", r4.Issues.Any(i => i.Message.StartsWith("circular formula")), string.Join("; ", r4.Issues.Select(i => i.Message)));
+Check("dependent of a cycle is flagged", r4.Issues.Any(i => i.Parameter == "D"));
+Near("last good value kept", r4.Num("A"), 1.0);
+
+// ------------------------------------------------------------------ families (FAM-01/02, LIB-01)
+Section("Family library (FAM-01, FAM-02, LIB-01)");
+var lib = FamilyLibrary.BuiltIn();
+Check("library has 30+ families", lib.All.Count() >= 30, lib.All.Count().ToString());
+foreach (var cat in new[] { Category.Doors, Category.Windows, Category.Columns, Category.LightingFixtures, Category.Furniture, Category.PlumbingFixtures })
+    Check($"library has {cat}", lib.InCategory(cat).Any());
+foreach (var fam in lib.All)
+{
+    var problems = FurnitureCreator.Validate(fam);
+    Check($"family '{fam.Name}' valid in all {fam.Types.Count} types", problems.Count == 0, string.Join("; ", problems.Take(3)));
+}
+Check("search finds by tag", lib.Search("garage").Any(f => f.Name.Contains("Overhead")));
+var dr = lib.Find("Door - Single Flush")!;
+var drp = dr.Resolve("36\" x 80\"", null, new Dictionary<string, object> { ["HostThickness"] = 0.5 });
+Near("door rough width = width + 2 frames + 1/2\"", drp.Num("Rough Width"), 3 + 4.0 / 12 + 0.5 / 12, 1e-9);
+
+Section("Furniture creator (ID-03)");
+var tbl = FurnitureCreator.Table("Custom Table", "84\"", "38\"");
+var tg = new ElementGeometry();
+FamilyGeometry.Build(tbl, tbl.Resolve(null, null), Mat4.Identity, tg, Guid.Empty);
+Near("custom table top volume", tg.Meshes["Wood - Oak"].Volume(), 7 * (38.0 / 12) * (1.25 / 12) + 4 * (2.5 / 12) * (2.5 / 12) * (30 - 1.25) / 12, 1e-6);
+Check("custom table cut list has top and 4 legs", tg.CutList.Count == 5, tg.CutList.Count.ToString());
+var shelving = FurnitureCreator.BuiltIn("Media Wall", bays: 4, shelves: 3);
+var sg = new ElementGeometry();
+FamilyGeometry.Build(shelving, shelving.Resolve(null, null), Mat4.Identity, sg, Guid.Empty);
+Check("built-in shelving: 4 bays x 3 shelves", sg.CutList.Count(c => c.Part == "Shelf") == 12);
+Throws<InvalidOperationException>("invalid family is refused", () =>
+    FurnitureCreator.Start("Broken").Length("A", "1'").Box("X", "Default", "0", "0", "0", "A * Missing", "1", "1").Build());
+var derived = FurnitureCreator.From(lib.Find("Furniture - Sofa")!, "Sofa - Client Custom").Type("110\" Custom", ("Length", "110\"")).Build();
+Check("derived family leaves the original untouched", lib.Find("Furniture - Sofa")!.Types.Count == 4 && derived.Types.ContainsKey("110\" Custom"));
+
+// ------------------------------------------------------------------ geometry
+Section("Geometry");
+var mb = new MeshBuilder();
+mb.AddBox(new Vec3(0, 0, 0), new Vec3(2, 3, 4));
+Near("box volume", mb.Mesh.Volume(), 24);
+Near("box area", mb.Mesh.SurfaceArea(), 2 * (6 + 8 + 12));
+var mir = new MeshBuilder();
+mir.AddBox(new Vec3(0, 0, 0), new Vec3(1, 1, 1), Mat4.Scale(-1, 1, 1));
+bool outward = true;
+for (int i = 0; i < mir.Mesh.Indices.Count; i += 3)
+{
+    var a = mir.Mesh.Positions[mir.Mesh.Indices[i]]; var b = mir.Mesh.Positions[mir.Mesh.Indices[i + 1]]; var c = mir.Mesh.Positions[mir.Mesh.Indices[i + 2]];
+    var n = (b - a).Cross(c - a);
+    if (n.Dot((a + b + c) / 3 - new Vec3(-0.5, 0.5, 0.5)) <= 0) outward = false;
+}
+Check("mirrored solids keep outward faces", outward);
+var lshape = new List<Vec2> { new(0, 0), new(4, 0), new(4, 1), new(1, 1), new(1, 3), new(0, 3) };
+Near("L polygon area", Polygon.Area(lshape), 6);
+var ext = new MeshBuilder(); ext.AddExtrusion(lshape, 0, 2);
+Near("non-convex extrusion volume", ext.Mesh.Volume(), 12, 1e-9);
+
+// ------------------------------------------------------------------ walls (WALL-01/02)
+Section("Walls (WALL-01, WALL-02)");
+{
+    var p = Project.CreateNew();
+    var lvl = p.Levels[0];
+    var w = new Wall { LevelId = lvl.Id, Start = new Vec2(0, 0), End = new Vec2(20, 0), Assembly = "Generic - 8\" Concrete", Height = 10 };
+    p.Elements.Add(w);
+    var doc = new Document(p);
+    var g = doc.Geometry(w);
+    Near("straight wall volume", g.Meshes.Values.Sum(m => m.Volume()), 20 * 10 * (8.0 / 12), 1e-9);
+    doc.Edit("add door", pr =>
+    {
+        var d = FamilyInstance.Create(pr, "Door - Single Flush", "36\" x 80\"");
+        d.LevelId = lvl.Id; d.HostId = w.Id; d.OffsetAlongHost = 10; d.Mark = "1";
+        pr.Elements.Add(d);
+    });
+    var g2 = doc.Geometry(w);
+    double rw = 3 + 4.0 / 12 + 0.5 / 12, rh = 80.0 / 12 + 2.0 / 12 + 0.25 / 12;
+    Near("door cuts the wall (net area)", g2.Quantities["Net Area"], 200 - rw * rh, 1e-9);
+    Near("door cuts the wall (volume)", g2.Meshes.Values.Sum(m => m.Volume()), (200 - rw * rh) * (8.0 / 12), 1e-9);
+
+    // L corner: mitred ends, so total volume = centreline length x thickness x height
+    var p2 = Project.CreateNew();
+    var a = new Wall { LevelId = p2.Levels[0].Id, Start = new Vec2(0, 0), End = new Vec2(0, 12), Assembly = "Generic - 8\" Concrete", Height = 9 };
+    var b = new Wall { LevelId = p2.Levels[0].Id, Start = new Vec2(0, 12), End = new Vec2(16, 12), Assembly = "Generic - 8\" Concrete", Height = 9 };
+    p2.Elements.Add(a); p2.Elements.Add(b);
+    var d2 = new Document(p2);
+    double t = 8.0 / 12;
+    double va = d2.Geometry(a).Meshes.Values.Sum(m => m.Volume()), vb = d2.Geometry(b).Meshes.Values.Sum(m => m.Volume());
+    Near("L corner: no overlap, no gap", va + vb, (12 + 16) * t * 9, 1e-6);
+    Check("L corner: no warnings", d2.Geometry(a).Warnings.Count == 0 && d2.Geometry(b).Warnings.Count == 0);
+    // T: partition stops at the face of the wall it meets
+    var c = new Wall { LevelId = p2.Levels[0].Id, Start = new Vec2(8, 0), End = new Vec2(8, 12), Assembly = "Interior - 2x4 Partition", Height = 9 };
+    d2.Edit("partition", pr => pr.Elements.Add(c));
+    double tc = 4.5 / 12;
+    Near("T join: partition stops at the face", d2.Geometry(c).Meshes.Values.Sum(m => m.Volume()), (12 - t / 2) * tc * 9, 1e-6);
+    var e = new Wall { LevelId = p2.Levels[0].Id, Start = new Vec2(0, 12), End = new Vec2(-10, 12), Assembly = "Generic - 8\" Concrete", Height = 9 };
+    d2.Edit("third wall at the corner", pr => pr.Elements.Add(e));
+    Check("3-way corner warns instead of guessing", d2.Geometry(a).Warnings.Any(x => x.Contains("walls meet")) || d2.Geometry(b).Warnings.Any(x => x.Contains("walls meet")),
+          string.Join(";", d2.Geometry(a).Warnings.Concat(d2.Geometry(b).Warnings)));
+}
+
+// ------------------------------------------------------------------ roofs, stairs, rooms
+Section("Roofs, stairs, rooms (ROOF-01, BLD-04, ID-01)");
+{
+    var p = Project.CreateNew();
+    var fp = new List<Vec2> { new(0, 0), new(30, 0), new(30, 20), new(0, 20) };
+    var hip = new Roof { LevelId = p.Levels[0].Id, Footprint = fp, Shape = RoofShape.Hip, Pitch = 6, Overhang = 0, Assembly = "Roof - Standing Seam Metal" };
+    var gable = new Roof { LevelId = p.Levels[0].Id, Footprint = fp, Shape = RoofShape.Gable, Pitch = 12, Overhang = 1 };
+    p.Elements.Add(hip); p.Elements.Add(gable);
+    var doc = new Document(p);
+    var gh = doc.Geometry(hip);
+    Near("hip ridge = half width x slope", gh.Quantities["Ridge Height"], 10 * 0.5, 1e-9);
+    Near("hip roof area = footprint / cos(pitch)", gh.Quantities["Roof Area"], 600 / Math.Cos(Math.Atan(0.5)), 1e-6);
+    Near("gable ridge", doc.Geometry(gable).Quantities["Ridge Height"], 10, 1e-9);
+    foreach (var shape in Enum.GetValues<RoofShape>())
+    {
+        var rf = new Roof { LevelId = p.Levels[0].Id, Footprint = fp, Shape = shape, Pitch = 8 };
+        var rg = rf.Generate(new RegenContext(p));
+        Check($"{shape} roof builds", rg.Meshes.Values.Sum(m => m.Volume()) > 1 && rg.Warnings.Count == 0, string.Join(";", rg.Warnings));
+    }
+    var stair = new Stair { LevelId = p.Levels[0].Id, TopLevelId = p.Levels[1].Id };
+    var (n, riser, _) = stair.Layout(p);
+    Check("stair: 10' rise at 7 3/4\" max gives 16 risers of 7 1/2\"", n == 16 && Math.Abs(riser - 7.5 / 12) < 1e-9, $"{n} @ {riser * 12}");
+    var steep = new Stair { LevelId = p.Levels[0].Id, TopLevelId = p.Levels[1].Id, Tread = 9.0 / 12 };
+    Check("stair rule violation is reported with its source", steep.Generate(new RegenContext(p)).Warnings.Any(w => w.Contains("tread") && w.Contains("not verified")));
+    var room = new Room { LevelId = p.Levels[0].Id, Boundary = fp, Height = 9 };
+    var room2 = new Room { LevelId = p.Levels[0].Id, Boundary = new List<Vec2> { new(5, 5), new(10, 5), new(10, 10), new(5, 10) } };
+    p.Elements.Add(room); p.Elements.Add(room2);
+    var rgm = new Document(p).Geometry(room2);
+    Check("overlapping rooms are flagged", rgm.Warnings.Any(w => w.Contains("overlaps")));
+}
+
+// ------------------------------------------------------------------ casework (ID-03, QTO-03)
+Section("Casework (ID-03, QTO-03)");
+{
+    var (ws, filler) = CaseworkLayout.Fill(10 + 2.0 / 12);
+    Check("10'-2\" run fills with standard boxes and a 2\" filler", Math.Abs(ws.Sum() + filler - (10 + 2.0 / 12)) < 1e-9 && Math.Abs(filler - 2.0 / 12) < 1e-9, string.Join(",", ws.Select(x => x * 12)));
+    var p = Project.CreateNew();
+    var cab = Cabinet.Standard(CabinetKind.Base, 3);
+    cab.LevelId = p.Levels[0].Id;
+    p.Elements.Add(cab);
+    var g = new Document(p).Geometry(cab);
+    Check("base cabinet: 2 sides, bottom, back, kick, 2 stretchers", new[] { "Side", "Bottom", "Back", "Toe Kick", "Stretcher" }.All(x => g.CutList.Any(c => c.Part == x)) && g.CutList.Count(c => c.Part == "Side") == 2);
+    Check("base cabinet has a countertop", g.Meshes.ContainsKey("Quartz - White"));
+    Check("two doors and one drawer have pulls", g.Quantities["Pulls"] == 3, g.Quantities["Pulls"].ToString());
+    var side = g.CutList.First(c => c.Part == "Side");
+    Near("side panel is full height x depth x 3/4\"", side.Length * side.Width * side.Thickness, (34.5 / 12) * 2 * (0.75 / 12), 1e-9);
+}
+
+// ------------------------------------------------------------------ document, undo, change sets (SYNC-01/03)
+Section("Transactions, undo, dependencies (CORE-03, SYNC-01, SYNC-03)");
+{
+    var p = SampleProject.House();
+    var doc = new Document(p);
+    int built = doc.RegenerateAll();
+    Check("sample house regenerates", built == p.Elements.Count, $"{built}/{p.Elements.Count}");
+    var warnings = doc.All().SelectMany(x => x.geometry.Warnings.Select(w => $"{x.element}: {w}")).ToList();
+    Check("sample house has no warnings", warnings.Count == 0, string.Join(" | ", warnings.Take(5)));
+    var door = p.Elements.OfType<FamilyInstance>().First(f => f.Mark == "101");
+    long rev = p.Revision;
+    var cs = doc.Edit("widen door", pr => pr.Find<FamilyInstance>(door.Id)!.TypeName = "36\" x 84\" (20 min)");
+    Check("change set names the door only", cs.Modified.SequenceEqual(new[] { door.Id }) && cs.Added.Count == 0 && cs.Removed.Count == 0);
+    Check("revision advanced", doc.Project.Revision == rev + 1);
+    var deps = doc.Dependents(new[] { door.Id });
+    Check("door change reaches its host wall", deps.Contains(door.HostId!.Value));
+    Check("but not unrelated walls", !deps.Contains(p.Elements.OfType<Wall>().Last().Id));
+    int rebuilt = doc.RegenerateAll();
+    Check("only the door and its wall regenerate", rebuilt == 2, rebuilt.ToString());
+    var cs2 = doc.Undo()!;
+    Check("undo restores the type", doc.Project.Find<FamilyInstance>(door.Id)!.TypeName == "36\" x 80\"");
+    Check("undo is a new revision, not a rewind", doc.Project.Revision == rev + 2 && cs2.Modified.Contains(door.Id));
+    doc.Redo();
+    Check("redo", doc.Project.Find<FamilyInstance>(door.Id)!.TypeName == "36\" x 84\" (20 min)");
+    int before = doc.Project.Elements.Count;
+    Throws<InvalidOperationException>("failing edit throws", () => doc.Edit("bad", pr => { pr.Elements.Clear(); throw new InvalidOperationException("boom"); }));
+    Check("failed edit rolled back", doc.Project.Elements.Count == before);
+
+    var path = Tmp("house.a4d");
+    doc.Save(path);
+    var back = Document.Open(path);
+    Check("save/load keeps every element and id", back.Project.Elements.Select(e => e.Id).SequenceEqual(doc.Project.Elements.Select(e => e.Id)));
+    double v1 = doc.All().Sum(x => x.geometry.Meshes.Values.Sum(m => m.Volume()));
+    double v2 = back.All().Sum(x => x.geometry.Meshes.Values.Sum(m => m.Volume()));
+    Near("save/load regenerates identical geometry", v2, v1, 1e-6);
+    Check("unchanged element hashes are stable", doc.Project.Elements.Zip(back.Project.Elements).All(z => Project.Hash(z.First) == Project.Hash(z.Second)));
+}
+
+// ------------------------------------------------------------------ schedules & quantities (SCH-01, QTO-02)
+Section("Schedules and quantities (SCH-01, QTO-02)");
+{
+    var doc = new Document(SampleProject.House());
+    var doors = Schedules.Openings(doc, Category.Doors);
+    Check("door schedule lists 4 doors", doors.Rows.Count == 4, doors.Rows.Count.ToString());
+    Check("window schedule lists 8 windows", Schedules.Openings(doc, Category.Windows).Rows.Count == 8);
+    var lights = Schedules.Lighting(doc);
+    Check("lighting schedule groups by type and reports LPD", lights.Rows.Count >= 4 && lights.Totals.Any(t => t.StartsWith("LPD")), lights.ToString());
+    var cut = Schedules.CaseworkCutList(doc);
+    Check("cut list has rows and sheet estimates", cut.Rows.Count > 5 && cut.Totals.Count > 0);
+    Near("paint: 1000 SF, 2 coats, 350 SF/gal, 10% waste -> 7 gal", Schedules.PaintGallons(1000, 2, 350, 0.10), 7);
+    Check("CSV export", Schedules.Rooms(doc).ToCsv().Split('\n')[0].StartsWith("Number,Name,Level,Area"));
+}
+
+// ------------------------------------------------------------------ export (XCH-01/02, VIS-01)
+Section("Export (XCH-01, XCH-02, VIS-01)");
+{
+    var doc = new Document(SampleProject.House());
+    var scene = Scene.From(doc);
+    var glb = GltfExporter.ToGlb(scene);
+    Check("GLB magic and version", BitConverter.ToUInt32(glb, 0) == 0x46546C67 && BitConverter.ToUInt32(glb, 4) == 2);
+    Check("GLB length field matches", BitConverter.ToUInt32(glb, 8) == glb.Length);
+    int jsonLen = (int)BitConverter.ToUInt32(glb, 12);
+    using var gj = JsonDocument.Parse(Encoding.UTF8.GetString(glb, 20, jsonLen));
+    var root = gj.RootElement;
+    Check("GLB has a node per solid element plus lights and cameras", root.GetProperty("nodes").GetArrayLength() == scene.Objects.Count + scene.Lights.Count + scene.Cameras.Count);
+    Check("GLB carries lights (KHR_lights_punctual)", root.GetProperty("extensions").GetProperty("KHR_lights_punctual").GetProperty("lights").GetArrayLength() == scene.Lights.Count && scene.Lights.Count >= 10);
+    Check("GLB glass uses transmission", root.GetProperty("extensionsUsed").EnumerateArray().Any(e => e.GetString() == "KHR_materials_transmission"));
+    Check("GLB nodes keep BIM ids", root.GetProperty("nodes")[0].GetProperty("extras").TryGetProperty("a4d:id", out _));
+    File.WriteAllBytes(Tmp("house.glb"), glb);
+
+    var (obj, mtl) = ObjExporter.Write(scene, "house.mtl");
+    Check("OBJ has faces and materials", obj.Contains("\nf ") && mtl.Contains("newmtl Glass"));
+
+    var ifc = IfcExporter.Export(doc);
+    File.WriteAllText(Tmp("house.ifc"), ifc);
+    Check("IFC4 header", ifc.StartsWith("ISO-10303-21;") && ifc.Contains("FILE_SCHEMA(('IFC4'))") && ifc.TrimEnd().EndsWith("END-ISO-10303-21;"));
+    int Count(string s) => ifc.Split('\n').Count(l => l.Contains("=" + s + "("));
+    Check("IFC walls", Count("IFCWALL") == doc.Project.Elements.OfType<Wall>().Count());
+    Check("IFC doors and windows", Count("IFCDOOR") == 4 && Count("IFCWINDOW") == 8);
+    Check("IFC openings link doors and windows to walls", Count("IFCRELFILLSELEMENT") == 12 && Count("IFCRELVOIDSELEMENT") == 12);
+    Check("IFC storeys", Count("IFCBUILDINGSTOREY") == doc.Project.Levels.Count);
+    Check("IFC spaces", Count("IFCSPACE") == 4);
+    var gids = System.Text.RegularExpressions.Regex.Matches(ifc, @"=IFC[A-Z]+\('([0-9A-Za-z_$]{22})'").Select(m => m.Groups[1].Value).ToList();
+    Check("IFC GlobalIds are unique", gids.Count > 50 && gids.Distinct().Count() == gids.Count, $"{gids.Count} / {gids.Distinct().Count()}");
+    Check("IFC GlobalId of the empty GUID", IfcExporter.GlobalId(Guid.Empty) == "0000000000000000000000");
+    Check("IFC GlobalId round-trips the max GUID", IfcExporter.GlobalId(Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff")) == "3$$$$$$$$$$$$$$$$$$$$$");
+    Check("IFC re-export keeps GlobalIds", IfcExporter.Export(doc).Contains(IfcExporter.GlobalId(doc.Project.Elements[0].Id)));
+}
+
+// ------------------------------------------------------------------ rendering (VIS-01)
+Section("Rendering bridge (VIS-01)");
+{
+    var py = BlenderCyclesEngine.Script("/tmp/scene.glb", "/tmp/out.png", new RenderSettings { Samples = 64 }, new Vec3(0, 0, -1));
+    Check("Blender script imports the glb and renders", py.Contains("import_scene.gltf") && py.Contains("scene.cycles.samples = 64") && py.Contains("write_still=True"));
+    var (az, alt) = SunPosition.AzimuthAltitude(new SunSettings(40, -105, new DateTime(2024, 6, 21, 12, 0, 0), -7));
+    Check("sun at solar noon, 40°N, June solstice ≈ 73° high, due south", Math.Abs(alt - 73.4) < 1.0 && Math.Abs(az - 180) < 6, $"alt {alt:0.0} az {az:0.0}");
+    Check("sun below horizon at midnight", SunPosition.Direction(new SunSettings(40, -105, new DateTime(2024, 6, 21, 0, 0, 0), -7)) == null);
+}
+
+// ------------------------------------------------------------------ civil link (INT-01, INT-04)
+Section("Civil Survey 4D link (INT-01, INT-04, PRD-03)");
+{
+    // a minimal .cs4d in Civil Survey 4D's shape: points by North/East, data points in drawing space (E, -N)
+    var cs4d = Tmp("site.cs4d");
+    var points = new List<object>();
+    int num = 1;
+    for (int i = 0; i <= 4; i++)
+        for (int j = 0; j <= 4; j++)
+            points.Add(new { Number = num++, North = 10000 + j * 25.0, East = 5000 + i * 25.0, Elevation = 100 + i * 0.5 + j * 0.25, Raw = "TOPO" });
+    File.WriteAllText(cs4d, JsonSerializer.Serialize(new
+    {
+        Version = 1, Application = "Civil Survey 4D", Units = "Imperial", Points = points,
+        Surfaces = new[] { new { Name = "Existing Ground", Kind = "Existing", ColorHex = "#8FBF63", Points = Enumerable.Range(1, 25).ToList(), DataPoints = new List<double> { 5050, -10050, 102.0 } } },
+        Solids = Array.Empty<object>(), PointClouds = new[] { new { Name = "Site scan", SourcePath = "site.e57" } },
+    }));
+    string before = CivilSurveyReader.Checksum(cs4d);
+    var data = CivilSurveyReader.Read(cs4d);
+    Check("reads survey points", data.Points.Count == 25);
+    var surf = data.Surfaces.Single();
+    Check("surface has its points plus drawing-space shots", surf.Vertices.Count == 26);
+    Check("drawing-space Y is flipped to northing", surf.Vertices.Any(v => Math.Abs(v.Y - 10050) < 1e-9 && Math.Abs(v.X - 5050) < 1e-9));
+    Near("TIN elevation inside the surface", surf.Tin!.ElevationAt(new Vec2(5037.5, 10012.5))!.Value, 100 + 1.5 * 0.5 + 0.5 * 0.25, 1e-6);
+    Check("TIN returns nothing outside", surf.Tin.ElevationAt(new Vec2(0, 0)) == null);
+    Check("reading never changes the civil file", CivilSurveyReader.Checksum(cs4d) == before);
+    var link = new CivilLink { Path = cs4d };
+    Check("first refresh reads", CivilSurveyReader.Refresh(link) != null && link.Checksum == before);
+    Check("unchanged file is not re-read", CivilSurveyReader.Refresh(link) == null);
+
+    // Civil Survey 4D now saves a drawing as one .cs4d: a zip of manifest.json, drawing.dxf and data.json.
+    var single = Tmp("site-single.cs4d");
+    File.Delete(single);
+    using (var zip = System.IO.Compression.ZipFile.Open(single, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+            w.Write("{ \"Format\": \"CivilSurvey4D.Drawing\", \"Version\": 1, \"SavedBy\": \"Civil Survey 4D\" }");
+        using (var w = new StreamWriter(zip.CreateEntry("drawing.dxf").Open())) w.Write("0\nEOF\n");
+        using (var w = new StreamWriter(zip.CreateEntry("data.json").Open())) w.Write(File.ReadAllText(cs4d));
+    }
+    var fromSingle = CivilSurveyReader.Read(single);
+    Check("a single-file civil drawing is read", fromSingle.Points.Count == 25 && fromSingle.Surfaces.Count == 1);
+    Check("  and its checksum is the file's", fromSingle.Checksum == CivilSurveyReader.Checksum(single));
+    var newer = Tmp("site-newer.cs4d");
+    File.Delete(newer);
+    using (var zip = System.IO.Compression.ZipFile.Open(newer, System.IO.Compression.ZipArchiveMode.Create))
+    using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+        w.Write("{ \"Format\": \"CivilSurvey4D.Drawing\", \"Version\": 2 }");
+    bool refused;
+    try { CivilSurveyReader.Read(newer); refused = false; } catch (InvalidDataException) { refused = true; }
+    Check("a civil drawing from a newer version is refused, not misread", refused);
+
+    var loc = new ProjectLocation { SurveyPointOfOrigin = new Vec3(5000, 10000, 100), AngleToNorth = 30 };
+    var sp = loc.ToSurvey(new Vec3(12.3, -4.5, 6));
+    var back = loc.FromSurvey(sp);
+    Near("survey transform round-trips", (back - new Vec3(12.3, -4.5, 6)).Length, 0, 1e-9);
+
+    var house = SampleProject.House();
+    var pkg = CoordinationPackage.Build(house);
+    Check("publishes the ground-floor footprint", pkg.Footprints.Count >= 1 && pkg.Footprints[0].Polygon.Count == 4);
+    Check("publishes finished floor elevations in survey datum", pkg.FinishedFloors.Count == 2 && Math.Abs(pkg.FinishedFloors[0].Elevation - 100) < 1e-9);
+    Check("publishes plumbing utility ports from family types", pkg.UtilityPorts.Count >= 3 && pkg.UtilityPorts.All(u => u.Service.Length > 0), pkg.UtilityPorts.Count.ToString());
+    Check("utility ports are in survey coordinates", pkg.UtilityPorts.All(u => u.Position[0] > 4900 && u.Position[1] > 9900));
+    Check("re-publishing keeps port ids", CoordinationPackage.Build(house).UtilityPorts.Select(u => u.Id).SequenceEqual(pkg.UtilityPorts.Select(u => u.Id)));
+}
+
+// ------------------------------------------------------------------ as-built (ASB-01, SCAN-04)
+Section("As-built extraction (ASB-01, SCAN-04)");
+{
+    var rnd = new Random(7);
+    var cloud = new List<Vec3>();
+    // a wall 12' long, 9' high: near face at y=0, far face at y=-0.5 (6"), with 1/8" noise
+    for (int k = 0; k < 4000; k++)
+    {
+        double x = rnd.NextDouble() * 12, z = rnd.NextDouble() * 9;
+        cloud.Add(new Vec3(x, (rnd.NextDouble() - 0.5) * 0.02, z));
+        if (k % 2 == 0) cloud.Add(new Vec3(x, -0.5 + (rnd.NextDouble() - 0.5) * 0.02, z));
+    }
+    // the room the scanner stood in
+    for (int k = 0; k < 3000; k++) cloud.Add(new Vec3(rnd.NextDouble() * 12, 2 + rnd.NextDouble() * 10, 0));
+    var fit = ScanFitting.FitPlane(cloud.Where(q => Math.Abs(q.Y) < 0.05).ToList());
+    Check("plane fit normal is ±Y", Math.Abs(Math.Abs(fit.Normal.Y) - 1) < 1e-3);
+    Check("plane fit residual matches the noise", fit.RmsResidual < 0.01, fit.RmsResidual.ToString());
+    var w = ScanFitting.WallFromPicks(new Vec3(1, 0, 1), new Vec3(10, 0, 1.5), new Vec3(5, 0, 8), cloud);
+    Near("wall length from evidence", w.Start.DistanceTo(w.End), 12, 0.1);
+    Near("wall height from evidence", w.Height, 9, 0.1);
+    Check("thickness measured from the far face", w.Thickness is { } th && Math.Abs(th - 0.5) < 0.02, w.Thickness?.ToString() ?? "null");
+    Check("normal points to the scanned room", w.Face.Normal.Y > 0.9);
+    var lone = ScanFitting.WallFromPicks(new Vec3(1, 0, 1), new Vec3(10, 0, 1.5), new Vec3(5, 0, 8), cloud.Where(q => q.Y > -0.25).ToList());
+    Check("unseen far face leaves thickness unknown", lone.Thickness == null && lone.Notes.Any(n => n.Contains("unknown")));
+    var pp = Project.CreateNew();
+    var wall = ScanFitting.ToWall(w, pp, pp.Levels[0].Id, "Generic - 8\" Concrete");
+    Check("accepted wall is marked Existing", wall.Phase == "Existing");
+    pp.Elements.Add(wall);
+    var bb = new Document(pp).Geometry(wall).Bounds();
+    Check("wall body grows away from the scanned side", bb.Max.Y < 0.01 && bb.Min.Y < -0.6, $"{bb.Min.Y:0.###}..{bb.Max.Y:0.###}");
+
+    var xyz = Tmp("cloud.xyz");
+    File.WriteAllLines(xyz, cloud.Take(100).Select(q => FormattableString.Invariant($"{q.X} {q.Y} {q.Z}")));
+    Check("XYZ reader", PointReader.Read(xyz).Count == 100);
+}
+
+// ------------------------------------------------------------------ door and window creator (DW-01..06)
+Section("Door and window creator (DW-01..06)");
+{
+    const double In = 1.0 / 12;
+    // ---- sketch: arcs, tracing, validation ----
+    var arc = new SketchSegment(new Vec2(1, 0), new Vec2(-1, 0), 1); // a CCW semicircle through (0,1)
+    var flat = arc.Flatten(5);
+    var three = SketchSegment.FromThreePoints(new Vec2(1, 0), new Vec2(0, 1), new Vec2(-1, 0));
+    Check("three-point arc is the same semicircle", Math.Abs(three.Bulge - 1) < 1e-9, three.Bulge.ToString());
+    var low = SketchSegment.FromThreePoints(new Vec2(-1, 0), new Vec2(0, -0.25), new Vec2(1, 0));
+    Check("three-point arc passes through its middle pick", low.Flatten(1).Any(q => q.DistanceTo(new Vec2(0, -0.25)) < 1e-6) || Math.Abs(low.Flatten(1).Min(q => q.Y) + 0.25) < 1e-3);
+    Check("bulge 1 is a semicircle", flat.All(q => Math.Abs(q.Length - 1) < 1e-9) && flat.Max(q => q.Y) > 0.99);
+    var bow = new Sketch { Outer = SketchLoop.Polygon(new List<Vec2> { new(0, 0), new(4, 2), new(4, 0), new(0, 3) }) };
+    Check("self-intersecting outline is refused", bow.Validate().Any(i => i.Message.Contains("cross")), string.Join("; ", bow.Validate().Select(i => i.Message)));
+    var traced = Sketch.Trace(Sketch.Simplify(new List<Vec2> { new(0, 0), new(1, 0.001), new(2, 0), new(2, 3), new(0, 3), new(0.0001, 0.0001) }, 0.01), 0.01);
+    Check("trace closes and simplifies", traced.Segments.Count == 4, traced.Segments.Count.ToString());
+
+    // ---- acceptance 1: 36x80 six-panel oak with casing and lever, duplicated as 32x80 ----
+    var door = OpeningCreator.FromPreset("door-6-panel", "Six Panel Oak", "36 x 80");
+    door.Set("Leaf Material", "Wood - Oak");
+    var L36 = door.Evaluate();
+    Check("six-panel door builds", L36.IsValid, string.Join("; ", L36.Diagnostics));
+    Check("six panels", L36.Pieces.Count(x => x.Component == "Panels" && !x.Name.EndsWith("field")) == 6, L36.Pieces.Count(x => x.Component == "Panels").ToString());
+    Check("raised fields", L36.Pieces.Count(x => x.Name.EndsWith("field")) == 6);
+    Check("casing both faces", L36.Pieces.Count(x => x.Component == "Casing") == 2);
+    Check("lever on both faces", L36.Pieces.Count(x => x.Name.EndsWith("Lever")) == 6);
+    Check("three hinges", L36.Pieces.Count(x => x.Name.EndsWith("Hinge")) == 3);
+    Near("lever 36\" above the leaf bottom", L36.Anchors["Leaf Lever"].Z - L36.Anchors["Leaf latch edge"].Z, 3, 1e-9);
+    double panel36 = L36.Derived["Panel Width"];
+    var g36 = door.Preview();
+    Check("door meshes in oak", g36.Meshes.ContainsKey("Wood - Oak") && g36.Meshes.ContainsKey("Stainless Steel"));
+    Check("swing arc in plan", g36.Plan.Any(c => c.Style == PlanStyle.Swing));
+    door.DuplicateType("36 x 80", "32 x 80", ("Width", "32\""));
+    var L32 = door.Evaluate("32 x 80");
+    Check("32x80 type regenerates", L32.IsValid, string.Join("; ", L32.Diagnostics));
+    Near("stiles keep their width; panels take the 4\"", L32.Derived["Panel Width"], panel36 - 2 * In, 1e-9);
+    var L36again = door.Evaluate("36 x 80");
+    Near("original type unchanged", L36again.Derived["Panel Width"], panel36, 1e-12);
+    Near("original still 36\"", door.Resolve("36 x 80").Num("Width"), 3, 1e-12);
+    Near("lever stays 36\" up on the narrow type", L32.Anchors["Leaf Lever"].Z - L32.Anchors["Leaf latch edge"].Z, 3, 1e-9);
+    Near("lever stays 2 3/4\" in from the latch edge", L32.Anchors["Leaf latch edge"].X - L32.Anchors["Leaf Lever"].X, 2.75 * In, 1e-9);
+
+    // ---- impossible requests are errors naming the parameter, not distortions ----
+    door.UseType("36 x 80");
+    door.Set("Stile Width", "20\"");
+    var bad = door.Evaluate();
+    Check("stiles too wide is refused", !bad.IsValid && bad.Diagnostics.Any(d => d.Parameter == "Stile Width"), string.Join("; ", bad.Diagnostics));
+    door.Set("Stile Width", "4 1/2\"");
+    var rz = door.Resize(1.0, 80 * In);
+    Check("resize to 12\" refused", !rz.Applied);
+    Check("nearest valid width offered", rz.NearestWidth is > 1.0 and < 3.0 && door.Evaluate().IsValid, $"{rz.NearestWidth}");
+    Check("refused resize leaves the type alone", Math.Abs(door.Resolve().Num("Width") - 3) < 1e-12, $"{door.Resolve().Num("Width")} {rz.Width}");
+    var ok = door.Resize(34 * In, 82 * In);
+    Check("valid resize applies", ok.Applied && Math.Abs(door.Resolve().Num("Height") - 82 * In) < 1e-12);
+    door.Resize(3, 80 * In);
+
+    // ---- undo inside the creator ----
+    {
+        var u = OpeningCreator.FromPreset("door-6-panel", "Undo Door", "36 x 80");
+        Check("a fresh design has nothing to undo", !u.CanUndo && u.Undo() == null);
+        u.Set("Stile Width", "5\"");
+        u.Set("Width", "34\"");
+        Check("each edit is a step", u.CanUndo && u.UndoName == "Width");
+        Near("undo takes back the last edit", (u.Undo(), u.Resolve().Num("Width")).Item2, 3, 1e-12);
+        Near("earlier edit kept", u.Resolve().Num("Stile Width"), 5 * In, 1e-12);
+        Check("redo is offered", u.CanRedo && u.RedoName == "Width");
+        u.Redo();
+        Near("redo puts it back", u.Resolve().Num("Width"), 34 * In, 1e-12);
+        u.Change(a => a.PanelStyle = PanelStyle.Flat, "Panel style");
+        u.Undo();
+        Check("assembly edits undo", u.Assembly.PanelStyle == PanelStyle.Raised);
+        Check("a new edit clears redo", !(u.Set("Rail Width", "5\"").CanRedo));
+        u.DuplicateType("36 x 80", "30 x 80", ("Width", "30\""));
+        Check("duplicate is one step and switches type", u.ActiveType == "30 x 80" && u.UndoName == "Duplicate type 30 x 80");
+        u.Undo();
+        Check("undoing it removes the type and returns to the original", !u.Family.Types.ContainsKey("30 x 80") && u.ActiveType == "36 x 80");
+        int before = 0; while (u.CanUndo) { u.Undo(); before++; }
+        Check("undo all the way back to the preset", Math.Abs(u.Resolve().Num("Stile Width") - 4.5 * In) < 1e-12 && Math.Abs(u.Resolve().Num("Width") - 3) < 1e-12, before.ToString());
+        Throws<ArgumentException>("a refused edit throws", () => u.Set("Rough Width", "40\""));
+        Check("and records nothing", !u.CanUndo);
+        Throws<FormatException>("an edit that fails part way", () => u.Change(a => { a.Casing = false; throw new FormatException("bad grid"); }));
+        Check("is rolled back", u.Assembly.Casing && !u.CanUndo);
+        u.Set("Width", "3'");
+        Check("an edit that changes nothing is not a step", !u.CanUndo);
+        var refused = u.Resize(0.5, 80 * In);
+        Check("a refused resize is not a step", !refused.Applied && !u.CanUndo);
+        u.Resize(32 * In, 80 * In);
+        Check("an applied resize is one step", u.UndoName == "Resize" && (u.Undo() == "Resize") && Math.Abs(u.Resolve().Num("Width") - 3) < 1e-12);
+        var undoTrace = OpeningCreator.FromPreset("win-fixed", "Undo Trace");
+        undoTrace.TraceOutline(new SketchLoop(new[] { new SketchSegment(new Vec2(-1, 0), new Vec2(1, 0)), new SketchSegment(new Vec2(1, 0), new Vec2(1, 3)), new SketchSegment(new Vec2(1, 3), new Vec2(-1, 3), 0.4), new SketchSegment(new Vec2(-1, 3), new Vec2(-1, 0)) }));
+        Check("a trace is one step", undoTrace.UndoName == "Trace outline" && undoTrace.Undo() != null && !undoTrace.CanUndo && undoTrace.Assembly.Shape == OpeningShape.Rectangle);
+    }
+
+    // ---- other door operations ----
+    foreach (var id in new[] { "door-flush", "door-french", "door-sliding-glass", "door-pocket", "door-bifold", "door-louvered", "door-half-glass", "door-arched-entry" })
+    {
+        var c = OpeningCreator.FromPreset(id, id);
+        var l = c.Evaluate();
+        var g = c.Preview();
+        Check($"{id} builds", l.IsValid && g.Meshes.Count > 0 && g.Plan.Count > 0, string.Join("; ", l.Diagnostics));
+    }
+    var french = OpeningCreator.FromPreset("door-french", "French").Evaluate();
+    Check("French pair: two swings, one lever set", french.Plan.Count(c => c.Style == PlanStyle.Swing) == 2 && french.Pieces.Count(x => x.Name.EndsWith("Lever")) == 6);
+    var sliding = OpeningCreator.FromPreset("door-sliding-glass", "Slider").Evaluate();
+    Check("sliding door: panels on two tracks", sliding.Pieces.Where(x => x.Component == "Leaf").Select(x => x.Y0 < 0).Distinct().Count() == 2);
+    var side = OpeningCreator.FromPreset("door-full-glass", "Entry").Set("Sidelight Width", "12\"").Set("Transom Height", "14\"");
+    var sl = side.Evaluate();
+    Check("sidelights and transom glazed", sl.IsValid && sl.Panes.Count == 4, $"{sl.Panes.Count} panes; " + string.Join("; ", sl.Diagnostics));
+    Near("rough width includes the sidelights", side.Resolve().Num("Rough Width"), 3 + 2 * 0.75 * In + 2 * (1 + 0.75 * In) + 0.5 * In, 1e-9);
+
+    // ---- acceptance 2: arched window, traced head, sill, three-column grille; resize keeps the arch rule ----
+    foreach (var rule in new[] { ArchRule.FixedRise, ArchRule.ProportionalRise })
+    {
+        var win = OpeningCreator.FromPreset("win-arched", "Arched " + rule);
+        win.Change(a => { a.ArchRule = rule; a.Grille = GrillePattern.Rectangular; });
+        win.Set("Grille Columns", 3).Set("Grille Rows", 1).Set("Width", "36\"").Set("Height", "60\"").Set("Arch Rise", "8\"").Set("Arch Rise Ratio", 8.0 / 36);
+        var before = win.Evaluate();
+        Check($"{rule}: arched window builds", before.IsValid, string.Join("; ", before.Diagnostics));
+        Near($"{rule}: rise 8\" at 36\"", before.Derived["Arch Rise"], 8 * In, 1e-9);
+        Check($"{rule}: sill built", before.Pieces.Any(x => x.Component == "Sill"));
+        Check($"{rule}: two muntins (three columns)", before.Grille.Count == 2, before.Grille.Count.ToString());
+        var r = win.Resize(48 * In, 60 * In);
+        var after = win.Evaluate();
+        Check($"{rule}: widened to 48\"", r.Applied && after.IsValid, string.Join("; ", after.Diagnostics));
+        Near($"{rule}: rise after resize", after.Derived["Arch Rise"], rule == ArchRule.FixedRise ? 8 * In : 8.0 / 36 * 4, 1e-9);
+        Check($"{rule}: still three columns", after.Grille.Count == 2);
+        var pane = after.Panes[0];
+        bool inside = after.Grille.All(gb => gb.Bar.All(q => Inside(pane, q)));
+        Check($"{rule}: every muntin inside its pane", inside);
+        var outline = after.Outline;
+        Check($"{rule}: every piece of the unit inside the outline",
+              after.Pieces.Where(x => x.Component is "Frame" or "Glazing" or "Grille").All(x => x.Outline.All(q => Inside(outline, q))));
+        Near($"{rule}: outline 48\" wide", outline.Max(q => q.X) - outline.Min(q => q.X), 4, 1e-9);
+        Near($"{rule}: head still 60\" up from the sill", outline.Max(q => q.Y) - outline.Min(q => q.Y), 5, 1e-9);
+    }
+    var tooHigh = OpeningCreator.FromPreset("win-arched", "Steep").Set("Arch Rise", "30\"");
+    Check("arch rise over half the width is an error naming it", tooHigh.Evaluate().Diagnostics.Any(d => d.Severity == Severity.Error && d.Parameter == "Arch Rise"));
+
+    // traced custom outline: a gothic-ish head drawn at one aspect, then stretched
+    var tracer = OpeningCreator.FromPreset("win-fixed", "Traced");
+    var head = new SketchLoop(new[]
+    {
+        new SketchSegment(new Vec2(-1.5, 0), new Vec2(1.5, 0), 0),
+        new SketchSegment(new Vec2(1.5, 0), new Vec2(1.5, 4), 0),
+        new SketchSegment(new Vec2(1.5, 4), new Vec2(-1.5, 4), 0.3),
+        new SketchSegment(new Vec2(-1.5, 4), new Vec2(-1.5, 0), 0),
+    });
+    Check("traced outline accepted", tracer.TraceOutline(head).Count == 0);
+    var tl = tracer.Evaluate();
+    Check("traced window builds", tl.IsValid, string.Join("; ", tl.Diagnostics));
+    Near("traced height includes the bulge", tracer.Resolve().Num("Height"), 4 + 0.3 * 1.5, 1e-6);
+    tracer.Set("Width", "48\"");
+    Check("stretching curved trace warns", tracer.Evaluate().Diagnostics.Any(d => d.Severity == Severity.Warning && d.Message.Contains("traced")));
+
+    // ---- windows by operation ----
+    foreach (var pr in OpeningPresets.All.Where(x => x.Kind == OpeningKind.Window))
+    {
+        var c = OpeningCreator.FromPreset(pr.Id, pr.Id);
+        var l = c.Evaluate();
+        Check($"{pr.Id} builds", l.IsValid && c.Preview().Meshes.ContainsKey("Glass"), string.Join("; ", l.Diagnostics));
+    }
+    var dh = OpeningCreator.FromPreset("win-double-hung-colonial", "DH").Evaluate();
+    Check("double hung: two sashes, lock at the meeting rail", dh.Pieces.Count(x => x.Component == "Sash") == 2 && dh.Anchors.ContainsKey("Unit 1 SashLock"));
+    Check("colonial grille on both sashes", dh.Grille.Select(gb => gb.Pane).Distinct().Count() == 2);
+    var twin = OpeningCreator.FromPreset("win-twin-casement", "Twin").Evaluate();
+    Check("twin casement: one frame, a mullion, two sashes", twin.Pieces.Count(x => x.Component == "Frame") == 1 && twin.Pieces.Count(x => x.Component == "Mullions") == 1 && twin.Pieces.Count(x => x.Component == "Sash") == 2);
+    var dbl = OpeningCreator.FromPreset("win-fixed", "IGU").Evaluate();
+    Check("two glass layers", dbl.Pieces.Count(x => x.Component == "Glazing" && x.Material == "Glass") == 2);
+
+    // ---- saving, stale revisions, type-edit preview, placement in a wall ----
+    var p = Project.CreateNew();
+    var doc = new Document(p);
+    var lvl = p.Levels[0];
+    var wallE = new Wall { LevelId = lvl.Id, Start = new Vec2(0, 0), End = new Vec2(20, 0), Assembly = "Generic - 8\" Concrete", Height = 10, Name = "South" };
+    doc.Edit("wall", pr => pr.Elements.Add(wallE));
+    int rev = door.Save(doc, 0);
+    Check("saved as revision 1", rev == 1 && doc.Project.Library.Find("Six Panel Oak")?.Assembly != null);
+    Throws<StaleRevisionException>("stale save refused", () => OpeningCreator.SaveFamily(doc.Project, door.Build(), 0));
+    var json = doc.Project.ToJson();
+    var back = Project.FromJson(json).Library.Find("Six Panel Oak");
+    Check("family round-trips through the project file", back?.Assembly?.Cells.Count == 3 && back.Types.ContainsKey("32 x 80"));
+
+    var placed = OpeningCreator.Place(doc, "Six Panel Oak", "36 x 80", wallE.Id, 5);
+    var wg = doc.Geometry(doc.Project.Find<Wall>(wallE.Id)!);
+    Check("door cuts the wall", wg.Quantities.GetValueOrDefault("Opening Area") > 20, wg.Quantities.GetValueOrDefault("Opening Area").ToString());
+    var dg = doc.Geometry(doc.Project.Find<FamilyInstance>(placed.Id)!);
+    Check("placed door generates", dg.Meshes.Count > 0 && dg.Warnings.Count == 0, string.Join("; ", dg.Warnings));
+    Throws<InvalidOperationException>("overlapping placement refused", () => OpeningCreator.Place(doc, "Six Panel Oak", "36 x 80", wallE.Id, 6));
+    Throws<InvalidOperationException>("placement past the wall end refused", () => OpeningCreator.Place(doc, "Six Panel Oak", "36 x 80", wallE.Id, 19.5));
+    Check("refused placements left nothing behind", doc.Project.Elements.OfType<FamilyInstance>().Count() == 1);
+    doc.Undo();
+    Check("placement undoes in one step", !doc.Project.Elements.OfType<FamilyInstance>().Any());
+    doc.Redo();
+    var preview = OpeningCreator.PreviewTypeEdit(doc.Project, "Six Panel Oak", "36 x 80", ("Stile Width", "20\""));
+    Check("type edit preview finds the failing instance", !preview.Safe && preview.Instances.Count == 1, preview.ToString());
+    Check("preview changed nothing", Math.Abs(doc.Project.Library.Find("Six Panel Oak")!.Resolve("36 x 80", null).Num("Stile Width") - 4.5 * In) < 1e-12);
+    var upgraded = OpeningCreator.Edit(doc.Project.Library.Find("Six Panel Oak")!).Set("Rail Width", "5\"").Build();
+    upgraded.Version = 2;
+    var up = OpeningCreator.PreviewUpgrade(doc.Project, upgraded);
+    Check("upgrade preview lists the instance", up.Safe && up.Instances.Count == 1, up.ToString());
+
+    // ---- capture (Phase 1) ----
+    var rnd = new Random(11);
+    var scan = new ScanLink { Name = "South wall scan", Checksum = "abc123" };
+    doc.Edit("scan", pr => pr.Scans.Add(scan));
+    double T = wallE.Thickness(doc.Project);
+    // exterior face at +T/2 with a 36"x48" window hole, sill 3', 8' along
+    var cloud = new List<ScanPoint>();
+    for (int k = 0; k < 60000; k++)
+    {
+        double u = 6 + rnd.NextDouble() * 6, v = 1.5 + rnd.NextDouble() * 6;
+        bool hole = u > 8.5 && u < 11.5 && v > 3 && v < 7;
+        if (hole) continue;
+        cloud.Add(new ScanPoint(new Vec3(u, T / 2 + (rnd.NextDouble() - 0.5) * 0.004, v), 180, 170, 160, true, 900, true));
+    }
+    var cap = OpeningCapture.Capture(doc.Project, wallE, new Vec3(11.5, T / 2, 7), new Vec3(8.5, T / 2, 3), cloud, scan);
+    Check("capture succeeds", cap.Ok, string.Join("; ", cap.Errors));
+    var ev = cap.Evidence!;
+    Near("captured width", ev.Width, 3, 1e-9);
+    Near("captured height", ev.Height, 4, 1e-9);
+    Near("captured sill", ev.Sill, 3, 1e-9);
+    Near("captured centre", ev.Center, 10, 1e-9);
+    Check("picked on the exterior face", ev.Face == 1);
+    Check("well supported edges", ev.EdgeSupport.All(s => s > 0.6) && ev.Confidence > 0.5, string.Join(",", ev.EdgeSupport.Select(s => s.ToString("0.00"))) + " " + string.Join("; ", ev.Warnings));
+    Check("no warnings on a clean capture", ev.Warnings.Count == 0, string.Join("; ", ev.Warnings));
+    var snap = ev.Snapshot!;
+    Check("snapshot is a colour PNG of the crop", snap.Mode == SnapshotMode.Color && Png.Size(snap.Png!) == (snap.PixelWidth, snap.PixelHeight) && snap.PixelWidth == (int)Math.Ceiling(4 * 48.0));
+    var corner = snap.WallToPixel(ev.U0, ev.V1);
+    var model = snap.PixelToModel(corner.X, corner.Y);
+    Check("pixel calibration returns the picked corner", (model - (new Vec3(8.5, 0, 7) + new Vec3(0, wallE.CenterOffset(doc.Project), 0))).Length < 0.01, model.ToString());
+    var cap2 = OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, T / 2, 3), new Vec3(11.5, T / 2, 7), cloud, scan, new OpeningCapture.Options { MakeSnapshot = false });
+    Check("either diagonal gives the same opening", Math.Abs(cap2.Evidence!.U0 - ev.U0) < 1e-12 && Math.Abs(cap2.Evidence.V1 - ev.V1) < 1e-12);
+    Check("degenerate corners refused", !OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, 0, 3), new Vec3(8.51, 0, 7)).Ok);
+    Check("non-finite corner refused", !OpeningCapture.Capture(doc.Project, wallE, new Vec3(double.NaN, 0, 3), new Vec3(9, 0, 7)).Ok);
+    Check("pick off the wall refused", !OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, 5, 3), new Vec3(11.5, 5, 7)).Ok);
+    Check("unregistered scan refused", !OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, 0, 3), new Vec3(11.5, 0, 7), cloud, new ScanLink { Name = "bad", RotationDeg = double.NaN }).Ok);
+    var sparse = OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, T / 2, 3), new Vec3(11.5, T / 2, 7), cloud.Where((_, i) => i % 200 == 0).ToList(), scan).Evidence!;
+    Check("sparse scan warns", sparse.Warnings.Any(w => w.Contains("sparse")), string.Join("; ", sparse.Warnings));
+    var occluded = OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, T / 2, 3), new Vec3(11.5, T / 2, 7), cloud.Where(q => q.Position.X < 11 || q.Position.X > 12).ToList(), scan).Evidence!;
+    Check("occluded edge warns", occluded.Warnings.Any(w => w.Contains("right edge")), string.Join("; ", occluded.Warnings));
+    var shifted = OpeningCapture.Capture(doc.Project, wallE, new Vec3(8.5, T / 2, 3), new Vec3(11.5, T / 2, 7),
+        cloud.Select(q => q with { Position = q.Position + new Vec3(0, 0.2, 0) }).ToList(), scan).Evidence!;
+    Check("registration mismatch warns", shifted.Warnings.Any(w => w.Contains("registered")), string.Join("; ", shifted.Warnings));
+    var manual = OpeningCapture.Capture(doc.Project, wallE, new Vec3(14, T / 2, 0), new Vec3(17, T / 2, 6.8)).Evidence!;
+    Check("manual capture is unverified", manual.Status == EvidenceStatus.Unverified && manual.Provenance["Width"] == Provenance.Manual);
+
+    OpeningCapture.Classify(ev, BoundaryKind.FrameOutside);
+    var capWin = OpeningCapture.Start(ev, "win-double-hung", "Captured DH");
+    Near("window sized to the frame outside", capWin.Resolve().Num("Width"), 3, 1e-9);
+    Check("sizes recorded as measured", ev.Provenance["Width"] == Provenance.Measured);
+    OpeningCapture.Classify(ev, BoundaryKind.RoughOpening);
+    var capWin2 = OpeningCapture.Start(ev, "win-double-hung", "Captured DH 2");
+    Near("rough opening less shims", capWin2.Resolve().Num("Width"), 3 - 0.5 * In, 1e-9);
+    Check("inferred sizes say so", ev.Provenance["Width"] == Provenance.Inferred);
+    Check("measurements kept", Math.Abs(ev.Width - 3) < 1e-12);
+    capWin.Save(doc, 0);
+    var wi = OpeningCreator.Place(doc, "Captured DH", "Captured", wallE.Id, ev.Center, ev.Sill, ev);
+    Check("evidence added with the placement", doc.Project.Evidence.Count == 1);
+    Check("placed window links its evidence", doc.Project.Find<FamilyInstance>(wi.Id)!.EvidenceId == ev.Id);
+    Check("evidence current while the scan is", !ev.IsStale(doc.Project));
+    doc.Edit("rescan", pr => pr.Scans[0].Checksum = "def456");
+    Check("evidence stale once the scan changes", ev.IsStale(doc.Project));
+    var rt = Project.FromJson(doc.Project.ToJson());
+    Check("evidence and snapshot round-trip", rt.Evidence.Count == 1 && rt.Evidence[0].Snapshot?.Png?.Length == ev.Snapshot!.Png!.Length);
+
+    // coloured points from text and LAS
+    var pts = Tmp("rgb.pts");
+    File.WriteAllLines(pts, new[] { "2", "1 2 3 -100 10 20 30", "4 5 6 50 200 100 0" });
+    var rp = OpeningCapture.ReadPoints(pts);
+    Check("PTS colour and intensity read", rp.Count == 2 && rp[1].R == 200 && rp[0].HasIntensity);
+}
+
+// ------------------------------------------------------------------ modify commands (CORE-02)
+Section("Move, copy, rotate, align, snapping, temporary dimensions (CORE-02)");
+{
+    Document Box(out Wall s, out Wall e, out Wall n, out Wall w, out Wall mid, out FamilyInstance door)
+    {
+        var p = Project.CreateNew("Modify");
+        var lvl = p.Levels[0].Id;
+        Wall W(double x0, double y0, double x1, double y1) { var x = new Wall { LevelId = lvl, Start = new Vec2(x0, y0), End = new Vec2(x1, y1) }; p.Elements.Add(x); return x; }
+        s = W(0, 0, 20, 0); e = W(20, 0, 20, 10); n = W(20, 10, 0, 10); w = W(0, 10, 0, 0);
+        mid = W(10, 0, 10, 10); // a T at both ends
+        door = FamilyInstance.Create(p, "Door - Single Flush", "36\" x 80\"");
+        door.LevelId = lvl; door.HostId = s.Id; door.OffsetAlongHost = 5; door.Mark = "101";
+        p.Elements.Add(door);
+        return new Document(p);
+    }
+    bool At(Vec2 a, double x, double y) => a.DistanceTo(new Vec2(x, y)) < 1e-9;
+
+    // move a corner wall: its neighbours stretch to stay joined, the door goes with it
+    var doc = Box(out var ws, out var we, out var wn, out var ww, out var wm, out var door);
+    var cs = doc.Edit("move", p => Modify.Move(p, new[] { we.Id }, new Vec2(4, 0)));
+    var P = doc.Project;
+    Check("moved wall moved", At(P.Find<Wall>(we.Id)!.Start, 24, 0) && At(P.Find<Wall>(we.Id)!.End, 24, 10));
+    Check("corner neighbours follow the move", At(P.Find<Wall>(ws.Id)!.End, 24, 0) && At(P.Find<Wall>(wn.Id)!.Start, 24, 10));
+    Check("far walls untouched", At(P.Find<Wall>(ww.Id)!.Start, 0, 10) && At(P.Find<Wall>(wm.Id)!.Start, 10, 0));
+    Check("move is one undoable change", cs.Modified.Count == 3 && doc.UndoName == "move");
+    doc.Undo();
+    Check("undo puts the corner back", At(doc.Project.Find<Wall>(ws.Id)!.End, 20, 0));
+
+    // move the partition sideways: it stays a T on both walls, nothing else moves
+    doc.Edit("move", p => Modify.Move(p, new[] { wm.Id }, new Vec2(3, 0)));
+    P = doc.Project;
+    Check("partition slides along its hosts", At(P.Find<Wall>(wm.Id)!.Start, 13, 0) && At(P.Find<Wall>(wm.Id)!.End, 13, 10));
+    Check("hosts of a T do not stretch", At(P.Find<Wall>(ws.Id)!.End, 20, 0));
+    // move the bottom wall down: the partition's T end and both corners follow
+    var r = new ModifyResult();
+    doc.Edit("move", p => r = Modify.Move(p, new[] { ws.Id }, new Vec2(0, -2)));
+    P = doc.Project;
+    Check("T stem stretches to the moved wall", At(P.Find<Wall>(wm.Id)!.Start, 13, -2) && At(P.Find<Wall>(wm.Id)!.End, 13, 10));
+    Check("corner walls stretch down", At(P.Find<Wall>(ww.Id)!.End, 0, -2) && At(P.Find<Wall>(we.Id)!.Start, 20, -2));
+    Check("stretched walls reported", r.Stretched.Count == 3);
+    Near("door keeps its place on its moving wall", P.Find<FamilyInstance>(door.Id)!.OffsetAlongHost, 5);
+
+    // a door moved alone slides along its wall and stops at the end
+    doc = Box(out ws, out _, out _, out _, out _, out door);
+    doc.Edit("move door", p => Modify.Move(p, new[] { door.Id }, new Vec2(2, 7)));
+    Near("door slides by the part of the move along the wall", doc.Project.Find<FamilyInstance>(door.Id)!.OffsetAlongHost, 7);
+    doc.Edit("move door", p => r = Modify.Move(p, new[] { door.Id }, new Vec2(100, 0)));
+    double half = Modify.OpeningWidth(doc.Project, doc.Project.Find<FamilyInstance>(door.Id)!) / 2;
+    Check("opening width resolved", half > 1 && half < 2.5, $"{half}");
+    Near("door stops at the end of its wall", doc.Project.Find<FamilyInstance>(door.Id)!.OffsetAlongHost, 20 - half);
+    Check("stop reported", r.Notes.Any(x => x.Contains("end of its wall")));
+
+    // rotate: a freestanding element turns about the centre, its rotation adds
+    doc = Box(out _, out _, out _, out _, out _, out _);
+    var chair = FamilyInstance.Create(doc.Project, "Door - Single Flush"); // any family; it is not hosted here
+    doc.Edit("place", p => { chair.LevelId = p.Levels[0].Id; chair.Location = new Vec3(5, 5, 0); chair.Rotation = 350; p.Elements.Add(chair); });
+    doc.Edit("rotate", p => Modify.Rotate(p, new[] { chair.Id }, new Vec2(10, 5), 90));
+    var c2 = doc.Project.Find<FamilyInstance>(chair.Id)!;
+    Check("rotated about the centre", At(c2.Location.XY, 10, 0), c2.Location.ToString());
+    Near("rotation adds and wraps", c2.Rotation, 80);
+    // rotating a wall turns its corner neighbours' ends too
+    doc = Box(out ws, out we, out wn, out _, out _, out _);
+    doc.Edit("rotate", p => Modify.Rotate(p, new[] { we.Id }, new Vec2(20, 0), 90));
+    Check("rotated wall", At(doc.Project.Find<Wall>(we.Id)!.End, 10, 0));
+    Check("corner at the far end follows", At(doc.Project.Find<Wall>(wn.Id)!.Start, 10, 0));
+
+    // copy: walls bring their doors, copies get new ids and marks
+    doc = Box(out ws, out _, out _, out _, out _, out door);
+    int before = doc.Project.Elements.Count;
+    doc.Edit("copy", p => r = Modify.Copy(p, new[] { ws.Id }, Rigid2.Translation(new Vec2(0, -30)), count: 3));
+    Check("array of 3 copies, each with its door", doc.Project.Elements.Count == before + 6 && r.Created.Count == 6);
+    var copies = doc.Project.Elements.OfType<Wall>().Where(x => r.Created.Contains(x.Id)).OrderBy(x => x.Start.Y).ToList();
+    Check("array spacing", copies.Count == 3 && At(copies[0].Start, 0, -90) && At(copies[2].Start, 0, -30));
+    var copiedDoors = doc.Project.Elements.OfType<FamilyInstance>().Where(x => r.Created.Contains(x.Id)).ToList();
+    Check("copied doors hosted by the copies", copiedDoors.All(d => copies.Any(c => c.Id == d.HostId)));
+    Check("copied doors get the next marks", string.Join(",", copiedDoors.Select(d => d.Mark).OrderBy(x => x)) == "102,103,104");
+    Check("original untouched by copy", At(doc.Project.Find<Wall>(ws.Id)!.Start, 0, 0) && doc.Project.Find<FamilyInstance>(door.Id)!.Mark == "101");
+    doc.Undo();
+    Check("copy undoes whole", doc.Project.Elements.Count == before);
+    // a door copied alone goes in the same wall
+    doc.Edit("copy door", p => r = Modify.Copy(p, new[] { door.Id }, Rigid2.Translation(new Vec2(6, 0))));
+    var dc = doc.Project.Find<FamilyInstance>(r.Created.Single())!;
+    Check("copied door in the same wall", dc.HostId == ws.Id && Math.Abs(dc.OffsetAlongHost - 11) < 1e-9 && dc.Mark == "102");
+    // radial array
+    doc = Box(out _, out _, out _, out _, out wm, out _);
+    doc.Edit("radial", p => r = Modify.Copy(p, new[] { wm.Id }, Rigid2.Rotation(new Vec2(10, 0), 90), count: 2));
+    var rad = doc.Project.Elements.OfType<Wall>().Where(x => r.Created.Contains(x.Id)).ToList();
+    Check("radial array turns each copy further", rad.Count == 2 && rad.Any(x => At(x.End, 0, 0)) && rad.Any(x => At(x.End, 10, -10)));
+    Throws<ArgumentException>("copy count is checked", () => Modify.Copy(doc.Project, new[] { wm.Id }, Rigid2.Translation(new Vec2(1, 0)), 0));
+
+    // grid lines move and copy with new names
+    doc = Box(out _, out _, out _, out _, out _, out _);
+    var grid = new GridLine { Name = "A", Start = new Vec2(0, -5), End = new Vec2(0, 15) };
+    doc.Edit("grid", p => p.Grids.Add(grid));
+    doc.Edit("copy grid", p => Modify.Copy(p, new[] { grid.Id }, Rigid2.Translation(new Vec2(10, 0))));
+    Check("grid copied with the next name", doc.Project.Grids.Count == 2 && doc.Project.Grids[1].Name == "B" && At(doc.Project.Grids[1].Start, 10, -5));
+
+    // align: square to the reference, refused when not parallel
+    doc = Box(out ws, out we, out _, out _, out wm, out _);
+    doc.Edit("align", p => Modify.Align(p, new Seg2(new Vec2(14, -5), new Vec2(14, 20)), wm.Id, new Seg2(new Vec2(10, 3), new Vec2(10, 4))));
+    Check("aligned onto the reference line", At(doc.Project.Find<Wall>(wm.Id)!.Start, 14, 0) && At(doc.Project.Find<Wall>(wm.Id)!.End, 14, 10));
+    Throws<ArgumentException>("align refuses lines that are not parallel",
+        () => Modify.Align(doc.Project, new Seg2(new Vec2(0, 0), new Vec2(1, 1)), wm.Id, new Seg2(new Vec2(14, 0), new Vec2(14, 10))));
+    long rev = doc.Project.Revision;
+    try { doc.Edit("align", p => Modify.Align(p, new Seg2(new Vec2(0, 0), new Vec2(1, 1)), wm.Id, new Seg2(new Vec2(14, 0), new Vec2(14, 10)))); } catch (ArgumentException) { }
+    Check("refused align records nothing", doc.Project.Revision == rev);
+    var line = Modify.NearestLine(doc, doc.Project.Levels[0].Id, new Vec2(14.1, 5), 0.5, only: wm.Id);
+    Check("nearest line found on the element", line is { } ln && ln.id == wm.Id && Seg2.Parallel(ln.seg, new Seg2(new Vec2(0, 0), new Vec2(0, 1))));
+
+    // snapping
+    doc = Box(out _, out _, out _, out _, out _, out _);
+    var lv = doc.Project.Levels[0].Id;
+    var snap = new Snapper();
+    var sr = snap.Snap(doc, lv, new Vec2(20.1, 10.05), 0.4);
+    Check("snaps to an endpoint", sr.Kind == SnapKind.Endpoint && sr.Point.DistanceTo(new Vec2(20, 10)) < 0.4, $"{sr.Kind} {sr.Point}");
+    sr = snap.Snap(doc, lv, new Vec2(20.02, 5.05), 0.1);
+    Check("snaps to a midpoint", sr.Kind == SnapKind.Midpoint && At(sr.Point, 20, 5), $"{sr.Kind} {sr.Point}");
+    sr = snap.Snap(doc, lv, new Vec2(5.0, 30.3), 0.5, from: new Vec2(5, 20));
+    Check("polar snap holds 90° and rounds the length", sr.Kind == SnapKind.Angle && At(sr.Point, 5, 20 + 124.0 / 12) && sr.Label == "90°", $"{sr.Kind} {sr.Point}");
+    sr = snap.Snap(doc, lv, new Vec2(9, 27), 0.3, from: new Vec2(5, 20), ortho: true);
+    Check("ortho holds to the nearest axis", sr.Kind == SnapKind.Ortho && Math.Abs(sr.Point.X - 5) < 1e-9, $"{sr.Point}");
+    sr = snap.Snap(doc, lv, new Vec2(7, 25), 0.3, from: new Vec2(5, 20));
+    Check("off the steps the pick is free", sr.Kind == SnapKind.None && At(sr.Point, 7, 25));
+    var lines = new List<Seg2> { new(new Vec2(0, 0), new Vec2(10, 10)), new(new Vec2(0, 10), new Vec2(10, 0)) };
+    Check("intersection snap", Snapper.Best(lines, new Vec2(5.1, 4.9), 0.5)?.Kind == SnapKind.Intersection);
+    Check("perpendicular snap from the last point", Snapper.Best(new List<Seg2> { new(new Vec2(0, 0), new Vec2(10, 0)) }, new Vec2(3.2, 0.1), 0.5, from: new Vec2(3, 8))?.Point is { } pf && At(pf, 3, 0));
+    snap.Enabled = false;
+    Check("snapping off leaves the pick alone", snap.Snap(doc, lv, new Vec2(20.1, 10.05), 0.4).Kind == SnapKind.None);
+
+    // temporary dimensions
+    doc = Box(out ws, out we, out wn, out ww, out wm, out door);
+    var dims = TempDimensions.For(doc, wm.Id);
+    var len = dims.Single(d => d.Kind == TempDimKind.Length);
+    Near("wall length dimension", len.Value, 10);
+    var sides = dims.Where(d => d.Kind == TempDimKind.Offset).OrderBy(d => d.A.X).ToList();
+    Check("distances to the parallel walls on both sides", sides.Count == 2 && Math.Abs(sides[0].Value - 10) < 1e-9 && Math.Abs(sides[1].Value - 10) < 1e-9);
+    doc.Edit("dimension", p => TempDimensions.Set(p, sides[0], 12)); // 12' from the west wall
+    Check("typing a distance moves the wall", At(doc.Project.Find<Wall>(wm.Id)!.Start, 12, 0));
+    dims = TempDimensions.For(doc, ws.Id);
+    doc.Edit("length", p => TempDimensions.Set(p, dims.Single(d => d.Kind == TempDimKind.Length), 25));
+    Check("typing a length moves the end and its corner", At(doc.Project.Find<Wall>(ws.Id)!.End, 25, 0) && At(doc.Project.Find<Wall>(we.Id)!.Start, 25, 0));
+    var dd = TempDimensions.For(doc, door.Id);
+    half = Modify.OpeningWidth(doc.Project, door) / 2;
+    Check("door dimensions to both wall ends", dd.Count == 2 && Math.Abs(dd[0].Value - (5 - half)) < 1e-9 && Math.Abs(dd[1].Value - (25 - 5 - half)) < 1e-9);
+    doc.Edit("door dim", p => TempDimensions.Set(p, dd[0], 2));
+    Near("typing the edge distance slides the door", doc.Project.Find<FamilyInstance>(door.Id)!.OffsetAlongHost, 2 + half);
+    Throws<ArgumentException>("negative distance refused", () => TempDimensions.Set(doc.Project, dd[0], -1));
+    Throws<ArgumentException>("zero length refused", () => TempDimensions.Set(doc.Project, TempDimensions.For(doc, ws.Id)[0], 0));
+    var free = FamilyInstance.Create(doc.Project, "Door - Single Flush");
+    doc.Edit("place", p => { free.LevelId = p.Levels[0].Id; free.Location = new Vec3(3, 4, 0); p.Elements.Add(free); });
+    var fd = TempDimensions.For(doc, free.Id);
+    Check("freestanding element dimensions to two cross walls", fd.Count == 2 && !Seg2.Parallel(new Seg2(fd[0].A, fd[0].B), new Seg2(fd[1].A, fd[1].B)));
+    double t2 = doc.Project.Find<Wall>(ww.Id)!.Thickness(doc.Project) / 2;
+    var toWest = fd.First(d => Math.Abs(d.A.Y - 4) < 1e-9);
+    Near("measured from the wall face", toWest.Value, 3 - t2);
+    doc.Edit("free dim", p => TempDimensions.Set(p, toWest, 5));
+    Near("typing it moves the element square to the wall", doc.Project.Find<FamilyInstance>(free.Id)!.Location.X, 5 + t2);
+
+    // ---- mirror ----
+    var axisX = new Seg2(new Vec2(30, -10), new Vec2(30, 20)); // a vertical axis at x = 30
+    doc = Box(out ws, out we, out wn, out ww, out wm, out door);
+    var extBefore = doc.Project.Find<Wall>(ws.Id)!.ExteriorNormal;
+    doc.Edit("mirror", p => r = Modify.Mirror(p, new[] { ws.Id, we.Id, wn.Id, ww.Id, wm.Id }, axisX, copy: true));
+    Check("mirror copy makes five walls and the door", r.Created.Count == 6 && doc.Project.Elements.OfType<Wall>().Count() == 10);
+    var mWalls = doc.Project.Elements.OfType<Wall>().Where(x => r.Created.Contains(x.Id)).ToList();
+    var mSouth = mWalls.Single(x => Math.Abs(x.Start.Y) < 1e-9 && Math.Abs(x.End.Y) < 1e-9);
+    Check("mirrored wall spans the mirrored place", At(mSouth.Start, 60, 0) && At(mSouth.End, 40, 0) || At(mSouth.Start, 40, 0) && At(mSouth.End, 60, 0));
+    Check("mirrored wall keeps its exterior on the mirrored side", mSouth.ExteriorNormal.DistanceTo(extBefore) < 1e-9);
+    var mDoor = doc.Project.Elements.OfType<FamilyInstance>().Single(x => r.Created.Contains(x.Id));
+    var mDoorAt = mSouth.Start + mSouth.Direction * mDoor.OffsetAlongHost;
+    Check("mirrored door at the mirrored place", At(mDoorAt, 55, 0), mDoorAt.ToString());
+    Check("mirrored door swaps hands", mDoor.HandFlipped != door.HandFlipped && mDoor.FacingFlipped == door.FacingFlipped && mDoor.HostId == mSouth.Id);
+    Check("mirrored door gets the next mark", mDoor.Mark == "102");
+    Check("original untouched by mirror copy", At(doc.Project.Find<Wall>(ws.Id)!.Start, 0, 0));
+    // the mirrored model's geometry is the mirror image: compare wall plan outlines
+    var origPlan = doc.Geometry(doc.Project.Find<Wall>(ws.Id)!).Plan.SelectMany(c => c.Points).Select(q => new Vec2(60 - q.X, q.Y)).ToList();
+    var mirPlan = doc.Geometry(mSouth).Plan.SelectMany(c => c.Points).ToList();
+    Check("mirrored wall's plan is the mirror image", origPlan.All(q => mirPlan.Any(v => v.DistanceTo(q) < 1e-6)) && mirPlan.All(q => origPlan.Any(v => v.DistanceTo(q) < 1e-6)));
+    doc.Undo();
+    Check("mirror copy undoes whole", doc.Project.Elements.Count == 6);
+
+    // mirror in place: a corner neighbour follows
+    doc.Edit("mirror", p => r = Modify.Mirror(p, new[] { we.Id }, new Seg2(new Vec2(22, 0), new Vec2(22, 1)), copy: false));
+    Check("mirrored in place", At(doc.Project.Find<Wall>(we.Id)!.Start, 24, 10) && At(doc.Project.Find<Wall>(we.Id)!.End, 24, 0));
+    Check("corners follow a mirror", At(doc.Project.Find<Wall>(ws.Id)!.End, 24, 0) && At(doc.Project.Find<Wall>(wn.Id)!.Start, 24, 10));
+    doc.Undo();
+
+    // a door mirrored alone: across its own centre it swaps hands; across the wall's line it swaps sides
+    doc.Edit("mirror door", p => r = Modify.Mirror(p, new[] { door.Id }, new Seg2(new Vec2(8, -1), new Vec2(8, 1)), copy: false));
+    var dm = doc.Project.Find<FamilyInstance>(door.Id)!;
+    Check("door mirrored along its wall", Math.Abs(dm.OffsetAlongHost - 11) < 1e-9 && dm.HandFlipped && !dm.FacingFlipped);
+    doc.Edit("mirror door", p => r = Modify.Mirror(p, new[] { door.Id }, new Seg2(new Vec2(0, 0), new Vec2(1, 0)), copy: false));
+    dm = doc.Project.Find<FamilyInstance>(door.Id)!;
+    Check("door mirrored across its wall swaps the side it opens to", Math.Abs(dm.OffsetAlongHost - 11) < 1e-9 && dm.FacingFlipped);
+    long rv = doc.Project.Revision;
+    doc.Edit("mirror door", p => r = Modify.Mirror(p, new[] { door.Id }, new Seg2(new Vec2(0, 0), new Vec2(1, 1)), copy: false));
+    Check("oblique axis leaves the door and says why", doc.Project.Revision == rv && r.Notes.Any(x => x.Contains("off the wall")));
+    Throws<ArgumentException>("mirror axis needs length", () => Modify.Mirror(doc.Project, new[] { wm.Id }, new Seg2(new Vec2(1, 1), new Vec2(1, 1)), false));
+
+    // freestanding, cabinet, stair and room mirror into their mirror images
+    var pm = Project.CreateNew("Mirror");
+    var lv1 = pm.Levels[0].Id;
+    var fx = FamilyInstance.Create(pm, "Door - Single Flush"); fx.LevelId = lv1; fx.Location = new Vec3(2, 3, 0); fx.Rotation = 30;
+    var cab = new Cabinet { LevelId = lv1, Location = new Vec2(1, 1), Rotation = 0, Width = 3 };
+    var st = new Stair { LevelId = lv1, Start = new Vec2(0, 0), Rotation = 0, Width = 3 };
+    var room = new Room { LevelId = lv1, Mark = "101", Boundary = new() { new(0, 0), new(4, 0), new(4, 2), new(0, 2) } };
+    pm.Elements.AddRange(new Element[] { fx, cab, st, room });
+    var dmm = new Document(pm);
+    var ax = new Seg2(new Vec2(10, 0), new Vec2(10, 1));
+    Box3 Mirrored(Element e) { var b = dmm.Geometry(e).Bounds(); return new Box3(new Vec3(20 - b.Max.X, b.Min.Y, b.Min.Z), new Vec3(20 - b.Min.X, b.Max.Y, b.Max.Z)); }
+    bool Same(Box3 a, Box3 b) => (a.Min - b.Min).Length < 1e-6 && (a.Max - b.Max).Length < 1e-6;
+    var expect = new Element[] { fx, cab, st, room }.ToDictionary(e => e.Id, Mirrored);
+    var roomArea = dmm.Geometry(room).Quantities["Area"];
+    dmm.Edit("mirror", p => r = Modify.Mirror(p, expect.Keys, ax, copy: false));
+    foreach (var (id, box) in expect)
+        Check($"mirrored {dmm.Project.Find(id)!.Category} occupies the mirror image", Same(dmm.Geometry(dmm.Project.Find(id)!).Bounds(), box),
+              $"{dmm.Geometry(dmm.Project.Find(id)!).Bounds()} vs {box}");
+    Check("mirrored room keeps a positive outline", Polygon.Area(dmm.Project.Find<Room>(room.Id)!.Boundary) > 0 && Math.Abs(dmm.Geometry(dmm.Project.Find(room.Id)!).Quantities["Area"] - roomArea) < 1e-9);
+    Check("mirrored family flips", dmm.Project.Find<FamilyInstance>(fx.Id)!.FacingFlipped);
+
+    // ---- wall end grips ----
+    doc = Box(out ws, out we, out wn, out ww, out wm, out door);
+    Check("walls have two end grips", Modify.Grips(doc.Project, ws.Id).Count() == 2 && !Modify.Grips(doc.Project, door.Id).Any());
+    doc.Edit("drag end", p => r = Modify.MoveEnd(p, ws.Id, atStart: true, new Vec2(-4, 0)));
+    Check("dragging a corner end moves the corner", At(doc.Project.Find<Wall>(ws.Id)!.Start, -4, 0) && At(doc.Project.Find<Wall>(ww.Id)!.End, -4, 0));
+    Near("doors stay put when the wall start moves", (doc.Project.Find<Wall>(ws.Id)!.Start + doc.Project.Find<Wall>(ws.Id)!.Direction * doc.Project.Find<FamilyInstance>(door.Id)!.OffsetAlongHost).X, 5);
+    doc.Edit("drag end", p => r = Modify.MoveEnd(p, wm.Id, atStart: false, new Vec2(10, 6)));
+    Check("dragging a free end shortens the wall", At(doc.Project.Find<Wall>(wm.Id)!.End, 10, 6) && At(doc.Project.Find<Wall>(wn.Id)!.Start, 20, 10));
+    doc.Edit("drag end", p => r = Modify.MoveEnd(p, ws.Id, atStart: true, new Vec2(6, 0)));
+    Check("shrinking past a door is reported", r.Notes.Any(x => x.Contains("no longer inside")));
+    Throws<ArgumentException>("a grip cannot collapse the wall", () => Modify.MoveEnd(doc.Project, ws.Id, true, doc.Project.Find<Wall>(ws.Id)!.End));
+    doc.Undo(); doc.Undo(); doc.Undo();
+    Check("grip drags undo", At(doc.Project.Find<Wall>(ws.Id)!.Start, 0, 0) && At(doc.Project.Find<Wall>(ww.Id)!.End, 0, 0));
+
+    // ---- outline corner grips ----
+    var pgr = Project.CreateNew("Grips");
+    var flr = new Floor { LevelId = pgr.Levels[0].Id, Boundary = new() { new(0, 0), new(10, 0), new(10, 8), new(0, 8) } };
+    var rf2 = new Roof { LevelId = pgr.Levels[0].Id, Shape = RoofShape.Gable, Footprint = new() { new(0, 0), new(10, 0), new(10, 8), new(0, 8) } };
+    pgr.Elements.Add(flr); pgr.Elements.Add(rf2);
+    var dg = new Document(pgr);
+    var fg = Modify.Grips(dg.Project, flr.Id).ToList();
+    Check("a floor has a grip on each corner and each edge", fg.Count(g => g.Kind == GripKind.Corner) == 4 && fg.Count(g => g.Kind == GripKind.Edge) == 4);
+    var c2g = fg.Single(g => g.Kind == GripKind.Corner && g.Index == 2);
+    Check("a corner grip runs to both neighbours", At(c2g.At, 10, 8) && At(c2g.From, 10, 0) && c2g.To is { } nx && At(nx, 0, 8));
+    var e1g = fg.Single(g => g.Kind == GripKind.Edge && g.Index == 1);
+    Check("an edge grip sits mid-edge", At(e1g.At, 10, 4));
+    dg.Edit("drag corner", p => Modify.MoveGrip(p, flr.Id, 2, new Vec2(14, 8)));
+    Near("dragging a corner reshapes the floor", dg.Geometry(dg.Project.Find(flr.Id)!).Quantities["Area"], 96);
+    Throws<ArgumentException>("a corner that makes the outline cross itself is refused", () => Modify.MoveGrip(dg.Project, flr.Id, 2, new Vec2(5, -4)));
+    Throws<ArgumentException>("a corner on top of another is refused", () => Modify.MoveGrip(dg.Project, flr.Id, 2, new Vec2(0, 0)));
+    long rvg = dg.Project.Revision;
+    try { dg.Edit("bad", p => Modify.MoveGrip(p, flr.Id, 1, new Vec2(0, 8))); } catch (ArgumentException) { }
+    Check("refused corner drag records nothing", dg.Project.Revision == rvg && At(dg.Project.Find<Floor>(flr.Id)!.Boundary[1], 10, 0));
+    // add and remove corners
+    var before4 = dg.Project.Find<Floor>(flr.Id)!.Boundary.ToList();
+    dg.Edit("add corner", p => Modify.DragGrip(p, flr.Id, e1g, new Vec2(16, 4)));
+    var b5 = dg.Project.Find<Floor>(flr.Id)!.Boundary;
+    Check("dragging an edge grip adds a corner there", b5.Count == 5 && At(b5[2], 16, 4) && At(b5[1], 10, 0) && At(b5[3], 14, 8));
+    Throws<ArgumentException>("a corner cannot be added on top of one", () => Modify.AddCorner(dg.Project, flr.Id, 0, new Vec2(0, 0)));
+    dg.Edit("remove corner", p => Modify.RemoveCorner(p, flr.Id, 2));
+    Check("removing a corner", dg.Project.Find<Floor>(flr.Id)!.Boundary.SequenceEqual(before4));
+    dg.Edit("merge corner", p => Modify.MoveGrip(p, flr.Id, 2, new Vec2(10, 0.01)));
+    Check("a corner dropped on its neighbour is removed", dg.Project.Find<Floor>(flr.Id)!.Boundary.Count == 3);
+    Throws<ArgumentException>("three corners is the least", () => Modify.RemoveCorner(dg.Project, flr.Id, 0));
+    Throws<ArgumentException>("an added corner may not make the outline cross itself", () => Modify.AddCorner(dg.Project, flr.Id, 0, new Vec2(5, 20)));
+    dg.Undo(); dg.Undo(); dg.Undo();
+    Check("corner edits undo", dg.Project.Find<Floor>(flr.Id)!.Boundary.SequenceEqual(before4));
+    Check("walls have only end grips", Modify.Grips(doc.Project, ws.Id).All(g => g.Kind == GripKind.End));
+    // slide a whole edge
+    var pe = Project.CreateNew("Edges");
+    var lve = pe.Levels[0].Id;
+    var rect = new Floor { LevelId = lve, Boundary = new() { new(0, 0), new(10, 0), new(10, 8), new(0, 8) } };
+    var trap = new Room { LevelId = lve, Mark = "101", Boundary = new() { new(0, 0), new(10, 0), new(8, 6), new(2, 6) } };
+    var line5 = new Ceiling { LevelId = lve, Boundary = new() { new(0, 0), new(5, 0), new(10, 0), new(10, 8), new(0, 8) } };
+    var cw = new Floor { LevelId = lve, Boundary = new() { new(0, 0), new(0, 8), new(10, 8), new(10, 0) } };
+    pe.Elements.AddRange(new Element[] { rect, trap, line5, cw });
+    var de = new Document(pe);
+    var og = Modify.Grips(de.Project, rect.Id).Where(g => g.Kind == GripKind.Offset).ToList();
+    Check("each edge has an offset grip pointing out", og.Count == 4 && og[1].Normal.DistanceTo(new Vec2(1, 0)) < 1e-9 && og[0].Normal.DistanceTo(new Vec2(0, -1)) < 1e-9);
+    Check("outward is outward on a clockwise outline too", Modify.Outward(cw.Boundary, 0).DistanceTo(new Vec2(-1, 0)) < 1e-9);
+    var prev = Modify.Preview(de.Project, rect.Id, og[1], new Vec2(13, 2));
+    Check("the preview shows the slid edge", prev != null && At(prev[1], 13, 0) && At(prev[2], 13, 8));
+    de.Edit("edge", p => Modify.DragGrip(p, rect.Id, og[1], new Vec2(13, 2)));
+    Check("dragging an edge slides it square to itself", de.Project.Find<Floor>(rect.Id)!.Boundary.SequenceEqual(new Vec2[] { new(0, 0), new(13, 0), new(13, 8), new(0, 8) }));
+    de.Edit("edge", p => Modify.MoveEdge(p, trap.Id, 2, new Vec2(100, 9)));
+    var tb = de.Project.Find<Room>(trap.Id)!.Boundary;
+    Check("the corners slide along the sloping sides", At(tb[2], 7, 9) && At(tb[3], 3, 9), string.Join(" ", tb));
+    de.Edit("edge", p => Modify.MoveEdge(p, line5.Id, 0, new Vec2(2, -2)));
+    var lb = de.Project.Find<Ceiling>(line5.Id)!.Boundary;
+    Check("a neighbour in line is carried straight across", At(lb[0], 0, -2) && At(lb[1], 5, -2) && At(lb[2], 10, 0));
+    Throws<ArgumentException>("an edge pushed through the other side is refused", () => Modify.MoveEdge(de.Project, rect.Id, 1, new Vec2(-5, 0)));
+    var nr = new ModifyResult();
+    de.Edit("edge", p => nr = Modify.MoveEdge(p, rect.Id, 1, new Vec2(13, 50)));
+    Check("dragging along the edge moves nothing", nr.Notes.Contains("the edge did not move"));
+    de.Undo();
+    Check("edge drags undo", At(de.Project.Find<Room>(trap.Id)!.Boundary[2], 7, 9) && At(de.Project.Find<Ceiling>(line5.Id)!.Boundary[0], 0, 0));
+    var rr = new ModifyResult();
+    dg.Edit("roof corner", p => rr = Modify.MoveGrip(p, rf2.Id, 2, new Vec2(12, 8)));
+    dg.RegenerateAll();
+    var rg2 = dg.Geometry(dg.Project.Find<Roof>(rf2.Id)!);
+    Check("a gable roof dragged out of a rectangle keeps its two planes and gables", !rr.Notes.Any(x => x.Contains("rectangular")) && rg2.Warnings.Count == 0 && rg2.Plan.Count == 2,
+          string.Join("; ", rg2.Warnings));
+
+    // ---- grid lines ----
+    var ga = new GridLine { Name = "A", Start = new Vec2(0, 0), End = new Vec2(0, 20) };
+    var gb = new GridLine { Name = "B", Start = new Vec2(12, 0), End = new Vec2(12, 20) };
+    dg.Edit("grids", p => { p.Grids.Add(ga); p.Grids.Add(gb); });
+    Check("grid lines have end grips", Modify.Grips(dg.Project, ga.Id).Count() == 2);
+    dg.Edit("grid end", p => Modify.MoveGrip(p, ga.Id, 1, new Vec2(0, 30)));
+    Check("dragging a grid end", At(dg.Project.Grids.First(g => g.Id == ga.Id).End, 0, 30));
+    var gdim = TempDimensions.For(dg, gb.Id);
+    Check("a grid dimensions to the parallel grid", gdim.Count == 1 && Math.Abs(gdim[0].Value - 12) < 1e-9 && gdim[0].What == "to grid A");
+    dg.Edit("grid dim", p => TempDimensions.Set(p, gdim[0], 15));
+    Check("typing the grid spacing moves the grid", At(dg.Project.Grids.First(g => g.Id == gb.Id).Start, 15, 0));
+    dg.Edit("rotate grid", p => Modify.Rotate(p, new[] { gb.Id }, new Vec2(15, 0), 90));
+    var gcs = dg.Edit("grid end again", p => Modify.MoveGrip(p, ga.Id, 1, new Vec2(0, 25)));
+    Check("a grid edit is a recorded, undoable change", gcs.GridsChanged && !gcs.IsEmpty && dg.UndoName == "grid end again");
+    dg.Undo();
+    Check("grid edits undo", At(dg.Project.Grids.First(g => g.Id == ga.Id).End, 0, 30));
+    Check("grids rotate", At(dg.Project.Grids.First(g => g.Id == gb.Id).End, -5, 0));
+}
+
+// ------------------------------------------------------------------ IFC doors and windows with parts (XCH-01)
+Section("IFC doors and windows from the creator");
+{
+    var doc = new Document(SampleProject.House());
+    var dc = OpeningCreator.FromPreset("door-full-glass", "Glass Entry", "36 x 80");
+    dc.Save(doc, 0);
+    var wc = OpeningCreator.FromPreset("win-double-hung", "Hung Window");
+    wc.Save(doc, 0);
+    var wcType = doc.Project.Library.Find("Hung Window")!.DefaultType;
+    FamilyInstance? Try(string fam, string? type, bool flip)
+    {
+        foreach (var w in doc.Project.Elements.OfType<Wall>().Where(w => w.Name == "Exterior Wall").ToList())
+            for (double off = 4; off < w.Length - 4; off += 2)
+                try { return OpeningCreator.Place(doc, fam, type, w.Id, off, handFlipped: flip); } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
+        return null;
+    }
+    var gd = Try("Glass Entry", "36 x 80", true);
+    var gw = Try("Hung Window", wcType, false);
+    Check("creator door and window placed for export", gd != null && gw != null);
+    var ifc = IfcExporter.Export(doc);
+    File.WriteAllText(Tmp("creator.ifc"), ifc);
+    var lines = ifc.Split('\n');
+    int Count(string s) => lines.Count(l => l.Contains("=" + s + "("));
+    string Line(Guid id) => lines.Single(l => l.Contains("('" + IfcExporter.GlobalId(id) + "'"));
+    var doorLine = Line(gd!.Id);
+    // the overall size is the rough opening, the box IFC asks for: 37 1/2" x 80 3/4" here
+    Check("creator door is an IfcDoor with its size", doorLine.Contains("=IFCDOOR(") && doorLine.Contains(",2.05105,0.9525,.DOOR."), doorLine);
+    Check("door operation and hand", doorLine.Contains(".SINGLE_SWING_RIGHT."), doorLine);
+    var winLine = Line(gw!.Id);
+    Check("creator window is an IfcWindow partitioned top and bottom", winLine.Contains("=IFCWINDOW(") && winLine.Contains(".DOUBLE_PANEL_HORIZONTAL."), winLine);
+    Check("door and window types", Count("IFCDOORTYPE") >= 1 && Count("IFCWINDOWTYPE") >= 1 && lines.Any(l => l.Contains("=IFCDOORTYPE(") && l.Contains("'Glass Entry:36 x 80'")));
+    Check("window panels say how they open", Count("IFCWINDOWPANELPROPERTIES") >= 2 && lines.Any(l => l.Contains(".SLIDINGVERTICAL.,.TOP.")));
+    Check("instances are tied to their types", Count("IFCRELDEFINESBYTYPE") == Count("IFCDOORTYPE") + Count("IFCWINDOWTYPE"));
+    Check("the creator door has no body of its own", doorLine.Contains(",$,'") || doorLine.Split(',')[6] == "$", doorLine);
+    var agg = lines.Where(l => l.Contains("=IFCRELAGGREGATES(") && l.Contains("," + doorLine.Split('=')[0] + ",(")).ToList();
+    Check("the door aggregates its parts", agg.Count == 1);
+    var partIds = agg.Count == 1 ? System.Text.RegularExpressions.Regex.Matches(agg[0].Split(",(").Last(), @"#\d+").Select(m => m.Value).ToList() : new();
+    var partLines = partIds.Select(id => lines.First(l => l.StartsWith(id + "="))).ToList();
+    Check("door parts: frame, leaf, glazing and hardware", partLines.Any(l => l.Contains("=IFCPLATE(") && l.Contains("'Glazing'")) &&
+          partLines.Any(l => l.Contains("=IFCDISCRETEACCESSORY(") && l.Contains("'Hardware'")) &&
+          partLines.Any(l => l.Contains("=IFCBUILDINGELEMENTPART(") && l.Contains("'Frame'")) &&
+          partLines.Any(l => l.Contains("'Leaf'")), string.Join(" | ", partLines.Select(l => l[..Math.Min(80, l.Length)])));
+    Check("every part has a body", partLines.All(l => System.Text.RegularExpressions.Regex.IsMatch(l, @",#\d+,\$,\.")));
+    Check("openings carry the rough-opening box", Count("IFCOPENINGELEMENT") == Count("IFCRELVOIDSELEMENT") && Count("IFCEXTRUDEDAREASOLID") == Count("IFCOPENINGELEMENT"));
+    Check("library doors still export whole", Count("IFCDOOR") == 5 && Count("IFCWINDOW") == 9);
+    var gids = System.Text.RegularExpressions.Regex.Matches(ifc, @"=IFC[A-Z]+\('([0-9A-Za-z_$]{22})'").Select(m => m.Groups[1].Value).ToList();
+    Check("GlobalIds still unique with parts and types", gids.Distinct().Count() == gids.Count);
+    var again = IfcExporter.Export(doc);
+    var partGids = partLines.Select(l => l.Split('\'')[1]).ToList();
+    Check("part GlobalIds are stable", partGids.Count > 0 && partGids.All(g => again.Contains("('" + g + "'")));
+    Check("losses name the hand convention", IfcExporter.Losses.Any(l => l.Contains("hand")));
+}
+
+// ------------------------------------------------------------------ sheets (DOC-01)
+Section("Sheets and PDF (DOC-01)");
+{
+    var doc = new Document(SampleProject.House());
+    var made = new List<Architecture4D.Core.Sheets.Sheet>();
+    var cs = doc.Edit("sheet set", p => made = Architecture4D.Core.Sheets.SheetLayout.DefaultSet(doc));
+    var P = doc.Project;
+    int storeys = P.Levels.Count(l => l.IsStorey);
+    Check("a plan sheet per storey and a schedule sheet", P.Sheets.Count == storeys + 1 && P.Sheets.Any(x => x.Number == "A-601"));
+    Check("sheets are a recorded change", cs.SheetsChanged && doc.UndoName == "sheet set");
+    var a101 = P.Sheets.First(x => x.Number == "A-101");
+    var plan = a101.Viewports.Single();
+    Check("plans use a standard scale", Architecture4D.Core.Sheets.DrawingScale.Standard.Any(x => x.FeetPerInch == plan.FeetPerInch), plan.FeetPerInch.ToString());
+    Check("plans on the set share a scale", P.Sheets.SelectMany(x => x.Viewports).Where(v => v.Kind == Architecture4D.Core.Sheets.ViewportKind.Plan).Select(v => v.FeetPerInch).Distinct().Count() == 1);
+    foreach (var sh in P.Sheets)
+        Check($"{sh.Number} has no layout issues", Architecture4D.Core.Sheets.SheetLayout.Issues(doc, sh).Count == 0, string.Join("; ", Architecture4D.Core.Sheets.SheetLayout.Issues(doc, sh)));
+    var d101 = Architecture4D.Core.Sheets.SheetRenderer.Render(doc, a101);
+    Check("the sheet is ARCH D", d101.Width == 36 && d101.Height == 24);
+    var box = d101.Viewports[plan.Id];
+    var pext = Architecture4D.Core.Sheets.SheetRenderer.PlanExtents(doc, plan.LevelId!.Value)!.Value;
+    Near("the plan is drawn to scale", box.Width, (pext.max.X - pext.min.X) / plan.FeetPerInch + 1, 1e-9);
+    // a wall 40' long is 40 / scale inches on paper
+    var wall = P.Elements.OfType<Wall>().First(w => w.LevelId == plan.LevelId);
+    var cut = d101.Lines.Where(l => l.Weight == 1.0 && l.Points.All(q => box.Contains(q))).SelectMany(l => l.Points).ToList();
+    double spanX = cut.Max(q => q.X) - cut.Min(q => q.X);
+    var wallsX = doc.All().Where(x => x.Item1.LevelId == plan.LevelId).SelectMany(x => x.Item2.Plan.Where(c => c.Style == PlanStyle.Cut).SelectMany(c => c.Points)).ToList();
+    Near("cut lines measure true at scale", spanX, (wallsX.Max(q => q.X) - wallsX.Min(q => q.X)) / plan.FeetPerInch, 1e-6);
+    Check("title block carries the number and title", d101.Texts.Any(t => t.Text == "A-101" && t.Bold) && d101.Texts.Any(t => t.Text == a101.Title));
+    Check("rooms are tagged with name and area", d101.Texts.Any(t => t.Text.EndsWith(" SF")));
+    Check("door marks are drawn", d101.Texts.Any(t => t.Text == "101"));
+    Check("view title with its scale", d101.Texts.Any(t => t.Text.StartsWith("SCALE: ") && t.Text.Contains("= 1'-0\"")));
+    var a601 = P.Sheets.First(x => x.Number == "A-601");
+    var d601 = Architecture4D.Core.Sheets.SheetRenderer.Render(doc, a601);
+    Check("three schedules on A-601", a601.Viewports.Count == 3 && d601.Viewports.Count == 3);
+    Check("the door schedule lists the doors", d601.Texts.Any(t => t.Text == "104") && d601.Texts.Any(t => t.Text.Contains("DOOR")));
+    Check("schedules do not overlap", !d601.Viewports.Values.SelectMany((a, i) => d601.Viewports.Values.Skip(i + 1).Select(b => a.Overlaps(b))).Any(x => x));
+
+    // placing more views
+    Architecture4D.Core.Sheets.Viewport? extra = null;
+    doc.Edit("place", p => extra = Architecture4D.Core.Sheets.SheetLayout.AddPlan(doc, p.Sheets.First(x => x.Number == "A-101"), p.Levels[0].Id));
+    var a101b = doc.Project.Sheets.First(x => x.Number == "A-101");
+    Check("a second view gets the next number", extra!.Number == 2);
+    Check("a second view is placed clear of the first", !Architecture4D.Core.Sheets.SheetLayout.Outer(doc, a101b.Viewports[0], a101b.Paper).Overlaps(Architecture4D.Core.Sheets.SheetLayout.Outer(doc, extra, a101b.Paper))
+          || Architecture4D.Core.Sheets.SheetLayout.Issues(doc, a101b).Count > 0);
+    doc.Edit("move view", p => p.Sheets.First(x => x.Number == "A-101").Viewports[1].Center = new Vec2(-5, -5));
+    Check("a view off the sheet is reported", Architecture4D.Core.Sheets.SheetLayout.Issues(doc, doc.Project.Sheets.First(x => x.Number == "A-101")).Any(i => i.Contains("off the drawing area")));
+    doc.Undo(); doc.Undo();
+    Check("sheet edits undo", doc.Project.Sheets.First(x => x.Number == "A-101").Viewports.Count == 1);
+    Throws<ArgumentException>("sheet numbers are unique", () => Architecture4D.Core.Sheets.SheetLayout.AddSheet(doc.Project, "A-101"));
+    Throws<ArgumentException>("unknown paper is refused", () => Architecture4D.Core.Sheets.SheetLayout.AddSheet(doc.Project, "X-1", size: "Napkin"));
+    Check("next sheet number", Architecture4D.Core.Sheets.SheetLayout.NextNumber(doc.Project, "A-1") == $"A-1{storeys + 1:00}");
+    var letter = new Document(SampleProject.House());
+    letter.Edit("set", _ => Architecture4D.Core.Sheets.SheetLayout.DefaultSet(letter, "Letter"));
+    Check("schedules run on to more sheets on small paper", letter.Project.Sheets.Count(x => x.Number.StartsWith("A-6")) > 1
+          && letter.Project.Sheets.All(x => Architecture4D.Core.Sheets.SheetLayout.Issues(letter, x).Count == 0),
+          string.Join("; ", letter.Project.Sheets.SelectMany(x => Architecture4D.Core.Sheets.SheetLayout.Issues(letter, x))));
+    var small = new Architecture4D.Core.Sheets.Sheet { Size = "Letter" };
+    Check("smaller paper, smaller title block", Architecture4D.Core.Sheets.SheetRenderer.Factor(small.Paper) < 0.5 && Architecture4D.Core.Sheets.SheetRenderer.DrawingArea(small.Paper).Height > 4);
+
+    // PDF
+    var pdf = Architecture4D.Core.Sheets.PdfWriter.Write(doc.Project.Sheets.Select(x => Architecture4D.Core.Sheets.SheetRenderer.Render(doc, x)), "Sample House");
+    File.WriteAllBytes(Tmp("sheets.pdf"), pdf);
+    var text = Encoding.Latin1.GetString(pdf);
+    Check("PDF header and trailer", text.StartsWith("%PDF-1.4") && text.TrimEnd().EndsWith("%%EOF"));
+    Check("a PDF page per sheet at full size", System.Text.RegularExpressions.Regex.Matches(text, "/Type /Page ").Count == doc.Project.Sheets.Count && text.Contains("/MediaBox [0 0 2592 1728]"));
+    var xrefAt = int.Parse(text[(text.LastIndexOf("startxref\n") + 10)..].Split('\n')[0]);
+    Check("the cross-reference table is where the trailer says", text.Substring(xrefAt, 4) == "xref");
+    var offs = System.Text.RegularExpressions.Regex.Matches(text[xrefAt..], @"(\d{10}) 00000 n").Select(m => int.Parse(m.Groups[1].Value)).ToList();
+    Check("every object offset points at its object", offs.Select((o, i) => text.Substring(o).StartsWith($"{i + 1} 0 obj")).All(x => x));
+    Check("PDF text is escaped", Architecture4D.Core.Sheets.PdfWriter.Literal("a(b)\\c 90°") == "(a\\(b\\)\\\\c 90\\260)");
+    Check("text width is measured", Math.Abs(Architecture4D.Core.Sheets.SheetRenderer.TextWidth("0000", 10) - 4 * 0.556 * 10 / 72) < 1e-9);
+    Check("sheets round-trip in the project file", Project.FromJson(doc.Project.ToJson()).Sheets.Sum(x => x.Viewports.Count) == doc.Project.Sheets.Sum(x => x.Viewports.Count));
+}
+
+// ------------------------------------------------------------------ rooms from walls (ROOM-02)
+Section("Rooms found from walls (ROOM-02)");
+{
+    var p = Project.CreateNew("Rooms");
+    var lvl = p.Levels[0].Id;
+    const string extA = "Exterior - 2x6 Wood Stud, Fiber Cement", part = "Interior - 2x4 Partition";
+    Wall W(double x0, double y0, double x1, double y1, string asm = part) { var x = new Wall { LevelId = lvl, Start = new Vec2(x0, y0), End = new Vec2(x1, y1), Assembly = asm }; p.Elements.Add(x); return x; }
+    // drawn clockwise so the exterior faces out
+    var s = W(0, 0, 0, 15, extA); var wn = W(0, 15, 30, 15, extA); var e = W(30, 15, 30, 0, extA); var so = W(30, 0, 0, 0, extA);
+    var mid = W(18, 0, 18, 15); // a partition, T at both ends
+    var doc = new Document(p);
+    double te = s.Thickness(p), tp = mid.Thickness(p);
+    var found = RoomFinder.Find(doc.Project, lvl, new Vec2(5, 5))!;
+    Check("a room is found inside closed walls", found != null && found.Count == 4, found == null ? "null" : found.Count.ToString());
+    Near("its area runs to the wall faces", Polygon.Area(found!), (18 - te / 2 - tp / 2) * (15 - te), 1e-6);
+    Check("it is counter-clockwise", Polygon.SignedArea(found!) > 0);
+    Near("the other side of the partition", Polygon.Area(RoomFinder.Find(doc.Project, lvl, new Vec2(25, 5))!), (12 - te / 2 - tp / 2) * (15 - te), 1e-6);
+    Check("outside the walls is not a room", RoomFinder.Find(doc.Project, lvl, new Vec2(-5, 5)) == null);
+
+        var cs = doc.Edit("place room", q => RoomFinder.Place(q, lvl, new Vec2(5, 5), "Living"));
+    var room = doc.Project.Elements.OfType<Room>().Single();
+    Check("placing a room by clicking inside", room.Bounded && room.Seed is { } sd && sd.DistanceTo(new Vec2(5, 5)) < 1e-9 && room.Mark == "101", room.Mark ?? "");
+    Throws<ArgumentException>("a second room in the same space is refused", () => doc.Edit("again", q => RoomFinder.Place(q, lvl, new Vec2(10, 10))));
+    Throws<ArgumentException>("a click outside any walls is refused", () => doc.Edit("out", q => RoomFinder.Place(q, lvl, new Vec2(50, 50))));
+
+    // the partition moves: the room follows in the same undo step
+    double before = Polygon.Area(room.Boundary);
+    doc.Edit("move partition", q => Modify.Move(q, new[] { mid.Id }, new Vec2(3, 0)));
+    room = doc.Project.Elements.OfType<Room>().Single();
+    Near("the room follows a moved wall", Polygon.Area(room.Boundary), (21 - te / 2 - tp / 2) * (15 - te), 1e-6);
+    Check("in the same undo step", doc.UndoName == "move partition");
+    doc.Undo();
+    Near("undo puts the room back with the wall", Polygon.Area(doc.Project.Elements.OfType<Room>().Single().Boundary), before, 1e-6);
+
+    // a thicker wall moves the face in
+    doc.Edit("thicker", q => q.Elements.OfType<Wall>().First(w => w.Id == mid.Id).Assembly = extA);
+    Near("a change of wall type moves the room's face", Polygon.Area(doc.Project.Elements.OfType<Room>().Single().Boundary), (18 - te) * (15 - te), 1e-6);
+    doc.Undo();
+
+    // an L-shaped space
+    var lp = Project.CreateNew("L");
+    var ll = lp.Levels[0].Id;
+    foreach (var (a, b) in new[] { ((0.0, 0.0), (0.0, 20.0)), ((0.0, 20.0), (10.0, 20.0)), ((10.0, 20.0), (10.0, 10.0)), ((10.0, 10.0), (20.0, 10.0)), ((20.0, 10.0), (20.0, 0.0)), ((20.0, 0.0), (0.0, 0.0)) })
+        lp.Elements.Add(new Wall { LevelId = ll, Start = new Vec2(a.Item1, a.Item2), End = new Vec2(b.Item1, b.Item2), Assembly = part });
+    var lroom = RoomFinder.Find(lp, ll, new Vec2(3, 15))!;
+    Check("an L-shaped room has six corners", lroom?.Count == 6, lroom?.Count.ToString() ?? "null");
+    Near("and the L's area", Polygon.Area(lroom!), (20 - tp) * (10 - tp) + (10 - tp) * 10, 1e-6);
+
+    // a wall that stops at another's face (not its line) still closes the room
+    var fp = Project.CreateNew("Face");
+    var fl = fp.Levels[0].Id;
+    void F(double x0, double y0, double x1, double y1) => fp.Elements.Add(new Wall { LevelId = fl, Start = new Vec2(x0, y0), End = new Vec2(x1, y1), Assembly = part });
+    F(0, 0, 0, 10); F(0, 10, 12, 10); F(12, 10, 12, 0); F(12, 0, 0, 0);
+    F(6, tp / 2, 6, 10 - tp / 2); // drawn face to face
+    var half = RoomFinder.Find(fp, fl, new Vec2(2, 5));
+    Check("a wall drawn to a face still divides the space", half != null && Math.Abs(Polygon.Area(half) - (6 - tp) * (10 - tp)) < 1e-6, half == null ? "null" : Polygon.Area(half).ToString("0.###"));
+    // a stub in the middle of a room does not split it
+    F(3, 5, 4, 5);
+    Check("a free-standing stub wall does not divide a room", RoomFinder.Find(fp, fl, new Vec2(2, 2)) is { } stub && Polygon.Area(stub) > (6 - tp) * (10 - tp) - 1e-6);
+
+    // opening a gap: the room keeps its boundary and says so
+    var gdoc = new Document(Project.FromJson(doc.Project.ToJson()));
+    gdoc.Project.Elements.RemoveAll(x => x is Room);
+    gdoc.Edit("room", q => RoomFinder.Place(q, lvl, new Vec2(5, 5)));
+    gdoc.RegenerateAll();
+    var keep = gdoc.Project.Elements.OfType<Room>().Single().Boundary.ToList();
+    gdoc.Edit("delete wall", q => q.Elements.RemoveAll(x => x.Id == s.Id));
+    gdoc.RegenerateAll();
+    var open = gdoc.Project.Elements.OfType<Room>().Single();
+    Check("a room no longer enclosed keeps its last boundary", open.Boundary.Zip(keep).All(z => z.First.DistanceTo(z.Second) < 1e-9));
+    Check("and warns", gdoc.Geometry(open).Warnings.Any(x => x.Contains("no longer enclose")));
+
+    // reshaping by hand stops it following the walls
+    var hdoc = new Document(Project.FromJson(doc.Project.ToJson()));
+    hdoc.Project.Elements.RemoveAll(x => x is Room);
+    hdoc.Edit("room", q => RoomFinder.Place(q, lvl, new Vec2(5, 5)));
+    var hr = hdoc.Project.Elements.OfType<Room>().Single();
+    ModifyResult hres = new();
+    hdoc.Edit("drag", q => hres = Modify.MoveGrip(q, hr.Id, 0, hr.Boundary[0] + new Vec2(1, 1)));
+    Check("a room reshaped by hand is no longer bounded", !hdoc.Project.Elements.OfType<Room>().Single().Bounded && hres.Notes.Any(n => n.Contains("no longer bounded")));
+
+    // the sample house: rooms found from its walls match the ones drawn
+    var house = new Document(SampleProject.House());
+    var drawn = house.Project.Elements.OfType<Room>().ToList();
+    house.Edit("clear rooms", q => q.Elements.RemoveAll(x => x is Room));
+    foreach (var d in drawn)
+    {
+        var f = RoomFinder.Find(house.Project, d.LevelId, Polygon.Centroid(d.Boundary));
+        Check($"sample {d.Name} is found from its walls", f != null && Math.Abs(Polygon.Area(f) - Polygon.Area(d.Boundary)) / Polygon.Area(d.Boundary) < 0.03,
+              f == null ? "not enclosed" : $"{Polygon.Area(f):0.#} vs {Polygon.Area(d.Boundary):0.#}");
+    }
+    List<Room> all = new();
+    house.Edit("rooms", q => all = RoomFinder.PlaceAll(q, q.Levels.OrderBy(l => l.Elevation).First().Id));
+    Check("ROOMS fills every enclosed space on a level", all.Count == drawn.Count(d => d.LevelId == house.Project.Levels.OrderBy(l => l.Elevation).First().Id), all.Count.ToString());
+    Check("each with its own number", all.Select(r => r.Mark).Distinct().Count() == all.Count);
+    house.Edit("again", q => all = RoomFinder.PlaceAll(q, q.Levels.OrderBy(l => l.Elevation).First().Id));
+    Check("and leaves spaces that have a room alone", all.Count == 0);
+    var lo = RoomFinder.Outline(lp, ll)!;
+    Check("the outline of an L of walls", lo != null && lo.Count == 6 && Polygon.SignedArea(lo) > 0);
+    Near("at the outside faces", Polygon.Area(lo!), (20 + tp) * (10 + tp) + (10 + tp) * (10), 1e-6);
+    var ho = RoomFinder.Outline(house.Project, house.Project.Levels.OrderBy(l => l.Elevation).First().Id);
+    Check("the sample house's outline is its exterior faces", ho != null && ho.Count == 4 && Math.Abs(Polygon.Area(ho) - (40 + te) * (28 + te)) < 1e-6, ho == null ? "null" : $"{ho.Count} {Polygon.Area(ho):0.##}");
+    Check("bounded rooms round-trip in the project file", Project.FromJson(doc.Project.ToJson()).Elements.OfType<Room>().Single().Bounded);
+}
+
+// ------------------------------------------------------------------ straight skeleton (ROOF-02)
+Section("Straight skeleton for roofs on any outline (ROOF-02)");
+{
+    List<Vec2> P(params double[] xy) => Enumerable.Range(0, xy.Length / 2).Select(i => new Vec2(xy[2 * i], xy[2 * i + 1])).ToList();
+    var shapes = new (string name, List<Vec2> pts)[]
+    {
+        ("rectangle", P(0, 0, 30, 0, 30, 20, 0, 20)),
+        ("square", P(0, 0, 20, 0, 20, 20, 0, 20)),
+        ("L", P(0, 0, 30, 0, 30, 12, 12, 12, 12, 30, 0, 30)),
+        ("L, unequal arms", P(0, 0, 40, 0, 40, 16, 14, 16, 14, 30, 0, 30)),
+        ("T", P(0, 0, 36, 0, 36, 12, 24, 12, 24, 30, 12, 30, 12, 12, 0, 12)),
+        ("U", P(0, 0, 36, 0, 36, 30, 24, 30, 24, 12, 12, 12, 12, 30, 0, 30)),
+        ("plus", P(12, 0, 24, 0, 24, 12, 36, 12, 36, 24, 24, 24, 24, 36, 12, 36, 12, 24, 0, 24, 0, 12, 12, 12)),
+        ("chamfered", P(0, 0, 28, 0, 30, 2, 30, 20, 0, 20)),
+        ("triangle", P(0, 0, 30, 0, 10, 20)),
+        ("hexagon", Enumerable.Range(0, 6).Select(i => new Vec2(15 * Math.Cos(i * Math.PI / 3), 15 * Math.Sin(i * Math.PI / 3))).ToList()),
+        ("bay", P(0, 0, 10, 0, 12, -3, 18, -3, 20, 0, 30, 0, 30, 20, 0, 20)),
+        ("Z", P(0, 0, 20, 0, 20, 10, 30, 10, 30, 30, 10, 30, 10, 20, 0, 20)),
+        ("odd", P(0, 0, 25, 3, 31, 17, 18, 13, 12, 26, 2, 14)),
+    };
+    foreach (var (name, pts) in shapes)
+    {
+        var faces = StraightSkeleton.Faces(pts);
+        Check($"skeleton of a {name}", faces != null && faces.Count == pts.Count, faces == null ? "failed" : faces.Count.ToString());
+    }
+    var rect = StraightSkeleton.Faces(shapes[0].pts)!;
+    Near("a rectangle's ridge is at half the width", rect.SelectMany(f => f.Times).Max(), 10, 1e-9);
+    Check("its ends are hipped triangles", rect[1].Points.Count == 3 && rect[3].Points.Count == 3 && rect[0].Points.Count == 4);
+    var l = StraightSkeleton.Faces(shapes[2].pts)!;
+    Near("an L with 12' arms rises 6'", l.SelectMany(f => f.Times).Max(), 6, 1e-9);
+    // gable ends: the short edges do not move
+    var gable = StraightSkeleton.Faces(shapes[0].pts, new double[] { 1, 0, 1, 0 })!;
+    Check("weight 0 edges make gables", gable != null && gable[0].Points.Count == 4 && gable[2].Points.Count == 4, gable == null ? "failed" : string.Join(",", gable.Select(f => f.Points.Count)));
+    Check("a gable's face stands on its edge with the peak in the middle", gable != null && gable[1].Points.Count == 3 && gable[1].Points[1].DistanceTo(new Vec2(30, 10)) < 1e-9 && Math.Abs(gable[1].Times[1] - 10) < 1e-9);
+    var lg = StraightSkeleton.Faces(shapes[2].pts, new double[] { 1, 0, 1, 1, 0, 1 });
+    Check("an L with gables at both arm ends", lg != null && lg.Count(f => f.Points.Count == 3 && Polygon.Area(f.Points) < 1e-9) == 2);
+    Check("a clockwise outline is refused", StraightSkeleton.Faces(shapes[0].pts.AsEnumerable().Reverse().ToList()) == null);
+
+    // roofs on an L-shaped house
+    var rp = Project.CreateNew("Roofs");
+    var rl = rp.Levels[0].Id;
+    var lFoot = shapes[2].pts;
+    Roof R(RoofShape shape, double overhang = 0, IEnumerable<Vec2>? foot = null) { var r = new Roof { LevelId = rl, Footprint = (foot ?? lFoot).ToList(), Shape = shape, Pitch = 6, Overhang = overhang }; rp.Elements.Add(r); return r; }
+    var hip = R(RoofShape.Hip); var gab = R(RoofShape.Gable); var hipO = R(RoofShape.Hip, 1.5); var shed = R(RoofShape.Shed);
+    var mans = R(RoofShape.Mansard);
+    var cw = R(RoofShape.Hip, 0, lFoot.AsEnumerable().Reverse());
+    var rdoc = new Document(rp);
+    rdoc.RegenerateAll();
+    var gh = rdoc.Geometry(hip);
+    Check("a hip roof on an L has no warnings", gh.Warnings.Count == 0, string.Join("; ", gh.Warnings));
+    Check("one roof plane per eave", gh.Plan.Count == lFoot.Count);
+    Near("its ridge is at half the wing width times the pitch", gh.Quantities["Ridge Height"], 6 * 0.5, 1e-6);
+    // every plane of a 6/12 hip has the same slope, so roof area is footprint area / cos
+    Near("roof area is footprint over the cosine of the pitch", gh.Quantities["Roof Area"], Polygon.Area(lFoot) * Math.Sqrt(1 + 0.25), 1e-6);
+    var gg = rdoc.Geometry(gab);
+    Check("a gable roof on an L gables both wing ends", gg.Warnings.Count == 0 && gg.Plan.Count == lFoot.Count - 2, $"{gg.Plan.Count} planes; {string.Join("; ", gg.Warnings)}");
+    Near("the gabled L keeps the same ridge", gg.Quantities["Ridge Height"], 3, 1e-6);
+    var go = rdoc.Geometry(hipO);
+    Near("the overhang lowers the eave and widens the roof", go.Quantities["Ridge Height"], 3, 1e-6);
+    Check("with the overhang beyond the footprint", go.Plan.SelectMany(c => c.Points).Min(q => q.X) < -1.4);
+    var gs = rdoc.Geometry(shed);
+    Check("a shed on an L is one plane", gs.Plan.Count == 1 && gs.Warnings.Count == 0);
+    Near("rising across the first edge", gs.Quantities["Ridge Height"], 30 * 0.5, 1e-6);
+    Check("a mansard on an L is drawn as a hip and says so", rdoc.Geometry(mans).Warnings.Any(x => x.Contains("drawn as a hip")));
+    Near("a footprint drawn clockwise makes the same roof", rdoc.Geometry(cw).Quantities["Roof Area"], gh.Quantities["Roof Area"], 1e-6);
+    var rect2 = R(RoofShape.Hip, 0, shapes[0].pts);
+    rdoc.RegenerateAll();
+    Check("rectangles still take the rectangle roof", rdoc.Geometry(rect2).Plan.Count == 4 && rdoc.Geometry(rect2).Warnings.Count == 0);
+    var bowtie = R(RoofShape.Hip, 0, P(0, 0, 10, 10, 10, 0, 0, 10));
+    rdoc.RegenerateAll();
+    Check("a footprint that crosses itself is drawn flat with a warning", rdoc.Geometry(bowtie).Warnings.Any(x => x.Contains("flat")));
+}
+
+static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)
+{
+    if (Polygon.Contains(poly, q)) return true;
+    for (int i = 0; i < poly.Count; i++)
+    {
+        var a = poly[i]; var b = poly[(i + 1) % poly.Count];
+        var ab = b - a; double t = Math.Clamp((q - a).Dot(ab) / Math.Max(1e-18, ab.Dot(ab)), 0, 1);
+        if ((a + ab * t).DistanceTo(q) < 1e-6) return true;
+    }
+    return false;
+}
+
+Console.WriteLine($"\n{passed} passed, {failed} failed");
+foreach (var f in failures) Console.WriteLine("  - " + f);
+return failed == 0 ? 0 : 1;

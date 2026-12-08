@@ -1,0 +1,297 @@
+{
+  "name": "Door - Sliding Glass",
+  "category": "Doors",
+  "host": "Wall",
+  "description": "Two-panel sliding patio door, one fixed panel and one operable.",
+  "tags": [
+    "door",
+    "sliding",
+    "patio",
+    "glass",
+    "exterior"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "6'",
+      "min": 4.0,
+      "max": 16.0
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "6'-8\""
+    },
+    {
+      "name": "Frame Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "2\""
+    },
+    {
+      "name": "Frame Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "4 1/2\""
+    },
+    {
+      "name": "Stile",
+      "kind": "Length",
+      "isType": true,
+      "default": "2 1/2\""
+    },
+    {
+      "name": "Frame Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Aluminum - Anodized Black",
+      "group": "Materials"
+    },
+    {
+      "name": "Glass Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Glass",
+      "group": "Materials"
+    },
+    {
+      "name": "Fire Rating",
+      "kind": "Text",
+      "isType": true,
+      "default": "",
+      "group": "Identity"
+    },
+    {
+      "name": "Panel Width",
+      "kind": "Length",
+      "formula": "Width/2 + [Stile]/2",
+      "group": "Construction"
+    },
+    {
+      "name": "Rough Width",
+      "kind": "Length",
+      "formula": "Width + 2*[Frame Width] + 1/2\"",
+      "group": "Rough Opening"
+    },
+    {
+      "name": "Rough Height",
+      "kind": "Length",
+      "formula": "Height + [Frame Width] + 1/2\"",
+      "group": "Rough Opening"
+    }
+  ],
+  "types": {
+    "72\" x 80\"": {
+      "Width": "6'"
+    },
+    "96\" x 80\"": {
+      "Width": "8'"
+    },
+    "120\" x 96\"": {
+      "Width": "10'",
+      "Height": "8'"
+    }
+  },
+  "parts": [
+    {
+      "name": "Jamb",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 - [Frame Width]",
+      "y": "-[Frame Depth]/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Jamb",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2",
+      "y": "-[Frame Depth]/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "[Frame Depth]",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Head",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "-[Frame Depth]/2",
+      "z": "Height",
+      "sx": "Width",
+      "sy": "[Frame Depth]",
+      "sz": "[Frame Width]"
+    },
+    {
+      "name": "Sill",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "-[Frame Depth]/2",
+      "z": "0",
+      "sx": "Width",
+      "sy": "[Frame Depth]",
+      "sz": "1\""
+    },
+    {
+      "name": "Panel Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "1/4\"",
+      "z": "1\"",
+      "sx": "[Panel Width]",
+      "sy": "1 1/2\"",
+      "sz": "[Stile]"
+    },
+    {
+      "name": "Panel Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "1/4\"",
+      "z": "Height - [Stile]",
+      "sx": "[Panel Width]",
+      "sy": "1 1/2\"",
+      "sz": "[Stile]"
+    },
+    {
+      "name": "Panel Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "1/4\"",
+      "z": "1\"",
+      "sx": "[Stile]",
+      "sy": "1 1/2\"",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Panel Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 + [Panel Width] - [Stile]",
+      "y": "1/4\"",
+      "z": "1\"",
+      "sx": "[Stile]",
+      "sy": "1 1/2\"",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Glass",
+      "shape": "box",
+      "material": "=Glass Material",
+      "x": "-Width/2 + [Stile]",
+      "y": "3/4\"",
+      "z": "1\" + [Stile]",
+      "sx": "[Panel Width] - 2*[Stile]",
+      "sy": "1/2\"",
+      "sz": "Height - 1\" - 2*[Stile]"
+    },
+    {
+      "name": "Panel Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2 - [Panel Width]",
+      "y": "-1 3/4\"",
+      "z": "1\"",
+      "sx": "[Panel Width]",
+      "sy": "1 1/2\"",
+      "sz": "[Stile]"
+    },
+    {
+      "name": "Panel Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2 - [Panel Width]",
+      "y": "-1 3/4\"",
+      "z": "Height - [Stile]",
+      "sx": "[Panel Width]",
+      "sy": "1 1/2\"",
+      "sz": "[Stile]"
+    },
+    {
+      "name": "Panel Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2 - [Panel Width]",
+      "y": "-1 3/4\"",
+      "z": "1\"",
+      "sx": "[Stile]",
+      "sy": "1 1/2\"",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Panel Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2 - [Stile]",
+      "y": "-1 3/4\"",
+      "z": "1\"",
+      "sx": "[Stile]",
+      "sy": "1 1/2\"",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Glass",
+      "shape": "box",
+      "material": "=Glass Material",
+      "x": "Width/2 - [Panel Width] + [Stile]",
+      "y": "-1 1/4\"",
+      "z": "1\" + [Stile]",
+      "sx": "[Panel Width] - 2*[Stile]",
+      "sy": "1/2\"",
+      "sz": "Height - 1\" - 2*[Stile]"
+    },
+    {
+      "name": "Handle",
+      "shape": "box",
+      "material": "Stainless Steel",
+      "x": "Width/2 - [Panel Width] + 3/4\"",
+      "y": "-2 3/4\"",
+      "z": "3'",
+      "sx": "1/2\"",
+      "sy": "1\"",
+      "sz": "10\""
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-Width/2",
+      "y": "1/4\"",
+      "sx": "[Panel Width]",
+      "sy": "1 1/2\""
+    },
+    {
+      "type": "rect",
+      "x": "Width/2 - [Panel Width]",
+      "y": "-1 3/4\"",
+      "sx": "[Panel Width]",
+      "sy": "1 1/2\""
+    },
+    {
+      "type": "line",
+      "x1": "Width/2 - [Panel Width] + 6\"",
+      "y1": "-6\"",
+      "x2": "-Width/4",
+      "y2": "-6\"",
+      "style": "Symbol"
+    }
+  ],
+  "opening": {
+    "width": "[Rough Width]",
+    "height": "[Rough Height]",
+    "sill": "0"
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}
