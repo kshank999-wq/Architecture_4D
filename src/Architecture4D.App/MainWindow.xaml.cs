@@ -186,7 +186,7 @@ public partial class MainWindow : Window
     {
         "MOVE", "COPY", "ROTATE", "MIRROR", "ALIGN", "ARRAY", "SNAP",
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "UNDO", "REDO", "DELETE",
-        "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
+        "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
@@ -272,6 +272,21 @@ public partial class MainWindow : Window
                     StartTool(cmd, "Click inside a space enclosed by walls. The room follows the walls when they move. Esc to finish.", null);
                     Plan.Snapping = false; // a click inside the space, not on a wall
                     break;
+                case "ROOFWALLS":
+                {
+                    var lvl = CurrentLevel;
+                    var outline = RoomFinder.Outline(_doc.Project, lvl.Id);
+                    if (outline == null) { Log("The walls on this level do not close, so there is no outline to roof. Draw the roof by corners (ROOF)."); break; }
+                    var shape = args.Length > 0 && Enum.TryParse<RoofShape>(args[0], true, out var sh) ? sh : RoofShape.Hip;
+                    _doc.Edit("roof on walls", p =>
+                    {
+                        var top = p.LevelAbove(lvl.Id);
+                        var wallTop = p.Elements.OfType<Wall>().Where(w => w.LevelId == lvl.Id).Select(w => w.ResolvedHeight(p) + w.BaseOffset).DefaultIfEmpty(9).Max();
+                        p.Elements.Add(new Roof { Name = "Roof", LevelId = (top ?? lvl).Id, BaseOffset = top == null ? wallTop : 0, Footprint = outline, Shape = shape });
+                    });
+                    Log($"{shape.ToString().ToLowerInvariant()} roof on the {outline.Count}-sided outline of the {lvl.Name} walls (ROOFWALLS gable|hip|shed|flat chooses the shape)");
+                    break;
+                }
                 case "ROOMS":
                 {
                     var made = new List<string>();

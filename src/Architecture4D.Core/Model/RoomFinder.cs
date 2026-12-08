@@ -32,6 +32,26 @@ public static class RoomFinder
     }
 
     /// <summary>
+    /// The outline of the building on a level at the exterior faces of its walls (counter-clockwise),
+    /// for a roof or a slab that follows the walls; the largest if the walls make several buildings.
+    /// Null if the walls do not close.
+    /// </summary>
+    public static List<Vec2>? Outline(Project p, Guid levelId)
+    {
+        var walls = p.Elements.OfType<Wall>().Where(w => w.LevelId == levelId && w.Length > Tol).ToList();
+        if (walls.Count < 3) return null;
+        var g = Graph.Build(p, walls);
+        g.Prune();
+        // the outside of each closed group of walls is traced clockwise, with the outdoors on its left
+        var outer = g.Faces().Where(f => f.area < 0).OrderBy(f => f.area).Select(f => f.pts).FirstOrDefault();
+        if (outer == null) return null;
+        var outline = Inset(p, outer);
+        if (outline == null || outline.Count < 3) return null;
+        outline.Reverse();
+        return Polygon.SignedArea(outline) > 0 ? outline : null;
+    }
+
+    /// <summary>
     /// Places a room bounded by the walls around <paramref name="at"/>. Refuses a point no walls
     /// enclose and a space that already has a room. Call inside <see cref="Document.Edit"/>.
     /// </summary>

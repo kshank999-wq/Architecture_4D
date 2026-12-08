@@ -82,6 +82,13 @@ repositories reference. Until then, a change to the shared look should be made i
   `Modify.Move`, `Copy` (and arrays), `Rotate` and `Align`, the `Snapper`, and `TempDimensions`.
   They change the project in place and are run inside `Document.Edit`, so each command is one
   transaction and one undo step. The plan view only picks points and shows previews.
+- **Roofs on any outline** use `Geometry/StraightSkeleton.cs`: the eave line moves in, and each
+  edge's face is what it sweeps. The result is checked (one face per edge, the faces tile the
+  outline, every corner on its edge's plane) and a roof that fails the check is drawn flat with a
+  warning instead of wrong. Rectangles keep the original closed-form roofs.
+- **Rooms from walls** (`Model/RoomFinder.cs`) split the walls' drawn lines into a planar graph,
+  trace the face around a point and move each edge in to its wall's face. `Document.Edit` finds
+  bounded rooms again after every change, so they follow their walls in the same undo step.
 - **Sheets** (`Sheets/`) are part of the project. `SheetLayout` places views and picks scales;
   `SheetRenderer` turns a sheet into lines and text in paper inches (`SheetDrawing`). The sheet
   view draws that on screen and `PdfWriter` writes the same thing as a PDF, so what is on screen is

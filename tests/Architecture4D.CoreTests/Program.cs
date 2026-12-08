@@ -1006,7 +1006,10 @@ Section("Move, copy, rotate, align, snapping, temporary dimensions (CORE-02)");
     Check("edge drags undo", At(de.Project.Find<Room>(trap.Id)!.Boundary[2], 7, 9) && At(de.Project.Find<Ceiling>(line5.Id)!.Boundary[0], 0, 0));
     var rr = new ModifyResult();
     dg.Edit("roof corner", p => rr = Modify.MoveGrip(p, rf2.Id, 2, new Vec2(12, 8)));
-    Check("a pitched roof dragged out of a rectangle says so", rr.Notes.Any(x => x.Contains("rectangular")));
+    dg.RegenerateAll();
+    var rg2 = dg.Geometry(dg.Project.Find<Roof>(rf2.Id)!);
+    Check("a gable roof dragged out of a rectangle keeps its two planes and gables", !rr.Notes.Any(x => x.Contains("rectangular")) && rg2.Warnings.Count == 0 && rg2.Plan.Count == 2,
+          string.Join("; ", rg2.Warnings));
 
     // ---- grid lines ----
     var ga = new GridLine { Name = "A", Start = new Vec2(0, 0), End = new Vec2(0, 20) };
@@ -1251,7 +1254,85 @@ Section("Rooms found from walls (ROOM-02)");
     Check("each with its own number", all.Select(r => r.Mark).Distinct().Count() == all.Count);
     house.Edit("again", q => all = RoomFinder.PlaceAll(q, q.Levels.OrderBy(l => l.Elevation).First().Id));
     Check("and leaves spaces that have a room alone", all.Count == 0);
+    var lo = RoomFinder.Outline(lp, ll)!;
+    Check("the outline of an L of walls", lo != null && lo.Count == 6 && Polygon.SignedArea(lo) > 0);
+    Near("at the outside faces", Polygon.Area(lo!), (20 + tp) * (10 + tp) + (10 + tp) * (10), 1e-6);
+    var ho = RoomFinder.Outline(house.Project, house.Project.Levels.OrderBy(l => l.Elevation).First().Id);
+    Check("the sample house's outline is its exterior faces", ho != null && ho.Count == 4 && Math.Abs(Polygon.Area(ho) - (40 + te) * (28 + te)) < 1e-6, ho == null ? "null" : $"{ho.Count} {Polygon.Area(ho):0.##}");
     Check("bounded rooms round-trip in the project file", Project.FromJson(doc.Project.ToJson()).Elements.OfType<Room>().Single().Bounded);
+}
+
+// ------------------------------------------------------------------ straight skeleton (ROOF-02)
+Section("Straight skeleton for roofs on any outline (ROOF-02)");
+{
+    List<Vec2> P(params double[] xy) => Enumerable.Range(0, xy.Length / 2).Select(i => new Vec2(xy[2 * i], xy[2 * i + 1])).ToList();
+    var shapes = new (string name, List<Vec2> pts)[]
+    {
+        ("rectangle", P(0, 0, 30, 0, 30, 20, 0, 20)),
+        ("square", P(0, 0, 20, 0, 20, 20, 0, 20)),
+        ("L", P(0, 0, 30, 0, 30, 12, 12, 12, 12, 30, 0, 30)),
+        ("L, unequal arms", P(0, 0, 40, 0, 40, 16, 14, 16, 14, 30, 0, 30)),
+        ("T", P(0, 0, 36, 0, 36, 12, 24, 12, 24, 30, 12, 30, 12, 12, 0, 12)),
+        ("U", P(0, 0, 36, 0, 36, 30, 24, 30, 24, 12, 12, 12, 12, 30, 0, 30)),
+        ("plus", P(12, 0, 24, 0, 24, 12, 36, 12, 36, 24, 24, 24, 24, 36, 12, 36, 12, 24, 0, 24, 0, 12, 12, 12)),
+        ("chamfered", P(0, 0, 28, 0, 30, 2, 30, 20, 0, 20)),
+        ("triangle", P(0, 0, 30, 0, 10, 20)),
+        ("hexagon", Enumerable.Range(0, 6).Select(i => new Vec2(15 * Math.Cos(i * Math.PI / 3), 15 * Math.Sin(i * Math.PI / 3))).ToList()),
+        ("bay", P(0, 0, 10, 0, 12, -3, 18, -3, 20, 0, 30, 0, 30, 20, 0, 20)),
+        ("Z", P(0, 0, 20, 0, 20, 10, 30, 10, 30, 30, 10, 30, 10, 20, 0, 20)),
+        ("odd", P(0, 0, 25, 3, 31, 17, 18, 13, 12, 26, 2, 14)),
+    };
+    foreach (var (name, pts) in shapes)
+    {
+        var faces = StraightSkeleton.Faces(pts);
+        Check($"skeleton of a {name}", faces != null && faces.Count == pts.Count, faces == null ? "failed" : faces.Count.ToString());
+    }
+    var rect = StraightSkeleton.Faces(shapes[0].pts)!;
+    Near("a rectangle's ridge is at half the width", rect.SelectMany(f => f.Times).Max(), 10, 1e-9);
+    Check("its ends are hipped triangles", rect[1].Points.Count == 3 && rect[3].Points.Count == 3 && rect[0].Points.Count == 4);
+    var l = StraightSkeleton.Faces(shapes[2].pts)!;
+    Near("an L with 12' arms rises 6'", l.SelectMany(f => f.Times).Max(), 6, 1e-9);
+    // gable ends: the short edges do not move
+    var gable = StraightSkeleton.Faces(shapes[0].pts, new double[] { 1, 0, 1, 0 })!;
+    Check("weight 0 edges make gables", gable != null && gable[0].Points.Count == 4 && gable[2].Points.Count == 4, gable == null ? "failed" : string.Join(",", gable.Select(f => f.Points.Count)));
+    Check("a gable's face stands on its edge with the peak in the middle", gable != null && gable[1].Points.Count == 3 && gable[1].Points[1].DistanceTo(new Vec2(30, 10)) < 1e-9 && Math.Abs(gable[1].Times[1] - 10) < 1e-9);
+    var lg = StraightSkeleton.Faces(shapes[2].pts, new double[] { 1, 0, 1, 1, 0, 1 });
+    Check("an L with gables at both arm ends", lg != null && lg.Count(f => f.Points.Count == 3 && Polygon.Area(f.Points) < 1e-9) == 2);
+    Check("a clockwise outline is refused", StraightSkeleton.Faces(shapes[0].pts.AsEnumerable().Reverse().ToList()) == null);
+
+    // roofs on an L-shaped house
+    var rp = Project.CreateNew("Roofs");
+    var rl = rp.Levels[0].Id;
+    var lFoot = shapes[2].pts;
+    Roof R(RoofShape shape, double overhang = 0, IEnumerable<Vec2>? foot = null) { var r = new Roof { LevelId = rl, Footprint = (foot ?? lFoot).ToList(), Shape = shape, Pitch = 6, Overhang = overhang }; rp.Elements.Add(r); return r; }
+    var hip = R(RoofShape.Hip); var gab = R(RoofShape.Gable); var hipO = R(RoofShape.Hip, 1.5); var shed = R(RoofShape.Shed);
+    var mans = R(RoofShape.Mansard);
+    var cw = R(RoofShape.Hip, 0, lFoot.AsEnumerable().Reverse());
+    var rdoc = new Document(rp);
+    rdoc.RegenerateAll();
+    var gh = rdoc.Geometry(hip);
+    Check("a hip roof on an L has no warnings", gh.Warnings.Count == 0, string.Join("; ", gh.Warnings));
+    Check("one roof plane per eave", gh.Plan.Count == lFoot.Count);
+    Near("its ridge is at half the wing width times the pitch", gh.Quantities["Ridge Height"], 6 * 0.5, 1e-6);
+    // every plane of a 6/12 hip has the same slope, so roof area is footprint area / cos
+    Near("roof area is footprint over the cosine of the pitch", gh.Quantities["Roof Area"], Polygon.Area(lFoot) * Math.Sqrt(1 + 0.25), 1e-6);
+    var gg = rdoc.Geometry(gab);
+    Check("a gable roof on an L gables both wing ends", gg.Warnings.Count == 0 && gg.Plan.Count == lFoot.Count - 2, $"{gg.Plan.Count} planes; {string.Join("; ", gg.Warnings)}");
+    Near("the gabled L keeps the same ridge", gg.Quantities["Ridge Height"], 3, 1e-6);
+    var go = rdoc.Geometry(hipO);
+    Near("the overhang lowers the eave and widens the roof", go.Quantities["Ridge Height"], 3, 1e-6);
+    Check("with the overhang beyond the footprint", go.Plan.SelectMany(c => c.Points).Min(q => q.X) < -1.4);
+    var gs = rdoc.Geometry(shed);
+    Check("a shed on an L is one plane", gs.Plan.Count == 1 && gs.Warnings.Count == 0);
+    Near("rising across the first edge", gs.Quantities["Ridge Height"], 30 * 0.5, 1e-6);
+    Check("a mansard on an L is drawn as a hip and says so", rdoc.Geometry(mans).Warnings.Any(x => x.Contains("drawn as a hip")));
+    Near("a footprint drawn clockwise makes the same roof", rdoc.Geometry(cw).Quantities["Roof Area"], gh.Quantities["Roof Area"], 1e-6);
+    var rect2 = R(RoofShape.Hip, 0, shapes[0].pts);
+    rdoc.RegenerateAll();
+    Check("rectangles still take the rectangle roof", rdoc.Geometry(rect2).Plan.Count == 4 && rdoc.Geometry(rect2).Warnings.Count == 0);
+    var bowtie = R(RoofShape.Hip, 0, P(0, 0, 10, 10, 10, 0, 0, 10));
+    rdoc.RegenerateAll();
+    Check("a footprint that crosses itself is drawn flat with a warning", rdoc.Geometry(bowtie).Warnings.Any(x => x.Contains("flat")));
 }
 
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)

@@ -180,7 +180,7 @@
                                     <TextBlock Text="Ceiling" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROOF" ToolTip="Roof by rectangle (shape and pitch in Properties)" Click="Ribbon_Click">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROOF" ToolTip="Roof by rectangle (shape and pitch in Properties). ROOFWALLS roofs the outline of the walls; grips reshape it to any outline." Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchRoof" Width="26" Height="26" Margin="0,2,0,4"/>
                                     <TextBlock Text="Roof" TextAlignment="Center" FontSize="11"/>

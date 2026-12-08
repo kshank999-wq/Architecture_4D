@@ -602,8 +602,8 @@ public static class Modify
             bounded.Bounded = false; // drawn by hand now, so the walls no longer move it
             r.Notes.Add("the room is no longer bounded by its walls; set Bounded to find it from them again");
         }
-        if (e is Roof { Shape: not RoofShape.Flat } roof && !Roof.TryRectangle(roof.Footprint, out _, out _, out _, out _, out _))
-            r.Notes.Add("a pitched roof needs a rectangular footprint; until it is one again the roof shows a warning");
+        if (e is Roof { Shape: RoofShape.Mansard or RoofShape.Gambrel } roof && !Roof.TryRectangle(roof.Footprint, out _, out _, out _, out _, out _))
+            r.Notes.Add($"a {roof.Shape.ToString().ToLowerInvariant()} roof needs a rectangular footprint; until it is one again it is drawn as a hip");
         r.Moved.Add(e.Id);
     }
 

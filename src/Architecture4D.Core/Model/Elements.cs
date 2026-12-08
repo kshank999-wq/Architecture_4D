@@ -105,11 +105,7 @@ public sealed class Roof : Element
         }
 
         if (!TryRectangle(Footprint, out var origin, out var ax, out var ay, out double a, out double b))
-        {
-            g.Warnings.Add($"a {Shape.ToString().ToLowerInvariant()} roof needs a rectangular footprint; drawn flat instead");
-            g.For(mat).AddExtrusion(Footprint, zEave, zEave + t);
-            return g;
-        }
+            return AnyOutline(ctx, g, mat, t, zEave);
         if (RidgeAcross) { origin += ax * a; (ax, ay, a, b) = (ay, -ax, b, a); }
 
         double slope = Pitch / 12.0, o = Overhang, w = b / 2;
@@ -176,6 +172,103 @@ public sealed class Roof : Element
         g.Quantities["Footprint Area"] = a * b;
         g.Quantities["Ridge Height"] = planes.SelectMany(q => q).Max(q => q.Z) - ctx.Elevation(LevelId);
         return g;
+    }
+
+    /// <summary>
+    /// A pitched roof on a footprint that is not a rectangle (ROOF-02): hips and valleys from the
+    /// straight skeleton of the eave line. A gable roof turns the hipped ends of its wings into gables;
+    /// a shed is one plane rising from the first edge. Mansard and gambrel are drawn as hips here.
+    /// </summary>
+    private ElementGeometry AnyOutline(RegenContext ctx, ElementGeometry g, string mat, double t, double zEave)
+    {
+        var foot = Clean(Footprint);
+        if (foot.Count < 3) { g.Warnings.Add("the roof footprint has no area"); return g; }
+        double slope = Pitch / 12.0, o = Math.Max(Overhang, 0);
+        var planes = new List<List<Vec3>>();
+
+        if (Shape == RoofShape.Shed)
+        {
+            // low along the first edge as drawn, rising across it
+            var e0 = Footprint[0]; var e1 = Footprint[1];
+            var inward = (e1 - e0).Normalized().Perp * (Polygon.SignedArea(Footprint) > 0 ? 1 : -1);
+            var outline = o > 0 ? Polygon.Offset(foot, o) : foot;
+            planes.Add(outline.Select(q => q.At(zEave + slope * (q - e0).Dot(inward))).ToList());
+        }
+        else
+        {
+            if (Shape is RoofShape.Mansard or RoofShape.Gambrel)
+                g.Warnings.Add($"a {Shape.ToString().ToLowerInvariant()} roof needs a rectangular footprint; drawn as a hip on this one");
+            var outline = o > 0 ? Polygon.Offset(foot, o) : foot;
+            double zOut = zEave - o * slope;
+            var faces = StraightSkeleton.Faces(outline);
+            if (faces == null && o > 0) { outline = foot; zOut = zEave; faces = StraightSkeleton.Faces(outline); }
+            if (faces == null)
+            {
+                g.Warnings.Add("could not work out the roof planes on this footprint (does it cross itself?); drawn flat instead");
+                g.For(mat).AddExtrusion(Footprint, zEave, zEave + t);
+                return g;
+            }
+            if (Shape == RoofShape.Gable)
+            {
+                // the hipped end of each wing (a triangle at the end of a ridge) becomes a gable
+                var weights = faces.Select(f => GableEnd(faces, f) ? 0.0 : 1.0).ToList();
+                if (weights.Any(w => w == 0) && StraightSkeleton.Faces(outline, weights) is { } gabled) faces = gabled;
+                else g.Warnings.Add("no wing of this footprint ends in a gable; drawn as a hip");
+            }
+            foreach (var f in faces)
+            {
+                if (Polygon.Area(f.Points) < 1e-9) continue; // a gable stands upright: no roof plane
+                planes.Add(f.Points.Select((q, i) => q.At(zOut + f.Times[i] * slope)).ToList());
+            }
+        }
+
+        double area = 0;
+        foreach (var top in planes)
+        {
+            var clean = Dedupe(top);
+            if (clean.Count < 3) continue;
+            AddSlab(g.For(mat), clean, t);
+            area += FaceArea(clean);
+            g.Plan.Add(new PlanCurve(clean.Select(q => q.XY).ToList(), true, PlanStyle.Projection));
+        }
+        g.Quantities["Roof Area"] = area;
+        g.Quantities["Footprint Area"] = Polygon.Area(Footprint);
+        g.Quantities["Ridge Height"] = planes.SelectMany(q => q).Max(q => q.Z) - ctx.Elevation(LevelId);
+        return g;
+    }
+
+    /// <summary>A hip face that is the end of a wing: a triangle whose peak is the end of a level ridge.</summary>
+    private static bool GableEnd(List<SkeletonFace> faces, SkeletonFace f)
+    {
+        if (f.Points.Count != 3) return false;
+        int n = faces.Count;
+        var peak = f.Points[2]; double tp = f.Times[2];
+        foreach (var side in new[] { faces[(f.Edge + n - 1) % n], faces[(f.Edge + 1) % n] })
+        {
+            int at = side.Points.FindIndex(q => q.DistanceTo(peak) < 1e-6);
+            if (at < 0) return false;
+            bool ridge = side.Points.Where((q, i) => i != at && Math.Abs(side.Times[i] - tp) < 1e-6 && q.DistanceTo(peak) > 1e-3).Any();
+            if (!ridge) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The footprint counter-clockwise, without repeated points or corners in a straight line.</summary>
+    private static List<Vec2> Clean(IReadOnlyList<Vec2> pts)
+    {
+        var p = (Polygon.SignedArea(pts) < 0 ? pts.Reverse() : pts).ToList();
+        bool changed = true;
+        while (changed && p.Count >= 3)
+        {
+            changed = false;
+            for (int i = 0; i < p.Count; i++)
+            {
+                var prev = p[(i - 1 + p.Count) % p.Count]; var cur = p[i]; var next = p[(i + 1) % p.Count];
+                if (cur.DistanceTo(prev) < 1e-6 || Math.Abs((cur - prev).Cross(next - cur)) < 1e-9 * Math.Max(1, (cur - prev).Length * (next - cur).Length))
+                { p.RemoveAt(i); changed = true; break; }
+            }
+        }
+        return p;
     }
 
     private static void AddHip(List<Vec3[]> planes, Func<double, double, double, Vec3> L, double x0, double x1, double hw, double zE, double slope)

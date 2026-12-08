@@ -23,7 +23,8 @@ The sample house, exported to glTF and viewed in three.js:
   - layered walls with mitred corners and T-joins;
   - doors and windows that cut their host wall;
   - floors and ceilings;
-  - roofs: flat, shed, gable, hip, mansard and gambrel;
+  - roofs: flat, shed, gable, hip, mansard and gambrel. Hip and gable roofs work on any outline
+    (L, T, U, bays), with valleys where wings meet; ROOFWALLS roofs the outline of the walls;
   - stairs, with riser layout and rule warnings;
   - beams and columns;
   - rooms, levels and grids. Click inside walls to place a room; it follows the walls when they move.
