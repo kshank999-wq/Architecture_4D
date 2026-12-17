@@ -1091,7 +1091,7 @@ Section("Sheets and PDF (DOC-01)");
     var cs = doc.Edit("sheet set", p => made = Architecture4D.Core.Sheets.SheetLayout.DefaultSet(doc));
     var P = doc.Project;
     int storeys = P.Levels.Count(l => l.IsStorey);
-    Check("a plan sheet per storey and a schedule sheet", P.Sheets.Count == storeys + 1 && P.Sheets.Any(x => x.Number == "A-601"));
+    Check("a plan sheet per storey, an elevation sheet and a schedule sheet", P.Sheets.Count == storeys + 2 && P.Sheets.Any(x => x.Number == "A-601") && P.Sheets.Any(x => x.Number == "A-201"));
     Check("sheets are a recorded change", cs.SheetsChanged && doc.UndoName == "sheet set");
     var a101 = P.Sheets.First(x => x.Number == "A-101");
     var plan = a101.Viewports.Single();
@@ -1467,6 +1467,101 @@ Section("Dimensions, notes and tags (DOC-02)");
     var spdf = Encoding.Latin1.GetString(Architecture4D.Core.Sheets.PdfWriter.Write(new[] { sd }));
     Check("turned text is written with a text matrix", vtext == null || spdf.Contains(" Tm "));
     Check("arrowheads are filled", sd.Lines.Any(l => l.Filled) == spdf.Contains(" h B\n"));
+}
+
+Section("Elevations and sections (DOC-03)");
+{
+    var vpj = Project.CreateNew("Box");
+    var vl = vpj.Levels[0].Id;
+    var asm = "Generic - 8\" Concrete";
+    Wall VW(double x0, double y0, double x1, double y1) { var w = new Wall { LevelId = vl, Start = new Vec2(x0, y0), End = new Vec2(x1, y1), Assembly = asm, Height = 9 }; vpj.Elements.Add(w); return w; }
+    // a closed 20' x 12' box, drawn counter-clockwise so the exterior is outside
+    var vs = VW(20, 0, 0, 0); var vw = VW(0, 0, 0, 12); var vn = VW(0, 12, 20, 12); var ve = VW(20, 12, 20, 0);
+    var vdoc = new Document(vpj);
+    double vt = vs.Thickness(vpj);
+    var south = Architecture4D.Core.Views.ViewProjector.Project(vdoc, Architecture4D.Core.Views.ViewProjector.Elevation(Architecture4D.Core.Views.ViewDirection.South));
+    Near("an elevation is as wide as the building", south.Max.X - south.Min.X, 20 + vt, 1e-6);
+    Near("and as tall as its walls", south.Max.Y - south.Min.Y, 9, 1e-6);
+    bool Inner(Architecture4D.Core.Views.ViewSeg l, Architecture4D.Core.Views.ProjectedView v, double m) =>
+        new[] { l.A, l.B, (l.A + l.B) / 2 }.Any(q => q.X > v.Min.X + m && q.X < v.Max.X - m && q.Y > v.Min.Y + m && q.Y < v.Max.Y - m);
+    Check("a plain wall shows only its outline: hidden walls behind it and layer edges are removed", !south.Lines.Any(l => Inner(l, south, 0.05)),
+          string.Join("; ", south.Lines.Where(l => Inner(l, south, 0.05)).Take(3).Select(l => $"{l.A}-{l.B}")));
+    Check("the outline is all there", south.Lines.Any(l => Math.Abs(l.A.Y - l.B.Y) < 1e-9 && Math.Abs(l.A.Y - 9) < 1e-6 && Math.Abs(l.A.X - l.B.X) > 20));
+    Check("an elevation cuts nothing", south.CutRegions.Count == 0 && south.CutLines.Count == 0);
+    Check("the ground line is at the lowest storey", Math.Abs(south.GroundY) < 1e-9 && south.Levels.Count == vpj.Levels.Count);
+
+    // a window in the south wall: the wall is now built in pieces, which must not show as seams
+    vdoc.Edit("window", p =>
+    {
+        var fi = FamilyInstance.Create(p, "Window - Double Hung", "36\" x 60\"");
+        fi.LevelId = vl; fi.HostId = vs.Id; fi.OffsetAlongHost = 10;
+        p.Elements.Add(fi);
+    });
+    var sw = Architecture4D.Core.Views.ViewProjector.Project(vdoc, Architecture4D.Core.Views.ViewProjector.Elevation(Architecture4D.Core.Views.ViewDirection.South));
+    Check("a new revision is worked out afresh", !ReferenceEquals(sw, south));
+    Check("the same revision comes from the cache", ReferenceEquals(sw, Architecture4D.Core.Views.ViewProjector.Project(vdoc, Architecture4D.Core.Views.ViewProjector.Elevation(Architecture4D.Core.Views.ViewDirection.South))));
+    var winX = 20 - 10; // the wall runs from x = 20 toward 0, so 10' along is x = 10; the view looks north with +X to the right
+    var inner = sw.Lines.Where(l => Inner(l, sw, 0.05)).ToList();
+    Check("the window shows", inner.Count > 4);
+    // nothing inside the face away from the window
+    Check("no seam lines where the wall was split around the window",
+          inner.All(l => Math.Abs((l.A.X + l.B.X) / 2 - winX) < 2.2), string.Join("; ", inner.Where(l => Math.Abs((l.A.X + l.B.X) / 2 - winX) >= 2.2).Take(3).Select(l => $"{l.A}-{l.B}")));
+    var north = Architecture4D.Core.Views.ViewProjector.Project(vdoc, Architecture4D.Core.Views.ViewProjector.Elevation(Architecture4D.Core.Views.ViewDirection.North));
+    Check("the window is hidden from the other side", !north.Lines.Any(l => Inner(l, north, 0.05)));
+    var east = Architecture4D.Core.Views.ViewProjector.Project(vdoc, Architecture4D.Core.Views.ViewProjector.Elevation(Architecture4D.Core.Views.ViewDirection.East));
+    Near("an end elevation is as deep as the building", east.Max.X - east.Min.X, 12 + vt, 1e-6);
+
+    // a section across the box, looking north
+    var sec = Architecture4D.Core.Views.ViewProjector.Project(vdoc, Architecture4D.Core.Views.ViewProjector.Section(new Vec2(-5, 6), new Vec2(25, 6), 30));
+    Check("a section cuts the two side walls", sec.CutRegions.Count >= 2);
+    var regions = sec.CutRegions.Select(r => (w: r.Max(q => q.X) - r.Min(q => q.X), h: r.Max(q => q.Y) - r.Min(q => q.Y))).ToList();
+    Check("each cut is the wall's thickness wide and its height tall", regions.All(r => Math.Abs(r.h - 9) < 1e-6) && Math.Abs(regions.Sum(r => r.w) - 2 * vt) < 1e-6,
+          string.Join(", ", regions.Select(r => $"{r.w:0.###}x{r.h:0.###}")));
+    Check("the cut is outlined heavy", sec.CutLines.Count > 0 && sec.CutLines.All(l => l.Weight == 1.0));
+    Check("the wall beyond is seen", sec.Lines.Any(l => Math.Abs(l.A.Y - 9) < 1e-6 && Math.Abs(l.B.Y - 9) < 1e-6));
+    Check("the window behind the viewer is not", !sec.Lines.Any(l => l.A.Y > 2 && l.A.Y < 8 && l.B.Y > 2 && l.B.Y < 8 && Math.Abs(l.A.X - l.B.X) < 1e-9 && l.A.X > 5 + 5 && l.A.X < 25 - 5 - 3));
+    Check("a section is cropped to its line", sec.Lines.Concat(sec.CutLines).All(l => l.A.X >= -1e-6 && l.B.X >= -1e-6 && l.A.X <= 30 + 1e-6 && l.B.X <= 30 + 1e-6));
+    var shallow = Architecture4D.Core.Views.ViewProjector.Project(vdoc, Architecture4D.Core.Views.ViewProjector.Section(new Vec2(-5, 6), new Vec2(25, 6), 2));
+    Check("the far clip leaves out what is further away", !shallow.Lines.Any(l => Math.Abs(l.A.Y - 9) < 1e-6 && Math.Abs(l.B.Y - 9) < 1e-6 && Math.Abs(l.A.X - l.B.X) > 15));
+    var flipped = Architecture4D.Core.Views.ViewProjector.Project(vdoc, Architecture4D.Core.Views.ViewProjector.Section(new Vec2(25, 6), new Vec2(-5, 6), 30));
+    Check("drawn the other way it looks south and sees the window", flipped.Lines.Count(l => l.A.Y > 2 && l.A.Y < 8) > 2);
+    Throws<ArgumentException>("a section line needs length", () => Architecture4D.Core.Views.ViewProjector.Section(new Vec2(1, 1), new Vec2(1, 1), 10));
+
+    // on sheets
+    var hs = new Document(SampleProject.House());
+    hs.Edit("set", p =>
+    {
+        Architecture4D.Core.Sheets.SheetLayout.DefaultSet(hs);
+        var s3 = Architecture4D.Core.Sheets.SheetLayout.AddSheet(p, "A-301", "Sections");
+        Architecture4D.Core.Sheets.SheetLayout.AddSection(hs, s3, new Vec2(-2, 7), new Vec2(44, 7), 40);
+    });
+    var a201 = hs.Project.Sheets.Single(x => x.Number == "A-201");
+    Check("the elevation sheet has all four sides", a201.Viewports.Select(v => v.Direction).Distinct().Count() == 4 && a201.Viewports.All(v => v.Kind == Architecture4D.Core.Sheets.ViewportKind.Elevation));
+    Check("at one scale, without layout issues", a201.Viewports.Select(v => v.FeetPerInch).Distinct().Count() == 1 && Architecture4D.Core.Sheets.SheetLayout.Issues(hs, a201).Count == 0,
+          string.Join("; ", Architecture4D.Core.Sheets.SheetLayout.Issues(hs, a201)));
+    var de = Architecture4D.Core.Sheets.SheetRenderer.Render(hs, a201);
+    Check("elevations carry their titles and level marks", de.Texts.Any(t => t.Text == "SOUTH ELEVATION") && de.Texts.Count(t => t.Text == "LEVEL 2") == 4);
+    var ev = a201.Viewports.First();
+    var ebox = de.Viewports[ev.Id];
+    var hsSouth = Architecture4D.Core.Views.ViewProjector.Project(hs, Architecture4D.Core.Sheets.SheetRenderer.FrameOf(ev)!);
+    var drawnHeavy = de.Lines.Where(l => l.Weight == 1.4 && l.Points.All(q => ebox.Contains(q))).ToList();
+    Check("a ground line under each elevation", drawnHeavy.Count == 1);
+    var elines = de.Lines.Where(l => l.Weight == 0.35 && l.Points.All(q => ebox.Contains(q))).SelectMany(l => l.Points).ToList();
+    Near("elevations are drawn to scale", elines.Max(q => q.X) - elines.Min(q => q.X), (hsSouth.Max.X - hsSouth.Min.X) / ev.FeetPerInch, 1e-6);
+    var a301 = hs.Project.Sheets.Single(x => x.Number == "A-301");
+    var ds = Architecture4D.Core.Sheets.SheetRenderer.Render(hs, a301);
+    Check("a section on a sheet has its poché", ds.Lines.Any(l => l.Filled && l.Gray > 0.5) && ds.Texts.Any(t => t.Text == "BUILDING SECTION"));
+    var dp = Architecture4D.Core.Sheets.SheetRenderer.Render(hs, hs.Project.Sheets.Single(x => x.Number == "A-101"));
+    Check("plans show the section mark with its sheet", dp.Texts.Count(t => t.Text == "A-301") == 2 && dp.Lines.Count(l => l.Filled) >= 2);
+    hs.Edit("flip", p => { var v = p.Sheets.Single(x => x.Number == "A-301").Viewports[0]; (v.SectionStart, v.SectionEnd) = (v.SectionEnd, v.SectionStart); });
+    Check("flipping a section changes what it sees", Architecture4D.Core.Sheets.SheetRenderer.Render(hs, hs.Project.Sheets.Single(x => x.Number == "A-301")).Lines.Count != ds.Lines.Count);
+    Check("views round-trip in the project file", Project.FromJson(hs.Project.ToJson()).Sheets.SelectMany(x => x.Viewports).Count(v => v.Kind == Architecture4D.Core.Sheets.ViewportKind.Section && v.SectionStart != null) == 1);
+    var spdf2 = Encoding.Latin1.GetString(Architecture4D.Core.Sheets.PdfWriter.Write(hs.Project.Sheets.Select(x => Architecture4D.Core.Sheets.SheetRenderer.Render(hs, x))));
+    File.WriteAllBytes(Tmp("views.pdf"), Encoding.Latin1.GetBytes(spdf2));
+    Check("the PDF fills the poché", spdf2.Contains("0.72 g") && spdf2.Contains(" h B\n"));
+    var sp = Architecture4D.Core.Sheets.SheetLayout.AddSheet(hs.Project, "A-399", "Bad");
+    sp.Viewports.Add(new Architecture4D.Core.Sheets.Viewport { Kind = Architecture4D.Core.Sheets.ViewportKind.Section, Center = new Vec2(10, 10) });
+    Check("a section without a line is flagged", Architecture4D.Core.Sheets.SheetLayout.Issues(hs, sp).Any(i => i.Contains("section line")));
 }
 
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)

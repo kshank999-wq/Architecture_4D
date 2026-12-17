@@ -550,6 +550,22 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Views" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ELEVATIONS" ToolTip="A sheet of the four exterior elevations, hidden lines removed (PLACEELEVATION north|south|east|west puts one on the open sheet)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchElevation" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Elevations" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SECTION" ToolTip="Draw a section line in plan: it looks to the left of the way you draw it, cuts walls, floors and roofs with a poché, and goes on a sections sheet" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSection" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Section" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="Schedules" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="DOORSCHEDULE" ToolTip="Door schedule" Click="Ribbon_Click">

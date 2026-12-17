@@ -52,8 +52,15 @@ The sample house, exported to glTF and viewed in three.js:
 - **Sheets and PDF.** Drawing sheets (ARCH D, ARCH C, Letter, ISO A1 and others) with a title
   block. Floor plans go on at a standard scale (1/4" = 1'-0", 1/8" = 1'-0"...), with room tags,
   door and window marks, grid bubbles and a view title. Door, window and room schedules go on as
-  tables. SHEETSET makes a plan sheet per storey and a schedule sheet. Drag views on the sheet;
-  EXPORTPDF prints every sheet to one vector PDF.
+  tables. SHEETSET makes a plan sheet per storey, an elevation sheet and a schedule sheet. Drag
+  views on the sheet; EXPORTPDF prints every sheet to one vector PDF.
+- **Annotation.** DIM measures between walls (face or center), grid lines, doors, windows or
+  points, and stays attached when they move; DIMALIGNED measures along a slope. TEXT and LEADER
+  place notes; TAG labels a door, window, fixture or cabinet. All of it prints on sheets.
+- **Elevations and sections.** ELEVATIONS puts all four elevations on one sheet; SECTION draws a
+  cut line in plan and puts the section on a sheet. Both are hidden-line views from the model,
+  with level marks and a ground line; sections fill the cut walls and floors. The section line
+  shows in plan with its view and sheet number.
 - **Export:**
   - IFC4, with storeys, spaces, openings and property sets;
   - glTF/GLB, with PBR materials, glass, real light fixtures and BIM data;

@@ -93,6 +93,14 @@ repositories reference. Until then, a change to the shared look should be made i
   `SheetRenderer` turns a sheet into lines and text in paper inches (`SheetDrawing`). The sheet
   view draws that on screen and `PdfWriter` writes the same thing as a PDF, so what is on screen is
   what prints. Sheet edits are tracked like grids (`ChangeSet.SheetsChanged`) and undo.
+- **Annotation** (`Annotation/`) is dimensions, notes and tags, stored per level in the project.
+  A dimension point keeps a reference to a wall face, grid or instance; `Annotator.Refresh` runs
+  in every `Document.Edit` and moves the points with their elements. Sizes are in paper units, so
+  the same annotation draws in plan (`PlanFeetPerInch`) and on a sheet at its scale.
+- **Elevations and sections** (`Views/ViewProjector.cs`) project the 3D meshes onto a view plane
+  and work out exactly which part of each feature edge is hidden; coplanar seams are dropped. A
+  section cuts the meshes at its plane for the filled cut shapes and clips what lies past its far
+  depth. Results are cached per project revision.
 - **Document** (`Model/Document.cs`) wraps a project with transactions. `Edit(name, action)`
   snapshots the project, runs the action, rolls back if it throws, and diffs element hashes into a
   ChangeSet. It also bumps the revision, writes the audit log, pushes the undo stack, and

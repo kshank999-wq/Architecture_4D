@@ -62,6 +62,103 @@ public static class SheetLayout
         return vp;
     }
 
+    /// <summary>
+    /// Places an exterior elevation, at the scale of the project's plans if it fits, else the largest
+    /// standard scale that does. Views of this kind are set out in rows from the top left.
+    /// </summary>
+    public static Viewport AddElevation(Document doc, Sheet sheet, Views.ViewDirection side, double? feetPerInch = null)
+    {
+        var vp = new Viewport { Kind = ViewportKind.Elevation, Direction = side, Number = NextViewNumber(sheet) };
+        Shelve(doc, sheet, vp, feetPerInch);
+        return vp;
+    }
+
+    /// <summary>Places a section cut along a line drawn in plan, looking to its left.</summary>
+    public static Viewport AddSection(Document doc, Sheet sheet, Vec2 start, Vec2 end, double farClip = 30, double? feetPerInch = null)
+    {
+        if (start.DistanceTo(end) < 0.5) throw new ArgumentException("a section line needs to be at least 6\" long");
+        var vp = new Viewport { Kind = ViewportKind.Section, SectionStart = start, SectionEnd = end, FarClip = farClip, Number = NextViewNumber(sheet) };
+        Shelve(doc, sheet, vp, feetPerInch);
+        return vp;
+    }
+
+    /// <summary>The scale of the plans already on the project's sheets, if any.</summary>
+    private static double? PlanScale(Project p) =>
+        p.Sheets.SelectMany(s => s.Viewports).Where(v => v.Kind == ViewportKind.Plan).Select(v => (double?)v.FeetPerInch).Max();
+
+    /// <summary>Sets a drawing view out in rows from the top left of the drawing area, picking a scale that fits.</summary>
+    private static void Shelve(Document doc, Sheet sheet, Viewport vp, double? feetPerInch)
+    {
+        var area = SheetRenderer.DrawingArea(sheet.Paper);
+        var scales = feetPerInch is { } f ? new[] { f }
+            : (PlanScale(doc.Project) is { } ps ? new[] { ps } : Array.Empty<double>()).Concat(DrawingScale.Standard.Select(x => x.FeetPerInch).Where(x => x >= 1)).ToArray();
+        foreach (var scale in scales)
+        {
+            vp.FeetPerInch = scale;
+            if (NextSlot(doc, sheet, vp, area) is { } c) { vp.Center = c; sheet.Viewports.Add(vp); return; }
+        }
+        // nothing fits: put it at the smallest scale where it would go and let Issues say so
+        vp.FeetPerInch = scales[^1];
+        vp.Center = NextSlot(doc, sheet, vp, area, force: true)!.Value;
+        sheet.Viewports.Add(vp);
+    }
+
+    private static Vec2? NextSlot(Document doc, Sheet sheet, Viewport vp, SheetRect area, bool force = false)
+    {
+        var (w, h) = SheetRenderer.Size(doc, vp, sheet.Paper);
+        double ho = h + Gap; // with the view title under it
+        var outers = sheet.Viewports.Select(v => Outer(doc, v, sheet.Paper)).ToList();
+        Vec2 At(double left, double top) => new(left + w / 2, top - h / 2);
+        bool Free(double left, double top)
+        {
+            var r = new SheetRect(left, top - ho, left + w, top);
+            return r.Inside(area) && outers.All(o => !o.Overlaps(r));
+        }
+        if (outers.Count == 0) return Free(area.X0, area.Y1) || force ? At(area.X0, area.Y1) : null;
+        // beside the last view in its row, else a new row under everything
+        var last = outers[^1];
+        double rowTop = last.Y1, besideX = outers.Where(o => Math.Abs(o.Y1 - rowTop) < 1e-6).Max(o => o.X1) + Gap;
+        if (Free(besideX, rowTop)) return At(besideX, rowTop);
+        double below = outers.Min(o => o.Y0) - Gap;
+        if (Free(area.X0, below) || force) return At(area.X0, below);
+        return null;
+    }
+
+    /// <summary>
+    /// The four exterior elevations on A-201 (running on to A-202... when they do not fit), at the
+    /// scale of the plans if they fit.
+    /// </summary>
+    public static List<Sheet> AddElevationSheets(Document doc, string size = "ARCH D (36 x 24)")
+    {
+        var sides = new[] { Views.ViewDirection.South, Views.ViewDirection.North, Views.ViewDirection.East, Views.ViewDirection.West };
+        // all four on one sheet at the plans' scale, or the next smaller one that fits, down to 1/8"
+        double start = PlanScale(doc.Project) ?? 1;
+        foreach (var scale in DrawingScale.Standard.Select(x => x.FeetPerInch).Where(x => x >= start - 1e-9 && x <= 8 + 1e-9))
+        {
+            var trial = new Sheet { Size = size };
+            foreach (var side in sides) AddElevation(doc, trial, side, scale);
+            if (Issues(doc, trial).Count > 0) continue;
+            var one = AddSheet(doc.Project, NextNumber(doc.Project, "A-2"), "Exterior Elevations", size);
+            one.Viewports.AddRange(trial.Viewports);
+            return new List<Sheet> { one };
+        }
+        var made = new List<Sheet>();
+        Sheet? sheet = null;
+        foreach (var side in sides)
+        {
+            if (sheet != null)
+            {
+                var v = AddElevation(doc, sheet, side, sheet.Viewports[0].FeetPerInch);
+                if (Issues(doc, sheet).Count == 0) continue;
+                sheet.Viewports.Remove(v);
+            }
+            sheet = AddSheet(doc.Project, NextNumber(doc.Project, "A-2"), "Exterior Elevations", size);
+            AddElevation(doc, sheet, side);
+            made.Add(sheet);
+        }
+        return made;
+    }
+
     private static int NextViewNumber(Sheet s) => s.Viewports.Count == 0 ? 1 : s.Viewports.Max(v => v.Number) + 1;
 
     private static bool Fits(Document doc, Sheet sheet, Viewport vp, double fpi, SheetRect free)
@@ -86,7 +183,7 @@ public static class SheetLayout
     private static void Place(Document doc, Sheet sheet, Viewport vp, SheetRect free, bool top)
     {
         var (w, h) = SheetRenderer.Size(doc, vp, sheet.Paper);
-        double extra = vp.Kind == ViewportKind.Plan ? Gap : 0; // the view title sits under a plan
+        double extra = vp.Kind != ViewportKind.Schedule ? Gap : 0; // the view title sits under a drawing
         double cx = top ? free.X0 + w / 2 : free.Center.X;
         double cy = top ? free.Y1 - h / 2 : free.Center.Y + extra / 2;
         vp.Center = new Vec2(cx, cy);
@@ -96,7 +193,7 @@ public static class SheetLayout
     public static SheetRect Outer(Document doc, Viewport vp, SheetSize paper)
     {
         var b = SheetRenderer.Bounds(doc, vp, paper);
-        return vp.Kind == ViewportKind.Plan ? b with { Y0 = b.Y0 - Gap } : b;
+        return vp.Kind != ViewportKind.Schedule ? b with { Y0 = b.Y0 - Gap } : b;
     }
 
     /// <summary>Problems a sheet has: views off the drawing area, overlapping, or showing nothing.</summary>
@@ -110,6 +207,7 @@ public static class SheetLayout
             string name = Name(doc, v);
             if (!box.Inside(area)) issues.Add($"{name} runs off the drawing area");
             if (v.Kind == ViewportKind.Plan && (v.LevelId is not { } l || doc.Project.Level(l) == null)) issues.Add($"{name}: its level has been deleted");
+            if (v.Kind == ViewportKind.Section && SheetRenderer.FrameOf(v) == null) issues.Add($"{name}: its section line is not set");
         }
         for (int i = 0; i < boxes.Count; i++)
             for (int j = i + 1; j < boxes.Count; j++)
@@ -121,11 +219,14 @@ public static class SheetLayout
     public static string Name(Document doc, Viewport v) =>
         !string.IsNullOrWhiteSpace(v.Title) ? v.Title
         : v.Kind == ViewportKind.Schedule ? $"{v.Schedule} schedule"
+        : v.Kind == ViewportKind.Elevation ? $"{(v.Direction ?? Views.ViewDirection.South).ToString().ToLowerInvariant()} elevation"
+        : v.Kind == ViewportKind.Section ? $"section {v.Number}"
         : v.LevelId is { } l && doc.Project.Level(l) is { } lv ? $"{lv.Name} plan" : "plan";
 
     /// <summary>
-    /// A starting set: one floor plan sheet per storey (A-101, A-102...) and a schedule sheet (A-601)
-    /// with the door, window and room schedules, running on to A-602... when they do not fit. Sheets that already exist by number are left alone.
+    /// A starting set: one floor plan sheet per storey (A-101, A-102...), the exterior elevations
+    /// (A-201...) and a schedule sheet (A-601) with the door, window and room schedules, running on to
+    /// A-602... when they do not fit. Sheets that already exist by number are left alone.
     /// </summary>
     public static List<Sheet> DefaultSet(Document doc, string size = "ARCH D (36 x 24)")
     {
@@ -140,6 +241,20 @@ public static class SheetLayout
             AddPlan(doc, s, lvl.Id);
             made.Add(s);
         }
+        // every plan on the set at one scale, the largest that fits them all
+        var plans = made.SelectMany(s => s.Viewports.Where(v => v.Kind == ViewportKind.Plan).Select(v => (s, v))).ToList();
+        if (plans.Count > 1)
+        {
+            double common = plans.Max(x => x.v.FeetPerInch);
+            foreach (var (s, v) in plans)
+            {
+                v.FeetPerInch = common;
+                var area = SheetRenderer.DrawingArea(s.Paper);
+                v.Center = new Vec2(area.Center.X, area.Center.Y + Gap / 2);
+            }
+        }
+        if (p.Sheets.All(s => s.Number != "A-201") && p.Elements.Count > 0)
+            made.AddRange(AddElevationSheets(doc, size));
         if (p.Sheets.All(s => s.Number != "A-601"))
         {
             // schedules go on A-601 until it is full, then onto the next sheet in the series
@@ -155,18 +270,6 @@ public static class SheetLayout
                 sch = AddSheet(p, NextNumber(p, "A-6"), "Schedules", size);
                 AddSchedule(doc, sch, k);
                 made.Add(sch);
-            }
-        }
-        // every plan on the set at one scale, the largest that fits them all
-        var plans = made.SelectMany(s => s.Viewports.Where(v => v.Kind == ViewportKind.Plan).Select(v => (s, v))).ToList();
-        if (plans.Count > 1)
-        {
-            double common = plans.Max(x => x.v.FeetPerInch);
-            foreach (var (s, v) in plans)
-            {
-                v.FeetPerInch = common;
-                var area = SheetRenderer.DrawingArea(s.Paper);
-                v.Center = new Vec2(area.Center.X, area.Center.Y + Gap / 2);
             }
         }
         return made;

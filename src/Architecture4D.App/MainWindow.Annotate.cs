@@ -5,12 +5,14 @@ using System.Windows.Input;
 using Architecture4D.Core.Annotation;
 using Architecture4D.Core.Geometry;
 using Architecture4D.Core.Model;
+using Architecture4D.Core.Sheets;
+using Architecture4D.Core.Views;
 using Architecture4D.Core.Units;
 
 namespace Architecture4D.App;
 
 /// <summary>
-/// Annotation tools (DOC-02): dimensions by picking walls, grids, doors or points; text notes, with
+/// Annotation tools (DOC-02) and the elevation and section views (DOC-03): dimensions by picking walls, grids, doors or points; text notes, with
 /// or without a leader; and tags on elements. All are drawn in plan and on sheets at the view scale.
 /// </summary>
 public partial class MainWindow
@@ -41,6 +43,31 @@ public partial class MainWindow
                 _noteText = args.Length > 0 ? string.Join(' ', args) : "NOTE";
                 StartTool("LEADER", "Click the point the arrow points at, then where the note goes.", null, rubber: true);
                 break;
+            case "SECTION":
+                StartTool("SECTION", "Click the two ends of the section line. It looks to the left of the way you draw it (Shift holds 0/90°); it goes on a sections sheet.", null, rubber: true);
+                break;
+            case "ELEVATIONS":
+            {
+                var made = new List<Sheet>();
+                _doc.Edit("exterior elevations", _ => made = SheetLayout.AddElevationSheets(_doc));
+                Log($"the four exterior elevations on {string.Join(", ", made.Select(x => x.Number))} at {DrawingScale.LabelFor(made[0].Viewports[0].FeetPerInch)}");
+                RefreshAll();
+                OpenSheet(made[0].Id);
+                break;
+            }
+            case "PLACEELEVATION":
+            {
+                if (CurrentSheet is not { } sh) { Log("Open a sheet first (SHEET makes one), or use ELEVATIONS for a sheet of all four."); break; }
+                var side = ViewDirection.South;
+                if (args.Length > 0 && !Enum.TryParse(args[0], true, out side)) { Log($"'{args[0]}' is not a side: north, south, east or west"); break; }
+                var sid = sh.Id;
+                Viewport? vp = null;
+                _doc.Edit($"place {side.ToString().ToLowerInvariant()} elevation", p => vp = SheetLayout.AddElevation(_doc, p.Sheets.First(x => x.Id == sid), side));
+                if (!OnSheet) ViewTabs.SelectedItem = SheetTab;
+                Log($"placed the {side.ToString().ToLowerInvariant()} elevation on {sh.Number} at {DrawingScale.LabelFor(vp!.FeetPerInch)}");
+                LogIssues();
+                break;
+            }
             case "TAG":
                 _tagElement = null;
                 StartTool("TAG", "Click the element to tag, then where the tag goes. Esc to finish.", null);
@@ -101,6 +128,37 @@ public partial class MainWindow
                 _doc.Edit("note with leader", q => q.Annotations.Notes.Add(note));
                 EndTool();
                 Select(note.Id);
+                return true;
+            }
+            case "SECTION" when Plan.Picks.Count == 0:
+                Plan.Picks.Add(m);
+                Status("Click the other end of the section line.");
+                return true;
+            case "SECTION":
+            {
+                var a = Plan.Picks[0];
+                if (a.DistanceTo(m) < 0.5) { Status("Make the section line longer."); return true; }
+                Sheet? target = null;
+                Viewport? vp = null;
+                _doc.Edit("section", q =>
+                {
+                    // on the last sections sheet if it fits there, else on a new one
+                    var sh = q.Sheets.Where(x => x.Number.StartsWith("A-3", StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Number).LastOrDefault();
+                    if (sh != null)
+                    {
+                        vp = SheetLayout.AddSection(_doc, sh, a, m);
+                        if (SheetLayout.Issues(_doc, sh).Count > 0) { sh.Viewports.Remove(vp); sh = null; }
+                    }
+                    if (sh == null)
+                    {
+                        sh = SheetLayout.AddSheet(q, SheetLayout.NextNumber(q, "A-3"), "Sections");
+                        vp = SheetLayout.AddSection(_doc, sh, a, m);
+                    }
+                    target = sh;
+                });
+                Log($"section {vp!.Number} on {target!.Number} at {DrawingScale.LabelFor(vp.FeetPerInch)}; its mark is on the plans");
+                EndTool();
+                RefreshAll();
                 return true;
             }
             case "TAG" when _tagElement == null:

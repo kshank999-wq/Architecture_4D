@@ -363,6 +363,7 @@ public sealed class PlanView : FrameworkElement
 
         _notes = Annotator.Draw(_doc.Project, _levelId, Annotator.PlanFeetPerInch);
         DrawNotes(dc, _notes, false);
+        DrawNotes(dc, Core.Views.ViewMarks.Draw(_doc.Project, Annotator.PlanFeetPerInch), false);
         if (Preview != null) DrawNotes(dc, Preview, true);
 
         foreach (var c in Ghost) dc.DrawGeometry(null, RubberPen, Poly(c.Points, c.Closed));

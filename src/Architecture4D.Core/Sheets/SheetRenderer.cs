@@ -2,6 +2,8 @@ using Architecture4D.Core.Annotation;
 using Architecture4D.Core.Geometry;
 using Architecture4D.Core.Model;
 using Architecture4D.Core.Schedules;
+using Architecture4D.Core.Units;
+using Architecture4D.Core.Views;
 
 namespace Architecture4D.Core.Sheets;
 
@@ -84,8 +86,12 @@ public static class SheetRenderer
         TitleBlock(doc.Project, sheet, paper, d);
         foreach (var vp in sheet.Viewports)
         {
-            if (vp.Kind == ViewportKind.Plan) DrawPlan(doc, sheet, vp, paper, d);
-            else DrawSchedule(doc, vp, paper, d);
+            switch (vp.Kind)
+            {
+                case ViewportKind.Plan: DrawPlan(doc, sheet, vp, paper, d); break;
+                case ViewportKind.Elevation: case ViewportKind.Section: DrawProjected(doc, vp, d); break;
+                default: DrawSchedule(doc, vp, paper, d); break;
+            }
         }
         return d;
     }
@@ -163,6 +169,11 @@ public static class SheetRenderer
             var t = TableLayout(doc, vp, Factor(paper));
             return (t.widths.Sum(), t.height);
         }
+        if (vp.Kind is ViewportKind.Elevation or ViewportKind.Section)
+        {
+            if (Projected(doc, vp) is not { } pv) return (1, 1);
+            return ((pv.max.X - pv.min.X) / vp.FeetPerInch, (pv.max.Y - pv.min.Y) / vp.FeetPerInch);
+        }
         if (vp.LevelId is not { } lid || PlanExtents(doc, lid) is not { } e) return (1, 1);
         double margin = 0.5; // grid bubbles and tags past the linework
         return ((e.max.X - e.min.X) / vp.FeetPerInch + 2 * margin, (e.max.Y - e.min.Y) / vp.FeetPerInch + 2 * margin);
@@ -227,6 +238,12 @@ public static class SheetRenderer
         foreach (var t in notes.Texts)
             d.Texts.Add(new SheetText(S(t.At), t.Text, t.Size, t.Align, t.Bold, Angle: t.Angle));
 
+        var marks = ViewMarks.Draw(p, vp.FeetPerInch);
+        foreach (var l in marks.Lines)
+            d.Lines.Add(new SheetLine(l.Points.Select(S).ToList(), l.Closed, l.Weight, Filled: l.Filled));
+        foreach (var t in marks.Texts)
+            d.Texts.Add(new SheetText(S(t.At), t.Text, t.Size, t.Align, t.Bold, Angle: t.Angle));
+
         foreach (var gl in p.Grids)
         {
             Vec2 a = S(gl.Start), b = S(gl.End);
@@ -239,6 +256,83 @@ public static class SheetRenderer
         }
 
         ViewTitle(d, vp, box, string.IsNullOrWhiteSpace(vp.Title) ? level.Name.ToUpperInvariant() + " PLAN" : vp.Title, DrawingScale.LabelFor(vp.FeetPerInch));
+    }
+
+    // ------------------------------------------------------------------ elevations and sections
+    /// <summary>The view frame of an elevation or section viewport, or null if it is not set up.</summary>
+    public static ViewFrame? FrameOf(Viewport vp) => vp.Kind switch
+    {
+        ViewportKind.Elevation => ViewProjector.Elevation(vp.Direction ?? ViewDirection.South),
+        ViewportKind.Section when vp.SectionStart is { } a && vp.SectionEnd is { } b && a.DistanceTo(b) > 1e-6 => ViewProjector.Section(a, b, vp.FarClip),
+        _ => null,
+    };
+
+    /// <summary>Room to the right of an elevation for the level names, inches.</summary>
+    private const double LevelLabelRoom = 1.3;
+
+    /// <summary>The projected view and the area of it a viewport shows (with room for level marks), in view feet.</summary>
+    private static (ProjectedView view, Vec2 min, Vec2 max)? Projected(Document doc, Viewport vp)
+    {
+        if (FrameOf(vp) is not { } f) return null;
+        var v = ViewProjector.Project(doc, f);
+        double k = vp.FeetPerInch, m = 0.35 * k;
+        var levels = v.Levels.Where(l => l.Y >= v.Min.Y - 1 && l.Y <= v.Max.Y + 1).Select(l => l.Y).ToList();
+        double top = Math.Max(v.Max.Y, levels.DefaultIfEmpty(v.Max.Y).Max() + 0.15 * k);
+        return (v, new Vec2(v.Min.X - m, v.Min.Y - m), new Vec2(v.Max.X + LevelLabelRoom * k, top + m));
+    }
+
+    public static string DefaultTitle(Viewport vp) => vp.Kind switch
+    {
+        ViewportKind.Elevation => $"{(vp.Direction ?? ViewDirection.South).ToString().ToUpperInvariant()} ELEVATION",
+        ViewportKind.Section => "BUILDING SECTION",
+        _ => "",
+    };
+
+    private static void DrawProjected(Document doc, Viewport vp, SheetDrawing d)
+    {
+        if (Projected(doc, vp) is not { } pv)
+        {
+            var empty = SheetRect.Around(vp.Center, 1, 1);
+            d.Viewports[vp.Id] = empty;
+            d.Texts.Add(new SheetText(vp.Center, "(section line not set)", 8, TextAlign.Center, Gray: 0.5));
+            return;
+        }
+        var (v, min, max) = pv;
+        double k = vp.FeetPerInch;
+        var box = Bounds(doc, vp, SheetSize.Standard[0]);
+        d.Viewports[vp.Id] = box;
+        var mid = (min + max) / 2;
+        Vec2 S(Vec2 q) => vp.Center + (q - mid) / k;
+
+        // cut solids: a light poché under their heavy outline
+        foreach (var r in v.CutRegions) d.Lines.Add(new SheetLine(r.Select(S).ToList(), true, 0.1, Gray: 0.72, Filled: true));
+        foreach (var l in v.Lines) d.Lines.Add(new SheetLine(new[] { S(l.A), S(l.B) }, false, l.Weight));
+        foreach (var l in v.CutLines) d.Lines.Add(new SheetLine(new[] { S(l.A), S(l.B) }, false, l.Weight));
+
+        if (!v.IsEmpty)
+        {
+            // ground line, then levels as datums with their names to the right
+            double x0 = v.Min.X - 0.25 * k, x1 = v.Max.X + 0.25 * k;
+            d.Lines.Add(new SheetLine(new[] { S(new Vec2(x0, v.GroundY)), S(new Vec2(x1, v.GroundY)) }, false, 1.4));
+            var p = doc.Project;
+            foreach (var (name, y) in v.Levels)
+            {
+                if (y < v.Min.Y - 1 || y > v.Max.Y + 1) continue;
+                var a = S(new Vec2(v.Min.X - 0.15 * k, y));
+                var end = S(new Vec2(v.Max.X + 0.35 * k, y));
+                d.Lines.Add(new SheetLine(new[] { a, end }, false, 0.3, Dashed: true, Gray: 0.25));
+                var c = end + new Vec2(0.08, 0);
+                d.Lines.Add(new SheetLine(Circle(c, 0.07), true, 0.4));
+                d.Lines.Add(new SheetLine(new[] { c, c + new Vec2(0.07, 0), c + new Vec2(0, 0.07) }, true, 0.1, Filled: true));
+                d.Lines.Add(new SheetLine(new[] { c, c - new Vec2(0.07, 0), c - new Vec2(0, 0.07) }, true, 0.1, Filled: true));
+                d.Texts.Add(new SheetText(c + new Vec2(0.13, 0.015), name.ToUpperInvariant(), 6.5, Bold: true));
+                double elev = y + (FrameOf(vp)?.Origin.Z ?? 0);
+                d.Texts.Add(new SheetText(c + new Vec2(0.13, -0.1), Length.Format(elev, p.Units), 6));
+            }
+        }
+        else d.Texts.Add(new SheetText(box.Center, "(nothing to see from here)", 8, TextAlign.Center, Gray: 0.5));
+
+        ViewTitle(d, vp, box, string.IsNullOrWhiteSpace(vp.Title) ? DefaultTitle(vp) : vp.Title, DrawingScale.LabelFor(k));
     }
 
     private static void ViewTitle(SheetDrawing d, Viewport vp, SheetRect box, string title, string scale)

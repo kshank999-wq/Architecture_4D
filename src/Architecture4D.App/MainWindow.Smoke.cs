@@ -291,7 +291,37 @@ public partial class MainWindow
             var sch = _doc.Project.Sheets.FirstOrDefault(s => s.Number == "A-601") ?? throw new InvalidOperationException("no A-601");
             OpenSheet(sch.Id);
         });
-        await Step("PLACEVIEW on a new sheet", () => { Run("SHEET", new[] { "A-201" }); Run("PLACEVIEW", none); });
+        await Step("elevation sheet", () =>
+        {
+            var el = _doc.Project.Sheets.FirstOrDefault(s => s.Number == "A-201") ?? throw new InvalidOperationException("SHEETSET made no A-201");
+            if (el.Viewports.Count(v => v.Kind == Core.Sheets.ViewportKind.Elevation) != 4) throw new InvalidOperationException("A-201 does not have four elevations");
+            OpenSheet(el.Id);
+        });
+        await Step("select an elevation", () =>
+        {
+            SheetPane.SelectedViewport = CurrentSheet!.Viewports[0].Id;
+            SheetPane.InvalidateVisual();
+            ShowProperties();
+        });
+        await Step("SECTION through the house", () =>
+        {
+            Run("PLAN", none);
+            Run("SECTION", none);
+            var walls = _doc.Project.Elements.OfType<Wall>().Where(w => w.LevelId == _levelId).ToList();
+            double x0 = walls.Min(w => Math.Min(w.Start.X, w.End.X)) - 3, x1 = walls.Max(w => Math.Max(w.Start.X, w.End.X)) + 3;
+            double ym = (walls.Min(w => Math.Min(w.Start.Y, w.End.Y)) + walls.Max(w => Math.Max(w.Start.Y, w.End.Y))) / 2;
+            OnPlanClick(new Core.Geometry.Vec2(x0, ym), MouseButton.Left, ModifierKeys.None);
+            OnPlanClick(new Core.Geometry.Vec2(x1, ym), MouseButton.Left, ModifierKeys.None);
+            if (!_doc.Project.Sheets.Any(s => s.Viewports.Any(v => v.Kind == Core.Sheets.ViewportKind.Section))) throw new InvalidOperationException("no section was made");
+            Plan.ZoomExtents();
+        });
+        await Step("the section sheet", () => OpenSheet(_doc.Project.Sheets.First(s => s.Viewports.Any(v => v.Kind == Core.Sheets.ViewportKind.Section)).Id));
+        await Step("section properties", () =>
+        {
+            SheetPane.SelectedViewport = CurrentSheet!.Viewports.First(v => v.Kind == Core.Sheets.ViewportKind.Section).Id;
+            ShowProperties();
+        }, shot: false);
+        await Step("PLACEVIEW on a new sheet", () => { Run("SHEET", new[] { "A-401" }); Run("PLACEVIEW", none); });
         var pdf = Path.Combine(SmokeFolder!, "sheets.pdf");
         await Step("print the sheets to PDF", () =>
         {

@@ -192,7 +192,7 @@ public partial class MainWindow : Window
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
-        "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG",
+        "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG", "ELEVATIONS", "PLACEELEVATION", "SECTION",
         "LINKCIVIL", "REFRESHCIVIL", "PUBLISHCIVIL", "AUDIT", "COMMANDS", "ABOUT",
     };
 
@@ -329,7 +329,9 @@ public partial class MainWindow : Window
 
                 case "SHEET": NewSheet(args); break;
                 case "SHEETSET": SheetSet(args); break;
-                case "DIM": case "DIMALIGNED": case "TEXT": case "LEADER": case "TAG": StartAnnotate(cmd, args); break;
+                case "DIM": case "DIMALIGNED": case "TEXT": case "LEADER": case "TAG":
+                case "ELEVATIONS": case "PLACEELEVATION": case "SECTION":
+                    StartAnnotate(cmd, args); break;
                 case "PLACEVIEW": PlaceView(args); break;
                 case "PLACESCHEDULE": PlaceSchedule(args); break;
                 case "EXPORTPDF": ExportPdf(); break;
@@ -1224,7 +1226,34 @@ public partial class MainWindow : Window
                 SetView("renumber view", x => x.Number = n);
                 return true;
             });
-            if (vp.Kind == ViewportKind.Plan)
+            if (vp.Kind == ViewportKind.Elevation)
+            {
+                Editor("Side", Combo(Enum.GetNames<Core.Views.ViewDirection>(), (vp.Direction ?? Core.Views.ViewDirection.South).ToString(),
+                    v => SetView("set elevation side", x => x.Direction = Enum.Parse<Core.Views.ViewDirection>(v))));
+            }
+            if (vp.Kind == ViewportKind.Section)
+            {
+                TextEditor("Far clip", Length.Format(vp.FarClip, _doc.Project.Units), v =>
+                {
+                    if (!Length.TryParse(v, _doc.Project.Units, out var far) || far <= 0) return false;
+                    SetView("set section depth", x => x.FarClip = far);
+                    return true;
+                });
+                var flip = new Button { Content = "Look the other way", FontSize = 11, Padding = new Thickness(6, 1, 6, 1), HorizontalAlignment = HorizontalAlignment.Left };
+                flip.Click += (_, _) => SetView("flip section", x => (x.SectionStart, x.SectionEnd) = (x.SectionEnd, x.SectionStart));
+                Editor("Direction", flip);
+                if (vp.SectionStart is { } s0 && vp.SectionEnd is { } s1)
+                    Row("Cut line", $"{Length.Format(s0.X, _doc.Project.Units)}, {Length.Format(s0.Y, _doc.Project.Units)} to {Length.Format(s1.X, _doc.Project.Units)}, {Length.Format(s1.Y, _doc.Project.Units)}");
+            }
+            if (vp.Kind is ViewportKind.Elevation or ViewportKind.Section)
+            {
+                var scales = DrawingScale.Standard.Select(x => x.Label).ToList();
+                var current = DrawingScale.LabelFor(vp.FeetPerInch);
+                if (!scales.Contains(current)) scales.Add(current);
+                Editor("Scale", Combo(scales, current,
+                    v => SetView("set view scale", x => x.FeetPerInch = DrawingScale.Standard.First(d => d.Label == v).FeetPerInch)));
+            }
+            else if (vp.Kind == ViewportKind.Plan)
             {
                 var levels = _doc.Project.Levels.OrderBy(l => l.Elevation).ToList();
                 Editor("Level", Combo(levels.Select(l => l.Name), vp.LevelId is { } l0 ? _doc.Project.Level(l0)?.Name : null,

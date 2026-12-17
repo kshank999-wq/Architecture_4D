@@ -61,8 +61,10 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | SCAN-04 | Measurement | Partial | Least-squares plane fitting with residuals. | `ScanFitting.FitPlane` |
 | ASB-01 | Assisted extraction | Partial | A wall from three picks: extent, height and thickness from the far face (or "unknown"), with confidence and notes. The user accepts it as Existing. Tested on synthetic scans. | `ScanFitting.WallFromPicks` |
 | ASB-02..04 | Roofs, floors, stairs; workflow; deliverables | Not started | | |
-| DOC-01 | Sheets | Partial | Sheets with a title block, plans at standard scales, schedules as tables, vector PDF, the sheet view with draggable viewports. No elevations, sections or 3D views on sheets, and no crop regions. | `Sheets/`, `Views/SheetView.cs` |
-| DOC-02..04 | Annotation, dimensions, details | Not started | Room tags, marks and grid bubbles are drawn automatically; nothing is placed by hand. | |
+| DOC-01 | Sheets | Partial | Sheets with a title block, plans at standard scales, schedules as tables, vector PDF, the sheet view with draggable viewports. Elevations and sections go on sheets (DOC-03). No 3D views on sheets, and no crop regions. | `Sheets/`, `Views/SheetView.cs` |
+| DOC-02 | Annotation | Partial | Dimensions (linear and aligned, chained, attached to walls, grids and instances), text notes, leaders and tags placed by hand, in plan and on sheets. No spot elevations, keynotes or annotation in elevations and sections. | `Annotation/` |
+| DOC-03 | Elevations and sections | Partial | Hidden-line elevations from four sides and sections with filled cut shapes, far clip, level marks and section marks in plan. No interior elevations, callouts, crop regions or materials hatching. | `Views/ViewProjector.cs`, `Views/ViewMarks.cs` |
+| DOC-04 | Details | Not started | | |
 | LIB-01 | Catalog system | Partial | Built-in and project families with search, tags, source, licence and status. | `FamilyLibrary` |
 | LIB-02 | Manufacturer models | Not started | | |
 | SCH-01 | Schedule engine | **Done** (initial) | Doors, windows, rooms, lighting, furniture, cut list, and walls and paint, with CSV export. | `Schedules/` |
@@ -81,14 +83,13 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 544-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 622-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
 1. **Use the desktop program on Windows.** CI now starts it and checks every screen for crashes and unreadable styling, and the problems it found are fixed. What it cannot judge is how it feels: mouse picking, grips, snapping, keyboard focus, and real drawing sessions.
 2. **Civil Survey 4D side of the link.** In review as kshank999-wq/civil-survey-4d#15: IMPORTARCH reads `*.a4d-civil.json`, draws the footprint and floor elevations, and gives sanitary ports to the sewer lateral. Still to do: run it on Windows, and a water service command in Civil.
 3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
-4. **Annotation (DOC-02..03).** Dimensions and tags placed by hand, elevations and sections on sheets.
-5. **Roof details.** Per-edge pitch and gable choice, courtyards (holes), dormers, mansard on any outline.
-6. **Wall framing (WALL-03)**, then the framing takeoff (QTO-03).
-7. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.
+4. **Roof details.** Per-edge pitch and gable choice, courtyards (holes), dormers, mansard on any outline.
+5. **Wall framing (WALL-03)**, then the framing takeoff (QTO-03).
+6. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.

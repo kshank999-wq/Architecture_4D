@@ -51,13 +51,16 @@ public sealed record DrawingScale(string Label, double FeetPerInch)
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ViewportKind { Plan, Schedule }
+public enum ViewportKind { Plan, Schedule, Elevation, Section }
 
 /// <summary>What a schedule viewport shows.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ScheduleKind { Doors, Windows, Rooms, Lighting, Furniture }
 
-/// <summary>A view placed on a sheet (DOC-01): a floor plan of a level at a scale, or a schedule.</summary>
+/// <summary>
+/// A view placed on a sheet (DOC-01, DOC-03): a floor plan of a level, an exterior elevation, a
+/// section along a line drawn in plan, at a scale; or a schedule.
+/// </summary>
 public sealed class Viewport
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -65,7 +68,14 @@ public sealed class Viewport
     /// <summary>Plan: the level shown.</summary>
     public Guid? LevelId { get; set; }
     public ScheduleKind? Schedule { get; set; }
-    /// <summary>Plan: model feet per inch of paper (4 is 1/4" = 1'-0").</summary>
+    /// <summary>Elevation: the side of the building shown.</summary>
+    public Views.ViewDirection? Direction { get; set; }
+    /// <summary>Section: the cut line in plan; the view looks to its left (from start toward end).</summary>
+    public Vec2? SectionStart { get; set; }
+    public Vec2? SectionEnd { get; set; }
+    /// <summary>Section: how far beyond the cut is shown, in feet.</summary>
+    public double FarClip { get; set; } = 30;
+    /// <summary>Plan, elevation, section: model feet per inch of paper (4 is 1/4" = 1'-0").</summary>
     public double FeetPerInch { get; set; } = 4;
     /// <summary>The centre of the viewport on the sheet, in inches from the bottom-left corner.</summary>
     public Vec2 Center { get; set; }

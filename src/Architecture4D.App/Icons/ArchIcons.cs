@@ -243,6 +243,18 @@ public partial class VxIcon
                 P("M14,6 L19,6", null, AccentDeep, 1.2);
                 P("M12.5,9 L9,15", null, Accent, 1.1);
                 return true;
+            case "ArchElevation":
+                P("M3,11 L12,4 L21,11", null, EdgeDeep, 1.3);
+                P("M5,10 L19,10 L19,20 L5,20 Z", PaperFil, Wall, 1.2);
+                P("M8,13 L11,13 L11,16 L8,16 Z M14,13 L16.5,13 L16.5,20 L14,20 Z", null, Accent, 1.1);
+                P("M2,20.5 L22,20.5", null, EdgeDeep, 1.8);
+                return true;
+            case "ArchSection":
+                P("M3,11 L12,4 L21,11", null, EdgeDeep, 1.3);
+                P("M5,10 L6.5,10 L6.5,20 L5,20 Z M17.5,10 L19,10 L19,20 L17.5,20 Z M5,14 L19,14 L19,15.2 L5,15.2 Z", WallFil, Wall, 1.0);
+                P("M2,20.5 L22,20.5", null, EdgeDeep, 1.8);
+                P("M12,2 L12,6 M12,8 L12,12", null, AccentDeep, 1.2);
+                return true;
             case "ArchIfc":
                 P("M4,3.5 L15,3.5 L20,8.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
                 P("M7,16 L7,11 M9.5,16 L9.5,11 L12,11 M9.5,13.5 L11.5,13.5 M16.5,11 L14,11 L14,16 L16.5,16", null, Accent, 1.3);

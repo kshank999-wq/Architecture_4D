@@ -26,7 +26,7 @@ public sealed class SheetView : FrameworkElement
     private Vec2 _dragOffset;
     private bool _fitted;
 
-    public Guid? SelectedViewport { get; private set; }
+    public Guid? SelectedViewport { get; internal set; }
     public Guid? SheetId => _sheet?.Id;
 
     /// <summary>A viewport was selected (or the selection cleared).</summary>
