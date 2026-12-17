@@ -52,8 +52,10 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $pwd "smoke"
-          $exe = "src/Architecture4D.App/bin/Release/net8.0-windows/Architecture4D.exe"
-          $p = Start-Process -FilePath $exe -ArgumentList "--smoke", "`"$out`"" -PassThru -Wait
+          $exe = Get-ChildItem -Recurse -Path src/Architecture4D.App/bin/Release -Filter Architecture4D.exe | Select-Object -First 1
+          if (-not $exe) { Write-Host "Architecture4D.exe was not built"; Get-ChildItem -Recurse src/Architecture4D.App/bin | Select-Object -First 40; exit 1 }
+          Write-Host "running $($exe.FullName)"
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--smoke", "`"$out`"" -PassThru -Wait
           if (Test-Path "$out/report.txt") { Get-Content "$out/report.txt" | Select-Object -First 120 }
           else { Write-Host "no report was written" }
           Write-Host "exit code $($p.ExitCode)"
