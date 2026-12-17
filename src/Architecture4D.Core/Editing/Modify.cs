@@ -149,6 +149,8 @@ public static class Modify
                 grid.Start = map(grid.Start); grid.End = map(grid.End);
                 r.Moved.Add(id);
             }
+            else if (Annotation.Annotator.Apply(p, id, map, v => map(v) - map(new Vec2(0, 0))))
+                r.Moved.Add(id);
         }
 
         // keep the joins: corners move with the moved end; a wall that meets a moved wall's run
@@ -295,6 +297,8 @@ public static class Modify
             p.Grids.Add(gc);
             res.Created.Add(gc.Id);
         }
+        foreach (var aid in set.Where(p.Annotations.Contains).ToList())
+            if (Annotation.Annotator.CopyOf(p, aid, m.Apply, m.ApplyDir) is { } ac) res.Created.Add(ac);
         return res;
     }
 
@@ -452,6 +456,7 @@ public static class Modify
             Beam b => Ends(b.Start, b.End),
             Element e when Outline(e) is { } o => Corners(o),
             null when p.Grids.FirstOrDefault(g => g.Id == id) is { } g => Ends(g.Start, g.End),
+            null when p.Annotations.Contains(id) => Annotation.Annotator.Grips(p, id),
             _ => Array.Empty<Grip>(),
         };
     }
@@ -460,12 +465,19 @@ public static class Modify
         e switch { Floor f => f.Boundary, Ceiling c => c.Boundary, Room rm => rm.Boundary, Roof rf => rf.Footprint, _ => null };
 
     /// <summary>Applies a grip drag: an end or corner moves, an edge grip adds a corner at <paramref name="to"/>.</summary>
-    public static ModifyResult DragGrip(Project p, Guid id, Grip grip, Vec2 to) => grip.Kind switch
+    public static ModifyResult DragGrip(Project p, Guid id, Grip grip, Vec2 to) => p.Annotations.Contains(id) ? MoveAnnotation(p, id, grip.Index, to) : grip.Kind switch
     {
         GripKind.Edge => AddCorner(p, id, grip.Index, to),
         GripKind.Offset => MoveEdge(p, id, grip.Index, to),
         _ => MoveGrip(p, id, grip.Index, to),
     };
+
+    private static ModifyResult MoveAnnotation(Project p, Guid id, int index, Vec2 to)
+    {
+        var r = new ModifyResult();
+        if (Annotation.Annotator.MoveGrip(p, id, index, to)) r.Moved.Add(id);
+        return r;
+    }
 
     /// <summary>The outward normal of edge <paramref name="i"/> (away from the inside of the outline).</summary>
     public static Vec2 Outward(IReadOnlyList<Vec2> pts, int i)
@@ -672,6 +684,8 @@ public static class Modify
                 p.Grids.Add(gc);
                 r.Created.Add(gc.Id);
             }
+            foreach (var aid in set.Where(p.Annotations.Contains).ToList())
+                if (Annotation.Annotator.CopyOf(p, aid, step.Apply, step.ApplyDir) is { } ac) r.Created.Add(ac);
         }
         return r;
     }

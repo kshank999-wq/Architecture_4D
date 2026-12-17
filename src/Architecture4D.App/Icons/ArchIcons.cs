@@ -214,6 +214,35 @@ public partial class VxIcon
                 P("M15,3.5 L15,8.5 L20,8.5", null, EdgeDeep, 0.9);
                 P("M6.5,17 L6.5,12 L8.5,12 a1.3,1.3 0 0 1 0,2.6 L6.5,14.6 M10.5,12 L10.5,17 L11.6,17 a2.5,2.5 0 0 0 0,-5 Z M15.5,17 L15.5,12 L18,12 M15.5,14.5 L17.5,14.5", null, Red, 1.1);
                 return true;
+            // ---- annotation: a wall piece with ice-blue dimension work
+            case "ArchDim":
+                P("M3,15 L21,15 L21,20 L3,20 Z", WallFil, Wall, 1.2);
+                P("M4,13 L4,5 M20,13 L20,5", null, EdgeDeep, 0.9);
+                P("M2.5,8 L21.5,8", null, Accent, 1.3);
+                P("M2.8,9.8 L5.2,6.2 M18.8,9.8 L21.2,6.2", null, AccentDeep, 1.6);
+                P("M9,5.5 L15,5.5", null, Accent, 1.0);
+                return true;
+            case "ArchDimAligned":
+                P("M4,21 L9,21 L20,10 L15,10 Z", WallFil, Wall, 1.2);
+                P("M2.5,15 L12.5,5 M7.5,20 L17.5,10", null, EdgeDeep, 0.8);
+                P("M4.5,12 L14,2.5", null, Accent, 1.3);
+                P("M4.4,14.2 L6.2,9.8 M13.6,4.8 L15.6,0.8", null, AccentDeep, 1.4);
+                return true;
+            case "ArchText":
+                P("M4,5 L16,5 M10,5 L10,19 M7.5,19 L12.5,19", null, Accent, 2.0);
+                P("M15,11 L21,11 M15,15 L21,15 M15,19 L19,19", null, EdgeDeep, 1.1);
+                return true;
+            case "ArchLeader":
+                P("M11,6 L21,6 M11,10 L19,10", null, EdgeDeep, 1.2);
+                P("M10,7 L8,7 L4,18", null, Accent, 1.3);
+                P("M3,21 L3.2,16.2 L6,17.4 Z", AccentDeep, AccentDeep, 1.0);
+                return true;
+            case "ArchTag":
+                P("M3,14 L13,14 L13,21 L3,21 Z", WallFil, Wall, 1.1);
+                P("M12,3 L21,3 L21,9 L12,9 Z", PaperFil, Accent, 1.3);
+                P("M14,6 L19,6", null, AccentDeep, 1.2);
+                P("M12.5,9 L9,15", null, Accent, 1.1);
+                return true;
             case "ArchIfc":
                 P("M4,3.5 L15,3.5 L20,8.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
                 P("M7,16 L7,11 M9.5,16 L9.5,11 L12,11 M9.5,13.5 L11.5,13.5 M16.5,11 L14,11 L14,16 L16.5,16", null, Accent, 1.3);

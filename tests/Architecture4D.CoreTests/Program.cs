@@ -1335,6 +1335,140 @@ Section("Straight skeleton for roofs on any outline (ROOF-02)");
     Check("a footprint that crosses itself is drawn flat with a warning", rdoc.Geometry(bowtie).Warnings.Any(x => x.Contains("flat")));
 }
 
+Section("Dimensions, notes and tags (DOC-02)");
+{
+    var ap = Project.CreateNew("Annotate");
+    var al = ap.Levels[0].Id;
+    var w1 = new Wall { LevelId = al, Start = new Vec2(0, 0), End = new Vec2(30, 0), Assembly = "Generic - 8\" Concrete", Height = 9 };
+    var w2 = new Wall { LevelId = al, Start = new Vec2(0, 20), End = new Vec2(30, 20), Assembly = "Generic - 8\" Concrete", Height = 9 };
+    ap.Elements.Add(w1); ap.Elements.Add(w2);
+    var adoc = new Document(ap);
+    var A = Architecture4D.Core.Annotation.Annotator.Pick;
+    var lines1 = Architecture4D.Core.Annotation.Annotator.WallLines(ap, w1);
+    double th = w1.Thickness(ap);
+    Near("a wall's faces are its thickness apart", lines1.exterior.A.DistanceTo(lines1.interior.A), th, 1e-9);
+    var ar1 = A(ap, al, new Vec2(10, 0.01), 0.5);
+    var ar2 = A(ap, al, new Vec2(12, 20.02), 0.5);
+    Check("a click on a wall's middle picks its centre", ar1.Kind == Architecture4D.Core.Annotation.RefKind.WallCenter && ar1.ElementId == w1.Id, ar1.Kind.ToString());
+    var rf = A(ap, al, lines1.exterior.A + new Vec2(15, 0), 0.05);
+    Check("a click on a face picks the face", rf.Kind == Architecture4D.Core.Annotation.RefKind.WallExterior && Math.Abs(rf.T - 0.5) < 1e-9, rf.Kind.ToString());
+    Check("a click in the open is a free point", A(ap, al, new Vec2(15, 10), 0.5).ElementId == null);
+    double ang = Architecture4D.Core.Annotation.Annotator.ChooseAngle(ap, new[] { ar1, ar2 }, new Vec2(40, 10));
+    Near("points on parallel walls measure square to them", Math.Abs(Math.Sin(ang * Math.PI / 180)), 1, 1e-9);
+    var dim = new Architecture4D.Core.Annotation.Dimension { LevelId = al, Refs = { ar1, ar2 }, Angle = ang, LinePoint = new Vec2(34, 0) };
+    var cs = adoc.Edit("dimension", p => p.Annotations.Dimensions.Add(dim));
+    Check("adding a dimension is a recorded change", cs.AnnotationsChanged && !cs.IsEmpty && adoc.UndoName == "dimension");
+    var D = () => adoc.Project.Annotations.Dimensions.Single();
+    Near("centre to centre of walls 20' apart", Architecture4D.Core.Annotation.Annotator.Values(adoc.Project, D()).Single(), 20, 1e-9);
+    adoc.Edit("move wall", p => Modify.Move(p, new[] { w2.Id }, new Vec2(0, 5)));
+    Near("the dimension follows the wall it is fixed to", Architecture4D.Core.Annotation.Annotator.Values(adoc.Project, D()).Single(), 25, 1e-9);
+    adoc.Edit("flip", p => ((Wall)p.Find(w1.Id)!).Flipped = true);
+    Near("and a centre reference does not care which way the wall faces", Architecture4D.Core.Annotation.Annotator.Values(adoc.Project, D()).Single(), 25, 1e-9);
+    adoc.Edit("stretch", p => ((Wall)p.Find(w2.Id)!).End = new Vec2(60, 25));
+    Check("a stretched wall keeps the witness point on it", Math.Abs(Architecture4D.Core.Annotation.Annotator.Resolve(adoc.Project, D().Refs[1]).Y - 25) < 1e-9);
+    adoc.Edit("delete wall", p => p.Elements.RemoveAll(e => e.Id == w2.Id));
+    Check("a deleted wall leaves the dimension where it was", D().Refs[1].ElementId == null && Math.Abs(Architecture4D.Core.Annotation.Annotator.Values(adoc.Project, D()).Single() - 25) < 1e-9);
+    adoc.Undo();
+    Check("undo puts the reference back", D().Refs[1].ElementId == w2.Id);
+    Check("annotation round-trips in the project file", Project.FromJson(adoc.Project.ToJson()).Annotations.Dimensions.Single().Refs[1].Kind == Architecture4D.Core.Annotation.RefKind.WallCenter);
+
+    // a chain: three points, two values
+    var chain = new Architecture4D.Core.Annotation.Dimension
+    {
+        LevelId = al, Angle = 0, LinePoint = new Vec2(0, -4),
+        Refs = { new(new Vec2(0, 0)), new(new Vec2(12.5, 3)), new(new Vec2(30, -1)) },
+    };
+    adoc.Edit("chain", p => p.Annotations.Dimensions.Add(chain));
+    var vals = Architecture4D.Core.Annotation.Annotator.Values(adoc.Project, chain);
+    Check("a chain gives one value per gap, measured along its direction", vals.Count == 2 && Math.Abs(vals[0] - 12.5) < 1e-9 && Math.Abs(vals[1] - 17.5) < 1e-9);
+    Near("horizontal when pulled below", Architecture4D.Core.Annotation.Annotator.ChooseAngle(adoc.Project, chain.Refs, new Vec2(10, -10)), 0, 1e-9);
+    Near("vertical when pulled to the side", Architecture4D.Core.Annotation.Annotator.ChooseAngle(adoc.Project, chain.Refs, new Vec2(40, 1)), 90, 1e-9);
+    Near("aligned along the first two points", Architecture4D.Core.Annotation.Annotator.ChooseAngle(adoc.Project, chain.Refs, new Vec2(40, 1), aligned: true), Math.Atan2(3, 12.5) * 180 / Math.PI, 1e-9);
+
+    var g = Architecture4D.Core.Annotation.Annotator.Draw(adoc.Project, al, 4);
+    var chainText = g.Texts.Where(t => t.Owner == chain.Id).ToList();
+    Check("each value is written in feet and inches", chainText.Select(t => t.Text).SequenceEqual(new[] { "12'-6\"", "17'-6\"" }), string.Join(",", chainText.Select(t => t.Text)));
+    Check("dimension text sits on the dimension line, centred in its gap", chainText.All(t => Math.Abs(t.At.Y - (-4 + 0.03125 * 4)) < 1e-9) && Math.Abs(chainText[0].At.X - 6.25) < 1e-9);
+    Near("3/32\" text at 1/4\" scale is 3.9\" tall in the model", chainText[0].Height, 7.0 / 72 * 4, 1e-12);
+    var vert = g.Texts.First(t => t.Owner == dim.Id);
+    Near("a vertical dimension reads from the right", vert.Angle, 90, 1e-9);
+    Check("witness lines and slash ticks", g.Lines.Count(l => l.Owner == chain.Id && l.Weight == 0.7) == 3 && g.Lines.Count(l => l.Owner == chain.Id && l.Weight == 0.25) == 4);
+    var witness = g.Lines.Where(l => l.Owner == chain.Id && l.Weight == 0.25).Skip(1).First();
+    Near("a witness line starts 1/16\" off the object", witness.Points[0].Y, 0 - 0.0625 * 4, 1e-9);
+    adoc.Edit("say EQ", p => p.Annotations.Dimensions.First(x => x.Id == dim.Id).Text = "EQ");
+    Check("a single dimension can show text in place of its value", Architecture4D.Core.Annotation.Annotator.Draw(adoc.Project, al, 4).Texts.Any(t => t.Owner == dim.Id && t.Text == "EQ"));
+
+    // notes and grips
+    var note = new Architecture4D.Core.Annotation.TextNote { LevelId = al, At = new Vec2(5, 10), Text = "VERIFY IN FIELD\nTYP.", Leader = new Vec2(2, 1) };
+    adoc.Edit("note", p => p.Annotations.Notes.Add(note));
+    var gn = Architecture4D.Core.Annotation.Annotator.Draw(adoc.Project, al, 4);
+    Check("a note is written a line at a time", gn.Texts.Count(t => t.Owner == note.Id) == 2 && gn.Texts.Last(t => t.Owner == note.Id).At.Y < 10);
+    Check("its leader ends in an arrowhead at the point", gn.Lines.Any(l => l.Owner == note.Id && l.Filled && l.Points[0] == new Vec2(2, 1)));
+    var noteGrips = Modify.Grips(adoc.Project, note.Id).ToList();
+    Check("a note has grips for its text and its leader", noteGrips.Count == 2);
+    adoc.Edit("drag", p => Modify.DragGrip(p, note.Id, noteGrips[1], new Vec2(3, 0.5)));
+    Check("dragging the leader grip moves the arrow", adoc.Project.Annotations.Notes.Single().Leader == new Vec2(3, 0.5));
+    var dimGrip = Modify.Grips(adoc.Project, chain.Id).Single();
+    adoc.Edit("drag", p => Modify.DragGrip(p, chain.Id, dimGrip, new Vec2(9, -7)));
+    Check("dragging a dimension's grip moves its line", Math.Abs(adoc.Project.Annotations.Dimensions.First(x => x.Id == chain.Id).LinePoint.Y + 7) < 1e-9
+          && Math.Abs(Architecture4D.Core.Annotation.Annotator.Values(adoc.Project, adoc.Project.Annotations.Dimensions.First(x => x.Id == chain.Id))[0] - 12.5) < 1e-9);
+    adoc.Edit("move note", p => Modify.Move(p, new[] { note.Id }, new Vec2(1, 1)));
+    Check("move takes notes with it", adoc.Project.Annotations.Notes.Single().At == new Vec2(6, 11) && adoc.Project.Annotations.Notes.Single().Leader == new Vec2(4, 1.5));
+    adoc.Edit("copy", p => Modify.Copy(p, new[] { note.Id, chain.Id, dim.Id }, Rigid2.Translation(new Vec2(0, 50))));
+    Check("copy copies notes and free dimensions, not ones fixed to walls", adoc.Project.Annotations.Notes.Count == 2 && adoc.Project.Annotations.Dimensions.Count == 3);
+    adoc.Edit("rotate", p => Modify.Rotate(p, new[] { chain.Id }, new Vec2(0, 0), 90));
+    Near("rotating a dimension turns its direction", adoc.Project.Annotations.Dimensions.First(x => x.Id == chain.Id).Angle, 90, 1e-9);
+
+    // tags on the sample house
+    var hd = new Document(SampleProject.House());
+    var door = hd.Project.Elements.OfType<FamilyInstance>().First(f => f.Category == Category.Doors && !string.IsNullOrEmpty(f.Mark));
+    var room = hd.Project.Elements.OfType<Room>().First();
+    var wall = hd.Project.Elements.OfType<Wall>().First(w => w.LevelId == door.LevelId);
+    hd.Edit("tags", p =>
+    {
+        p.Annotations.Tags.Add(new() { LevelId = door.LevelId, ElementId = door.Id, At = Architecture4D.Core.Annotation.Annotator.InstancePoint(p, door) + new Vec2(3, 3) });
+        p.Annotations.Tags.Add(new() { LevelId = room.LevelId, ElementId = room.Id, At = Polygon.Centroid(room.Boundary) + new Vec2(0, 2), Leader = false });
+        p.Annotations.Tags.Add(new() { LevelId = wall.LevelId, ElementId = wall.Id, At = (wall.Start + wall.End) / 2 + wall.ExteriorNormal * 4 });
+    });
+    var tags = hd.Project.Annotations.Tags;
+    Check("a door tag shows its mark", Architecture4D.Core.Annotation.Annotator.TagText(hd.Project, tags[0]) == door.Mark!.ToUpperInvariant());
+    Check("a room tag shows its name and number", Architecture4D.Core.Annotation.Annotator.TagText(hd.Project, tags[1]).Contains('\n'));
+    Check("a wall tag shows its type", Architecture4D.Core.Annotation.Annotator.TagText(hd.Project, tags[2]) == wall.Assembly.ToUpperInvariant());
+    tags[0].Shows = Architecture4D.Core.Annotation.TagShows.Type;
+    Check("a tag can show the type instead", Architecture4D.Core.Annotation.Annotator.TagText(hd.Project, tags[0]) == (door.TypeName ?? door.Family).ToUpperInvariant());
+    var gt = Architecture4D.Core.Annotation.Annotator.Draw(hd.Project, door.LevelId, 4);
+    Check("a tag's leader runs to the element", gt.Lines.Any(l => l.Owner == tags[0].Id && l.Points.Count == 2 && l.Points[1] == Architecture4D.Core.Annotation.Annotator.InstancePoint(hd.Project, door)));
+    Check("a tag without a leader has none", !gt.Lines.Any(l => l.Owner == tags[1].Id && l.Points.Count == 2));
+    var before = Architecture4D.Core.Annotation.Annotator.InstancePoint(hd.Project, door);
+    hd.Edit("move door", p => ((FamilyInstance)p.Find(door.Id)!).OffsetAlongHost += 1);
+    var movedTo = Architecture4D.Core.Annotation.Annotator.InstancePoint(hd.Project, hd.Project.Elements.OfType<FamilyInstance>().First(f => f.Id == door.Id));
+    Check("the leader follows the door", Math.Abs(movedTo.DistanceTo(before) - 1) < 1e-9 && Architecture4D.Core.Annotation.Annotator.TagAnchor(hd.Project, hd.Project.Annotations.Tags[0]) == movedTo);
+    hd.Edit("delete door", p => p.Elements.RemoveAll(e => e.Id == door.Id));
+    Check("deleting an element deletes its tags", hd.Project.Annotations.Tags.Count == 2);
+
+    // on a sheet
+    var sdim = new Architecture4D.Core.Annotation.Dimension { LevelId = wall.LevelId, Angle = Math.Atan2(wall.Direction.Y, wall.Direction.X) * 180 / Math.PI, LinePoint = wall.Start - wall.ExteriorNormal * 6,
+        Refs = { new(wall.Start) { ElementId = wall.Id, Kind = Architecture4D.Core.Annotation.RefKind.WallCenter, T = 0 }, new(wall.End) { ElementId = wall.Id, Kind = Architecture4D.Core.Annotation.RefKind.WallCenter, T = 1 } } };
+    var sheet = new Architecture4D.Core.Sheets.Sheet();
+    hd.Edit("sheet", p =>
+    {
+        p.Annotations.Dimensions.Add(sdim);
+        p.Annotations.Notes.Add(new() { LevelId = wall.LevelId, At = wall.Start + new Vec2(-2, -12), Text = "(N) WALL" });
+        p.Sheets.Add(sheet);
+        Architecture4D.Core.Sheets.SheetLayout.AddPlan(hd, sheet, wall.LevelId);
+    });
+    var sd = Architecture4D.Core.Sheets.SheetRenderer.Render(hd, hd.Project.Sheets.Single());
+    string len = Length.Format(wall.Length, hd.Project.Units);
+    Check("dimensions are drawn on the sheet", sd.Texts.Any(t => t.Text == len), len);
+    Check("notes are drawn on the sheet", sd.Texts.Any(t => t.Text == "(N) WALL"));
+    Check("the viewport grows to take the annotation", Architecture4D.Core.Sheets.SheetLayout.Issues(hd, hd.Project.Sheets.Single()).Count == 0
+          && sd.Viewports.Values.Single().Contains(sd.Texts.First(t => t.Text == "(N) WALL").At));
+    var vtext = sd.Texts.FirstOrDefault(t => Math.Abs(t.Angle - 90) < 1e-9);
+    var spdf = Encoding.Latin1.GetString(Architecture4D.Core.Sheets.PdfWriter.Write(new[] { sd }));
+    Check("turned text is written with a text matrix", vtext == null || spdf.Contains(" Tm "));
+    Check("arrowheads are filled", sd.Lines.Any(l => l.Filled) == spdf.Contains(" h B\n"));
+}
+
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)
 {
     if (Polygon.Contains(poly, q)) return true;

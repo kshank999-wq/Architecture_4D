@@ -57,19 +57,29 @@ public static class PdfWriter
         foreach (var l in s.Lines)
         {
             if (l.Points.Count < 2) continue;
-            c.Append(N(l.Gray)).Append(" G ").Append(N(l.Weight)).Append(" w ");
+            c.Append(N(l.Gray)).Append(" G ").Append(N(l.Gray)).Append(" g ").Append(N(l.Weight)).Append(" w ");
             c.Append(l.Dashed ? "[3 2] 0 d\n" : "[] 0 d\n");
             c.Append(N(l.Points[0].X * 72)).Append(' ').Append(N(l.Points[0].Y * 72)).Append(" m");
             for (int i = 1; i < l.Points.Count; i++) c.Append(' ').Append(N(l.Points[i].X * 72)).Append(' ').Append(N(l.Points[i].Y * 72)).Append(" l");
-            c.Append(l.Closed ? " h S\n" : " S\n");
+            c.Append(l.Filled ? " h B\n" : l.Closed ? " h S\n" : " S\n");
         }
         foreach (var t in s.Texts)
         {
             if (string.IsNullOrEmpty(t.Text)) continue;
             double w = SheetRenderer.TextWidth(t.Text, t.Size, t.Bold);
-            double x = t.Align switch { TextAlign.Center => t.At.X - w / 2, TextAlign.Right => t.At.X - w, _ => t.At.X };
-            c.Append(N(t.Gray)).Append(" g BT /").Append(t.Bold ? "F2 " : "F1 ").Append(N(t.Size)).Append(" Tf ")
-             .Append(N(x * 72)).Append(' ').Append(N(t.At.Y * 72)).Append(" Td ").Append(Literal(t.Text)).Append(" Tj ET\n");
+            double dx = t.Align switch { TextAlign.Center => -w / 2, TextAlign.Right => -w, _ => 0 };
+            c.Append(N(t.Gray)).Append(" g BT /").Append(t.Bold ? "F2 " : "F1 ").Append(N(t.Size)).Append(" Tf ");
+            if (Math.Abs(t.Angle) < 1e-9)
+                c.Append(N((t.At.X + dx) * 72)).Append(' ').Append(N(t.At.Y * 72)).Append(" Td ");
+            else
+            {
+                // rotate about the anchor, then step back along the baseline for the alignment
+                double a = t.Angle * Math.PI / 180, cs = Math.Cos(a), sn = Math.Sin(a);
+                double x = t.At.X + dx * cs, y = t.At.Y + dx * sn;
+                c.Append(N(cs)).Append(' ').Append(N(sn)).Append(' ').Append(N(-sn)).Append(' ').Append(N(cs)).Append(' ')
+                 .Append(N(x * 72)).Append(' ').Append(N(y * 72)).Append(" Tm ");
+            }
+            c.Append(Literal(t.Text)).Append(" Tj ET\n");
         }
         return c.ToString();
     }

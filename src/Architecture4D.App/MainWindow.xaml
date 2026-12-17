@@ -278,6 +278,52 @@
                     </GroupBox>
                 </StackPanel>
             </TabItem>
+            <TabItem Header="A_nnotate" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Dimension" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DIM" ToolTip="Dimension: click walls, grids, doors or points, Enter or right-click, then click where the line goes. Between parallel walls it measures square to them; otherwise horizontal or vertical as you pull it." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchDim" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Linear" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DIMALIGNED" ToolTip="Dimension along the line through the first two points" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchDimAligned" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Aligned" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Text" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="TEXT" ToolTip="A text note: click where it goes, then type it in Properties (TEXT words... sets the words)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchText" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Text" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="LEADER" ToolTip="A note with a leader: click the point the arrow points at, then where the text goes" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchLeader" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Leader" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Tag" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="TAG" ToolTip="Tag an element: click it, then where the tag goes. Doors and windows show their mark, walls and others their type, rooms their name and number." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchTag" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Tag" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
             <TabItem Header="_Structure" Style="{StaticResource RibbonTabItem}">
                 <StackPanel Orientation="Horizontal">
                     <GroupBox Header="Structure" Style="{StaticResource RibbonGroup}">

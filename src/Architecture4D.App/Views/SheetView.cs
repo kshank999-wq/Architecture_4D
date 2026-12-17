@@ -182,7 +182,7 @@ public sealed class SheetView : FrameworkElement
                 g.PolyLineTo(l.Points.Skip(1).Select(q => Shift(ToScreen(q), off, shift)).ToList(), true, true);
             }
             geo.Freeze();
-            dc.DrawGeometry(null, pen, geo);
+            dc.DrawGeometry(l.Filled ? pen.Brush : null, pen, geo);
         }
         foreach (var t in _drawing.Texts)
         {
@@ -192,7 +192,11 @@ public sealed class SheetView : FrameworkElement
                                        px, new SolidColorBrush(Gray(t.Gray)), dip);
             var at = ToScreen(t.At);
             double x = t.Align switch { TextAlign.Center => at.X - ft.Width / 2, TextAlign.Right => at.X - ft.Width, _ => at.X };
-            dc.DrawText(ft, Shift(new Point(x, at.Y - ft.Baseline), Moves(new[] { t.At }), shift));
+            var anchor = Shift(at, Moves(new[] { t.At }), shift);
+            bool turned = Math.Abs(t.Angle) > 1e-9;
+            if (turned) dc.PushTransform(new RotateTransform(-t.Angle, anchor.X, anchor.Y));
+            dc.DrawText(ft, new Point(anchor.X + (x - at.X), anchor.Y - ft.Baseline));
+            if (turned) dc.Pop();
         }
 
         var bad = SheetLayout.Issues(_doc, _sheet);

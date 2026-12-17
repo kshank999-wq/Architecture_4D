@@ -63,6 +63,8 @@ public sealed class Project
     public List<GridLine> Grids { get; set; } = new();
     /// <summary>Drawing sheets with their title blocks and placed views (DOC-01).</summary>
     public List<Sheets.Sheet> Sheets { get; set; } = new();
+    /// <summary>Dimensions, notes and tags placed by hand on plans (DOC-02).</summary>
+    public Annotation.AnnotationSet Annotations { get; set; } = new();
     public List<Element> Elements { get; set; } = new();
     public List<AssemblyType> Assemblies { get; set; } = new();
     public List<Material> Materials { get; set; } = new();

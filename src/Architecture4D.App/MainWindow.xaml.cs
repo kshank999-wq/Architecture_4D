@@ -167,10 +167,10 @@ public partial class MainWindow : Window
         if (e.Key != Key.Enter) return;
         var text = CommandLine.Text.Trim();
         CommandLine.Clear();
-        if (text.Length == 0) return;
+        if (text.Length == 0) { DimPlace(); return; }
         var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Log("> " + text);
-        if (_tool != null && ToolValue(text)) return;
+        if (_tool != null && (ToolValue(text) || AnnotateValue(text))) return;
         var cmd = parts[0].ToUpperInvariant();
         Run(Aliases.TryGetValue(cmd, out var full) ? full : cmd, parts.Skip(1).ToArray());
     }
@@ -179,6 +179,7 @@ public partial class MainWindow : Window
     private static readonly Dictionary<string, string> Aliases = new()
     {
         ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
+        ["DI"] = "DIM", ["DLI"] = "DIM", ["DAL"] = "DIMALIGNED", ["TX"] = "TEXT", ["LE"] = "LEADER", ["TG"] = "TAG",
         ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
     };
 
@@ -191,6 +192,7 @@ public partial class MainWindow : Window
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
+        "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG",
         "LINKCIVIL", "REFRESHCIVIL", "PUBLISHCIVIL", "AUDIT", "COMMANDS", "ABOUT",
     };
 
@@ -327,6 +329,7 @@ public partial class MainWindow : Window
 
                 case "SHEET": NewSheet(args); break;
                 case "SHEETSET": SheetSet(args); break;
+                case "DIM": case "DIMALIGNED": case "TEXT": case "LEADER": case "TAG": StartAnnotate(cmd, args); break;
                 case "PLACEVIEW": PlaceView(args); break;
                 case "PLACESCHEDULE": PlaceSchedule(args); break;
                 case "EXPORTPDF": ExportPdf(); break;
@@ -436,6 +439,10 @@ public partial class MainWindow : Window
         Plan.SnapIgnore.Clear();
         Plan.Ghost.Clear();
         Plan.Highlight = null;
+        Plan.Preview = null;
+        _dimRefs.Clear();
+        _dimPlacing = false;
+        _tagElement = null;
         _alignRef = null;
         _ghostSource.Clear();
         Plan.InvalidateVisual();
@@ -458,7 +465,7 @@ public partial class MainWindow : Window
 
     private void OnPlanClick(Vec2 m, MouseButton button, ModifierKeys mods)
     {
-        if (button == MouseButton.Right) { if (_tool != null) EndTool(); return; }
+        if (button == MouseButton.Right) { if (_tool != null && !DimPlace()) EndTool(); return; }
         if (button != MouseButton.Left) return;
         if (_tool == null)
         {
@@ -471,6 +478,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (AnnotateClick(m)) return;
         var lvl = CurrentLevel;
         var picks = Plan.Picks;
         switch (_tool)
@@ -653,6 +661,7 @@ public partial class MainWindow : Window
     /// <summary>The preview of a move, copy or rotate, following the cursor.</summary>
     private void UpdateGhost()
     {
+        if (_tool == "DIM") { UpdateDimPreview(); return; }
         if (_tool == "MIRROR" && Plan.Picks.Count == 1)
         {
             Plan.Ghost.Clear();
@@ -894,6 +903,7 @@ public partial class MainWindow : Window
             // openings go with their wall
             p.Elements.RemoveAll(e => ids.Contains(e.Id) || (e is FamilyInstance { HostId: { } h } && ids.Contains(h)));
             p.Grids.RemoveAll(g => ids.Contains(g.Id));
+            p.Annotations.Remove(ids);
         });
         Plan.Selection.Clear();
     }
@@ -1375,6 +1385,7 @@ public partial class MainWindow : Window
             Row("Length", Length.Format(grid.Start.DistanceTo(grid.End), _doc.Project.Units));
             return;
         }
+        if (el == null && _doc.Project.Annotations.Find(Plan.Selection.First()) is { } note) { ShowAnnotationProperties(note); return; }
         if (el == null) return;
         Heading($"{el.Category}  ·  {el.Name}");
         var units = _doc.Project.Units;
@@ -1564,6 +1575,7 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Delete: Run("DELETE", Array.Empty<string>()); e.Handled = true; break;
+            case Key.Enter when DimPlace(): e.Handled = true; break;
             case Key.F3: Run("SNAP", Array.Empty<string>()); e.Handled = true; break;
             case Key.Z when ctrl: Run("UNDO", Array.Empty<string>()); e.Handled = true; break;
             case Key.Y when ctrl: Run("REDO", Array.Empty<string>()); e.Handled = true; break;

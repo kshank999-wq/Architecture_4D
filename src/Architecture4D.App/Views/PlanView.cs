@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using Architecture4D.Core.Annotation;
 using Architecture4D.Core.Editing;
 using Architecture4D.Core.Geometry;
 using Architecture4D.Core.Model;
@@ -48,6 +49,11 @@ public sealed class PlanView : FrameworkElement
     /// <summary>Temporary dimensions on the selection; click a value to type a new one.</summary>
     public List<TempDim> TempDims { get; } = new();
     private readonly List<Rect> _dimHits = new();
+
+    /// <summary>An annotation being placed (a dimension following the cursor), drawn like the rubber band.</summary>
+    public AnnotationGraphics? Preview { get; set; }
+    /// <summary>The annotation as last drawn, for picking it.</summary>
+    private AnnotationGraphics _notes = new();
 
     public double ModelUnits(double pixels) => pixels / _scale;
 
@@ -165,6 +171,19 @@ public sealed class PlanView : FrameworkElement
             double d = Math.Min(SegmentDistance(screen, ToScreen(gl.Start), ToScreen(gl.End)), Math.Max(0, (screen - ToScreen(gl.Start)).Length - 10));
             if (d < bestD) { bestD = d; best = gl.Id; }
         }
+        // annotation first: it sits on top of the elements it describes
+        foreach (var l in _notes.Lines)
+            for (int i = 0; i < (l.Closed ? l.Points.Count : l.Points.Count - 1); i++)
+            {
+                double d = SegmentDistance(screen, ToScreen(l.Points[i]), ToScreen(l.Points[(i + 1) % l.Points.Count]));
+                if (d < bestD) { bestD = d; best = l.Owner; }
+            }
+        foreach (var t in _notes.Texts)
+        {
+            double d = Math.Max(0, (screen - ToScreen(TextMiddle(t))).Length - TextWidthPx(t) / 2);
+            if (d < bestD) { bestD = d; best = t.Owner; }
+        }
+        if (best != null) return best;
         foreach (var (e, g) in _doc.All())
         {
             if (e.LevelId != _levelId) continue;
@@ -342,6 +361,10 @@ public sealed class PlanView : FrameworkElement
             }
         }
 
+        _notes = Annotator.Draw(_doc.Project, _levelId, Annotator.PlanFeetPerInch);
+        DrawNotes(dc, _notes, false);
+        if (Preview != null) DrawNotes(dc, Preview, true);
+
         foreach (var c in Ghost) dc.DrawGeometry(null, RubberPen, Poly(c.Points, c.Closed));
         if (Highlight is { } hl) dc.DrawLine(HighlightPen, ToScreen(hl.A), ToScreen(hl.B));
         if (_grip == null) DrawTempDims(dc);
@@ -491,6 +514,48 @@ public sealed class PlanView : FrameworkElement
             _dimHits.Add(box);
         }
     }
+
+    private static readonly Pen NotePen = FrozenPen(Color.FromRgb(0x8F, 0xD6, 0xC0), 1.0);
+    private static readonly Brush NoteBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xC8, 0xF0, 0xE4)));
+
+    /// <summary>Hand-placed dimensions, notes and tags, drawn at the plan scale so they grow as you zoom in.</summary>
+    private void DrawNotes(DrawingContext dc, AnnotationGraphics g, bool preview)
+    {
+        foreach (var l in g.Lines)
+        {
+            if (l.Points.Count < 2) continue;
+            bool sel = Selection.Contains(l.Owner);
+            var pen = preview ? RubberPen : sel ? SelectPen : NotePen;
+            dc.DrawGeometry(l.Filled ? pen.Brush : null, pen, Poly(l.Points, l.Closed));
+        }
+        double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        foreach (var t in g.Texts)
+        {
+            double px = t.Height * _scale;
+            if (px < 3 || string.IsNullOrEmpty(t.Text)) continue;
+            bool sel = Selection.Contains(t.Owner);
+            var ft = new FormattedText(t.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, px,
+                                       preview ? RubberPen.Brush : sel ? SelectPen.Brush : NoteBrush, dip);
+            var at = ToScreen(t.At);
+            double dx = t.Align switch { Core.Sheets.TextAlign.Center => -ft.Width / 2, Core.Sheets.TextAlign.Right => -ft.Width, _ => 0 };
+            bool turned = Math.Abs(t.Angle) > 1e-9;
+            if (turned) dc.PushTransform(new RotateTransform(-t.Angle, at.X, at.Y));
+            dc.DrawText(ft, new Point(at.X + dx, at.Y - ft.Baseline));
+            if (turned) dc.Pop();
+        }
+    }
+
+    /// <summary>The middle of a piece of annotation text, in the model.</summary>
+    private static Vec2 TextMiddle(AnnoText t)
+    {
+        double a = t.Angle * Math.PI / 180;
+        var u = new Vec2(Math.Cos(a), Math.Sin(a));
+        double w = Core.Sheets.SheetRenderer.TextWidth(t.Text, t.Size) / t.Size * 72 * t.Height;
+        double along = t.Align switch { Core.Sheets.TextAlign.Center => 0, Core.Sheets.TextAlign.Right => -w / 2, _ => w / 2 };
+        return t.At + u * along + u.Perp * (t.Height * 0.35);
+    }
+
+    private double TextWidthPx(AnnoText t) => Core.Sheets.SheetRenderer.TextWidth(t.Text, t.Size) / t.Size * 72 * t.Height * _scale;
 
     private void DrawGrid(DrawingContext dc)
     {

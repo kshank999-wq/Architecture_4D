@@ -1,3 +1,4 @@
+using Architecture4D.Core.Annotation;
 using Architecture4D.Core.Geometry;
 using Architecture4D.Core.Model;
 using Architecture4D.Core.Schedules;
@@ -6,11 +7,11 @@ namespace Architecture4D.Core.Sheets;
 
 public enum TextAlign { Left, Center, Right }
 
-/// <summary>A line or outline on a sheet, in inches from the bottom-left corner. Weight in points.</summary>
-public sealed record SheetLine(IReadOnlyList<Vec2> Points, bool Closed, double Weight, bool Dashed = false, double Gray = 0);
+/// <summary>A line or outline on a sheet, in inches from the bottom-left corner. Weight in points; a filled outline is painted solid.</summary>
+public sealed record SheetLine(IReadOnlyList<Vec2> Points, bool Closed, double Weight, bool Dashed = false, double Gray = 0, bool Filled = false);
 
-/// <summary>Text on a sheet: <see cref="At"/> is on the baseline. Size in points.</summary>
-public sealed record SheetText(Vec2 At, string Text, double Size, TextAlign Align = TextAlign.Left, bool Bold = false, double Gray = 0);
+/// <summary>Text on a sheet: <see cref="At"/> is on the baseline. Size in points; angle in degrees counter-clockwise about <see cref="At"/>.</summary>
+public sealed record SheetText(Vec2 At, string Text, double Size, TextAlign Align = TextAlign.Left, bool Bold = false, double Gray = 0, double Angle = 0);
 
 /// <summary>A rectangle on the sheet (inches), for viewport outlines and hit-testing.</summary>
 public readonly record struct SheetRect(double X0, double Y0, double X1, double Y1)
@@ -140,9 +141,18 @@ public static class SheetRenderer
             .SelectMany(x => x.geometry.Plan.SelectMany(c => c.Points)
                 .Concat(x.element is Room r ? r.Boundary : Enumerable.Empty<Vec2>()))
             .Concat(doc.Project.Grids.SelectMany(g => new[] { g.Start, g.End }))
+            .Concat(AnnotationPoints(doc.Project, levelId))
             .ToList();
         if (pts.Count == 0) return null;
         return (new Vec2(pts.Min(q => q.X), pts.Min(q => q.Y)), new Vec2(pts.Max(q => q.X), pts.Max(q => q.Y)));
+    }
+
+    /// <summary>Where a level's hand-placed annotation reaches (at the plan scale, which is near enough for extents).</summary>
+    private static IEnumerable<Vec2> AnnotationPoints(Project p, Guid levelId)
+    {
+        if (p.Annotations.Count == 0) return Enumerable.Empty<Vec2>();
+        var g = Annotator.Draw(p, levelId, Annotator.PlanFeetPerInch);
+        return g.Lines.SelectMany(l => l.Points).Concat(g.Texts.Select(t => t.At));
     }
 
     /// <summary>The space a viewport takes on the sheet at its scale (its drawing, not its title).</summary>
@@ -210,6 +220,12 @@ public static class SheetRenderer
                 d.Texts.Add(new SheetText(at, e.Mark!, 5.5, TextAlign.Center));
             }
         }
+
+        var notes = Annotator.Draw(p, level.Id, vp.FeetPerInch);
+        foreach (var l in notes.Lines)
+            d.Lines.Add(new SheetLine(l.Points.Select(S).ToList(), l.Closed, l.Weight, Filled: l.Filled));
+        foreach (var t in notes.Texts)
+            d.Texts.Add(new SheetText(S(t.At), t.Text, t.Size, t.Align, t.Bold, Angle: t.Angle));
 
         foreach (var gl in p.Grids)
         {

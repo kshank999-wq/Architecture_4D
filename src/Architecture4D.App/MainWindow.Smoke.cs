@@ -199,6 +199,83 @@ public partial class MainWindow
         await Step("3D with the new roof", () => { Run("3D", none); Run("ZOOMEXT", none); });
         await Step("undo the roof", () => { Run("UNDO", none); Run("PLAN", none); }, shot: false);
 
+        // annotation: dimensions, notes and tags, drawn in plan and then on the sheets
+        {
+            var p = _doc.Project;
+            var horiz = p.Elements.OfType<Wall>().Where(w => w.LevelId == _levelId && Math.Abs(w.Start.Y - w.End.Y) < 1e-6 && w.Length > 10).OrderBy(w => w.Start.Y).ToList();
+            var (south, north) = (horiz.First(), horiz.Last());
+            Core.Geometry.Vec2 Mid(Wall w, int face) { var l = Core.Annotation.Annotator.WallLines(p, w); var s = face < 0 ? l.exterior : face > 0 ? l.interior : l.center; return (s.A + s.B) / 2; }
+            void Click(Core.Geometry.Vec2 m, MouseButton b = MouseButton.Left) => OnPlanClick(m, b, ModifierKeys.None);
+            int dims = p.Annotations.Dimensions.Count;
+            await Step("DIM between two walls", () =>
+            {
+                Run("DIM", none);
+                Click(Mid(south, -1)); Click(Mid(north, -1));
+                Click(default, MouseButton.Right); // on to placing the line
+                if (!_dimPlacing) throw new InvalidOperationException("right-click did not go on to placing the line");
+                _cursor = Mid(south, 0) + new Core.Geometry.Vec2(Math.Max(south.Start.X, south.End.X) - Mid(south, 0).X + 6, 0);
+                UpdateGhost();
+                Plan.InvalidateVisual();
+            });
+            await Step("place the dimension", () =>
+            {
+                Click(_cursor);
+                if (_doc.Project.Annotations.Dimensions.Count != dims + 1) throw new InvalidOperationException("no dimension was added");
+                var v = Core.Annotation.Annotator.Values(_doc.Project, _doc.Project.Annotations.Dimensions.Last()).Single();
+                if (v < 5) throw new InvalidOperationException($"the dimension measured {v}'");
+                EndTool();
+            });
+            var hosted = p.Elements.OfType<FamilyInstance>().Where(f => f.HostId == south.Id).ToList();
+            await Step("a chain along the south wall", () =>
+            {
+                Run("DIM", none);
+                var ends = new[] { south.Start, south.End }.OrderBy(q => q.X).ToList();
+                Click(ends[0]);
+                foreach (var h in hosted) Click(Core.Annotation.Annotator.InstancePoint(_doc.Project, h));
+                Click(ends[1]);
+                DimPlace();
+                Click(new Core.Geometry.Vec2(ends[0].X, ends[0].Y - 5));
+                if (_doc.Project.Annotations.Dimensions.Last().Refs.Count != hosted.Count + 2) throw new InvalidOperationException("the chain lost points");
+                EndTool();
+            });
+            await Step("TEXT note", () =>
+            {
+                Run("TEXT", new[] { "VERIFY", "IN", "FIELD" });
+                Click(Mid(north, 1) + new Core.Geometry.Vec2(-4, -3));
+                if (_doc.Project.Annotations.Notes.LastOrDefault()?.Text != "VERIFY IN FIELD") throw new InvalidOperationException("no note");
+            });
+            await Step("LEADER note", () =>
+            {
+                Run("LEADER", none);
+                Click(Mid(north, 1));
+                Click(Mid(north, 1) + new Core.Geometry.Vec2(5, -5));
+                if (_doc.Project.Annotations.Notes.Last().Leader == null) throw new InvalidOperationException("the note has no leader");
+            });
+            await Step("TAG a door", () =>
+            {
+                var d0 = hosted.FirstOrDefault(h => h.Category == Category.Doors) ?? hosted.First();
+                Run("TAG", none);
+                // the tag tool picks with the mouse; aim at the middle of the door's swing
+                var g = _doc.Geometry(d0);
+                var c = g.Plan.FirstOrDefault(x => x.Style == PlanStyle.Swing) ?? g.Plan.First();
+                Click(c.Points[c.Points.Count / 2]);
+                if (_tagElement == null) throw new InvalidOperationException("the tag tool did not pick the door");
+                Click(Core.Annotation.Annotator.InstancePoint(_doc.Project, d0) + new Core.Geometry.Vec2(2, 4));
+                if (_doc.Project.Annotations.Tags.Count == 0) throw new InvalidOperationException("no tag");
+                EndTool();
+            });
+            await Step("select a dimension", () => Select(_doc.Project.Annotations.Dimensions.First().Id));
+            await Step("delete a note and undo", () =>
+            {
+                var n = _doc.Project.Annotations.Notes.Count;
+                Select(_doc.Project.Annotations.Notes.First().Id);
+                Run("DELETE", none);
+                if (_doc.Project.Annotations.Notes.Count != n - 1) throw new InvalidOperationException("the note was not deleted");
+                Run("UNDO", none);
+                Select(null);
+            }, shot: false);
+        }
+
         // sheets
         await Step("empty sheet tab", () => ViewTabs.SelectedItem = SheetTab);
         await Step("SHEETSET", () => Run("SHEETSET", none));
