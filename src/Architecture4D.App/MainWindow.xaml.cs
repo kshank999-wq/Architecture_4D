@@ -96,7 +96,7 @@ public partial class MainWindow : Window
             _doc.Edit("move view", p => p.Sheets.First(s => s.Id == sid).Viewports.First(v => v.Id == vid).Center = to);
             foreach (var i in CurrentSheet is { } sh ? SheetLayout.Issues(_doc, sh) : new()) Status(i);
         };
-        Loaded += (_, _) => { Attach(new Document(SampleProject.House())); Plan.ZoomExtents(); };
+        Loaded += (_, _) => { Attach(new Document(SampleProject.House())); Plan.ZoomExtents(); StartSmoke(); };
         Log("Architecture 4D. Type a command (COMMANDS lists them) or use the ribbon.");
     }
 
@@ -1007,7 +1007,7 @@ public partial class MainWindow : Window
     // ================================================================== files
     private bool ConfirmDiscard()
     {
-        if (!_doc.IsDirty) return true;
+        if (!_doc.IsDirty || SmokeFolder != null) return true;
         var r = MessageBox.Show(this, "Save changes to the project first?", "Architecture 4D", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (r == MessageBoxResult.Cancel) return false;
         if (r == MessageBoxResult.Yes) return SaveProject(false);

@@ -221,7 +221,7 @@ public static class RoomFinder
                     }
 
             // split every segment where anything meets or crosses it
-            var all = segs.Select(s => (s.w, s.a, s.b)).Concat(connectors.Select(c => ((Wall?)null, c.a, c.b))).ToList();
+            var all = segs.Select(s => ((Wall?)s.w, s.a, s.b)).Concat(connectors.Select(c => ((Wall?)null, c.a, c.b))).ToList();
             foreach (var (w, a, b) in all)
             {
                 var cuts = new List<double> { 0, 1 };

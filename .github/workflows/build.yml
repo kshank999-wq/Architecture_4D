@@ -45,3 +45,21 @@ jobs:
         run: dotnet build Architecture4D.sln -c Release
       - name: Core tests
         run: dotnet run --project tests/Architecture4D.CoreTests -c Release --no-build
+      # Start the desktop program and drive it through views, ribbon, commands and dialogs,
+      # with a screenshot after each step (MainWindow.Smoke.cs). Exit code = failures.
+      - name: Desktop smoke run
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $out = Join-Path $pwd "smoke"
+          $exe = "src/Architecture4D.App/bin/Release/net8.0-windows/Architecture4D.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--smoke", "`"$out`"" -PassThru -Wait
+          if (Test-Path "$out/report.txt") { Get-Content "$out/report.txt" | Select-Object -First 120 }
+          else { Write-Host "no report was written" }
+          Write-Host "exit code $($p.ExitCode)"
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-smoke
+          path: smoke/
