@@ -127,6 +127,16 @@ public partial class VxIcon
                 P("M7,9 L17,9 M7,12.5 L17,12.5 M7,16 L14,16", null, Ink, 1.1);
                 P("M6,18.5 L9,18.5 L9,19.5 L6,19.5 Z", WoodFil, Wood, 0.6);
                 return true;
+            case "ArchClash":
+                P("M9,3 L15,3 L15,21 L9,21 Z", WallFil, Wall, 1.1);
+                P("M2,10 L22,10 L22,14 L2,14 Z", F("#FF4C8DF0"), F("#FF9CC4FF"), 1.0);
+                P("M12,8.2 L13.2,10.6 L15.8,10.2 L14,12 L15.8,13.8 L13.2,13.4 L12,15.8 L10.8,13.4 L8.2,13.8 L10,12 L8.2,10.2 L10.8,10.6 Z", F("#FFE5484D"), F("#FFFFD1D1"), 0.7);
+                return true;
+            case "ArchClashList":
+                P("M4,3.5 L16,3.5 L20,7.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
+                AddDot(new Point(8, 9.5), F("#FFE5484D"), 2.2); AddDot(new Point(8, 13.5), F("#FFF0A020"), 2.2); AddDot(new Point(8, 17.5), Green, 2.2);
+                P("M11,9.5 L17,9.5 M11,13.5 L17,13.5 M11,17.5 L15,17.5", null, Ink, 1.1);
+                return true;
             case "ArchStair":
                 P("M3,21 L3,17 L7.5,17 L7.5,13 L12,13 L12,9 L16.5,9 L16.5,5 L21,5 L21,21 Z", WallFil, Wall, 1.2);
                 P("M3,17 L7.5,17 M7.5,13 L12,13 M12,9 L16.5,9 M16.5,5 L21,5", null, Gold, 1.4);

@@ -1,4 +1,5 @@
 using Architecture4D.Core.AsBuilt;
+using Architecture4D.Core.Clash;
 using Architecture4D.Core.Export;
 using Architecture4D.Core.Families;
 using Architecture4D.Core.Interop;
@@ -20,6 +21,8 @@ const string Usage = """
       a4d families [search]                        the built-in family library
       a4d link-civil <project.a4d> <drawing.cs4d>  link a Civil Survey 4D drawing (read only)
       a4d publish-civil <project.a4d> [out.json]   footprint, floors and utility ports for Civil Survey 4D
+      a4d clash <project.a4d> [out.csv] [--save]   clash check against itself and its linked civil drawings;
+                                                   --save records the issues in the project
       a4d render <project.a4d> <out.png> [--samples N] [--size WxH] [--camera NAME] [--blender PATH]
       a4d fit-wall <cloud.las|.xyz> x1,y1,z1 x2,y2,z2 x3,y3,z3   propose an as-built wall from three picks
 
@@ -132,6 +135,26 @@ try
                 Console.WriteLine(s);
             }
             return 0;
+        }
+        case "clash":
+        {
+            var doc = Document.Open(Arg(1));
+            bool save = args.Contains("--save");
+            string? csv = args.Skip(2).FirstOrDefault(a => !a.StartsWith("--"));
+            var civil = new List<(CivilLink, CivilData)>();
+            foreach (var link in doc.Project.CivilLinks)
+            {
+                try { civil.Add((link, CivilSurveyReader.Read(link.CompanionPath))); }
+                catch (Exception e) { Console.WriteLine($"  ! civil link {link.Path}: {e.Message}"); }
+            }
+            var found = ClashDetector.Check(doc, civil);
+            (int added, int resolved) r = default;
+            doc.Edit("Check clashes", p => r = ClashIssues.Update(p, found));
+            foreach (var c in found) Console.WriteLine($"  {c.Severity,-6} {c.Kind,-11} {c.Description}");
+            Console.WriteLine($"{found.Count} clash(es); {r.added} new issue(s), {r.resolved} resolved");
+            if (csv != null) { File.WriteAllText(csv, ClashIssues.Report(doc.Project).ToCsv()); Console.WriteLine($"wrote {csv}"); }
+            if (save) { doc.Save(); Console.WriteLine($"saved the issues to {doc.FilePath}"); }
+            return found.Any(c => c.Severity == ClashSeverity.High) ? 2 : 0;
         }
         case "families":
         {

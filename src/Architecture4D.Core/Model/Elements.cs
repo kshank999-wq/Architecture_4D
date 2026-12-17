@@ -9,6 +9,8 @@ public sealed class Floor : Element
     public List<Vec2> Boundary { get; set; } = new();
     public string Assembly { get; set; } = "Floor - Wood Joist, Oak";
     public double Offset { get; set; }
+    /// <summary>Openings cut through the floor: stair wells, shafts, chases.</summary>
+    public List<List<Vec2>> Holes { get; set; } = new();
     public override Category Category => Category.Floors;
 
     public override ElementGeometry Generate(RegenContext ctx)
@@ -19,16 +21,19 @@ public sealed class Floor : Element
         var layers = asm?.Layers ?? new List<AssemblyLayer> { new("Concrete", 1.0 / 3, LayerFunction.Structure) };
         if (asm == null) g.Warnings.Add($"assembly '{Assembly}' not found; a 4\" slab is shown");
         double z = ctx.Elevation(LevelId) + Offset;
+        var holes = Holes.Where(h => h.Count >= 3).Select(h => (IReadOnlyList<Vec2>)h).ToList();
+        double area = Polygon.Area(Boundary) - holes.Sum(h => Polygon.Area(h));
         foreach (var l in layers)
         {
-            if (l.Thickness > 1e-9) g.For(l.Material).AddExtrusion(Boundary, z - l.Thickness, z);
-            g.AddQuantity($"Volume: {l.Material}", Polygon.Area(Boundary) * l.Thickness);
+            if (l.Thickness > 1e-9) g.For(l.Material).AddExtrusion(Boundary, holes, z - l.Thickness, z);
+            g.AddQuantity($"Volume: {l.Material}", area * l.Thickness);
             z -= l.Thickness;
         }
         g.Plan.Add(new PlanCurve(Boundary, true, PlanStyle.Projection));
-        g.Quantities["Area"] = Polygon.Area(Boundary);
+        foreach (var h in holes) g.Plan.Add(new PlanCurve(h.ToList(), true, PlanStyle.Projection));
+        g.Quantities["Area"] = area;
         g.Quantities["Perimeter"] = Polygon.Perimeter(Boundary);
-        g.Quantities["Volume"] = Polygon.Area(Boundary) * layers.Sum(l => l.Thickness);
+        g.Quantities["Volume"] = area * layers.Sum(l => l.Thickness);
         return g;
     }
 }

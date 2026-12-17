@@ -197,7 +197,7 @@ public static class Modify
         {
             case Wall w: w.Start = t.Apply(w.Start); w.End = t.Apply(w.End); break;
             case Beam b: b.Start = t.Apply(b.Start); b.End = t.Apply(b.End); break;
-            case Floor f: f.Boundary = f.Boundary.Select(t.Apply).ToList(); break;
+            case Floor f: f.Boundary = f.Boundary.Select(t.Apply).ToList(); f.Holes = f.Holes.Select(h => h.Select(t.Apply).ToList()).ToList(); break;
             case Ceiling c: c.Boundary = c.Boundary.Select(t.Apply).ToList(); break;
             case Room rm: rm.Boundary = rm.Boundary.Select(t.Apply).ToList(); if (rm.Seed is { } sd) rm.Seed = t.Apply(sd); break;
             case Roof rf:
@@ -334,7 +334,7 @@ public static class Modify
                 break;
             }
             case Beam b: b.Start = m.Apply(b.Start); b.End = m.Apply(b.End); break;
-            case Floor f: f.Boundary = Outline(f.Boundary); break;
+            case Floor f: f.Boundary = Outline(f.Boundary); f.Holes = f.Holes.Select(Outline).ToList(); break;
             case Ceiling c: c.Boundary = Outline(c.Boundary); break;
             case Room rm: rm.Boundary = Outline(rm.Boundary); if (rm.Seed is { } sd) rm.Seed = m.Apply(sd); break;
             case Roof rf:

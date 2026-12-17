@@ -45,6 +45,16 @@ The sample house, exported to glTF and viewed in three.js:
   corners, backing where walls tee in, and king and jack studs, a header, a sill and cripples at
   each opening. SHOWFRAMING shows the bare frame in 3D; FRAMING lists the takeoff with board feet
   and the stock lengths to order.
+- **Clash checks.** CLASH tests the model against itself and against the pipes and structures of
+  linked Civil Survey 4D drawings. Only solids that run into each other by more than 1/2" count,
+  so faces that touch do not; doors in their own walls, walls with their floors and roofs, and
+  beams on their bearings are never tested. It also finds utilities and stairs through walls and
+  floors with no opening, utilities closer than 6" to the building, furniture in the clear floor
+  at a door, and copies modelled twice. Each clash becomes a numbered issue with its severity,
+  owner and status, saved with the project. For an issue, the program proposes fixes it has
+  proven clear on a copy: slide a door or window along its wall, move furniture within its room,
+  or cut a floor opening. Nothing changes until a fix is approved; it is then applied as one undo
+  step and checked again. After every edit the changed elements are checked at once.
 - **Parametric cabinets** with casework runs that fill a wall with standard boxes and a filler.
   Cut lists include a sheet estimate.
 - **Schedules** as CSV:
@@ -129,6 +139,7 @@ a4d export house.a4d house.ifc        # or .glb, .obj
 a4d schedules house.a4d schedules/
 a4d sheets house.a4d house.pdf      # --size letter, --save
 a4d link-civil house.a4d site.cs4d
+a4d clash house.a4d clashes.csv     # --save records the issues; exits 2 on a high-severity clash
 a4d publish-civil house.a4d
 a4d render house.a4d house.png --samples 256
 a4d fit-wall scan.las 1,0,1 10,0,1.5 5,0,8

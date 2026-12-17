@@ -65,7 +65,9 @@ public static class SampleProject
         // floors and roof
         var outline = new List<Vec2> { new(-0.25, -0.25), new(W + 0.25, -0.25), new(W + 0.25, D + 0.25), new(-0.25, D + 0.25) };
         p.Elements.Add(new Floor { Name = "Slab", LevelId = l1.Id, Boundary = outline, Assembly = "Slab on Grade - 4\" Concrete" });
-        p.Elements.Add(new Floor { Name = "Floor", LevelId = l2.Id, Boundary = outline, Assembly = "Floor - Wood Joist, Oak" });
+        // the stair well: over the part of the run with less than 6'-8" of headroom under the floor
+        var well = new List<Vec2> { new(17.5, 16 + 11.0 / 12), new(20.5, 16 + 11.0 / 12), new(20.5, 27), new(17.5, 27) };
+        p.Elements.Add(new Floor { Name = "Floor", LevelId = l2.Id, Boundary = outline, Assembly = "Floor - Wood Joist, Oak", Holes = { well } });
         p.Elements.Add(new Roof
         {
             Name = "Main Roof", LevelId = roofLevel.Id, Footprint = outline, Shape = RoofShape.Hip, Pitch = 6, Overhang = 1.5,

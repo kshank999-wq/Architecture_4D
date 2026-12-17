@@ -96,6 +96,18 @@ repositories reference. Until then, a change to the shared look should be made i
   `Wall.Generate` frames every wood stud wall: the members go on its cut list and quantities, and
   into the 3D model in place of its layers when `ShowFraming` is on. The FRAMING schedule groups
   the cut lists of all walls.
+- **Clash checks** (`Clash/`). `ClashDetector` takes each element's meshes, plus the linked
+  civil solids moved into model coordinates (`ProjectLocation.FromSurvey` plus the link's
+  offset). A sweep on bounding boxes finds the pairs to test, and a clash matrix drops contacts
+  that are meant to be there. The exact test welds each element's triangles into closed shells.
+  It tries the corners of one solid, and the pieces of its edges between the points where they
+  cross the other's faces (Möller–Trumbore). A point is inside if three rays vote by crossing
+  parity, and depth is its distance to the other's surface. Touching faces therefore give
+  depth 0. `ClashIssues` keeps `Project.Issues` up to date by a key made of the kind and the two
+  items, so an issue keeps its number and history between runs. Fixes are tried on a copy of
+  the project, with each try undone, and never move a civil solid, a structural member or a
+  wall. `Apply` rechecks on the copy first, then makes the change and the issue updates in one
+  `Document.Edit`. Issue edits are tracked like sheets (`ChangeSet.IssuesChanged`).
 - **Rooms from walls** (`Model/RoomFinder.cs`) split the walls' drawn lines into a planar graph,
   trace the face around a point and move each edge in to its wall's face. `Document.Edit` finds
   bounded rooms again after every change, so they follow their walls in the same undo step.

@@ -75,6 +75,8 @@ public sealed class Project
     /// <summary>What door and window captures measured from scans, linked from the instances they made (DW-02).</summary>
     public List<Openings.OpeningEvidence> Evidence { get; set; } = new();
     public List<AuditEntry> Audit { get; set; } = new();
+    /// <summary>Clashes found by the clash check, tracked to a close (CLASH-03).</summary>
+    public List<Clash.ClashIssue> Issues { get; set; } = new();
 
     [JsonIgnore] private FamilyLibrary? _library;
     [JsonIgnore] public FamilyLibrary Library => _library ??= FamilyLibrary.For(Families);

@@ -394,6 +394,38 @@ public partial class MainWindow
             w.Close();
         }
 
+        // clash checks (CLASH-01..03)
+        await Step("CLASH on the sample house", () =>
+        {
+            Select(null);
+            Run("PLAN", none);
+            Run("CLASH", none);
+            if (_issuesWindow == null) throw new InvalidOperationException("CLASH did not open the issue list");
+        }, shot: false);
+        if (_issuesWindow is { } iw) { Shot(iw, "clash issues"); iw.Close(); }
+        await Step("fill the stair well: the edit is checked at once", () =>
+        {
+            _doc.Edit("fill the stair well", p => { foreach (var f in p.Elements.OfType<Floor>()) f.Holes.Clear(); });
+            if (!_liveClashes.Any(c => c.Kind == Core.Clash.ClashKind.Penetration)) throw new InvalidOperationException("the stair through the floor was not reported");
+            _levelId = _doc.Project.Levels.OrderBy(l => l.Elevation).Last(l => l.IsStorey).Id;
+            RefreshAll();
+            Plan.ZoomExtents();
+        });
+        await Step("CLASH records it; the fix cuts a well and rechecks", () =>
+        {
+            Run("CLASH", none);
+            var issue = _doc.Project.Issues.First(i => i.Kind == Core.Clash.ClashKind.Penetration && i.Status != Core.Clash.IssueStatus.Resolved);
+            var finding = Core.Clash.ClashIssues.Finding(_doc, issue, _civil) ?? throw new InvalidOperationException("issue not found again");
+            var fix = Core.Clash.ClashIssues.Alternatives(_doc, finding, _civil).FirstOrDefault() ?? throw new InvalidOperationException("no fix offered");
+            Plan.Ghost.AddRange(Preview(fix));
+            Plan.InvalidateVisual();
+            Core.Clash.ClashIssues.Apply(_doc, fix, _civil, issue: issue);
+            if (_doc.Project.Issues.First(i => i.Id == issue.Id).Status != Core.Clash.IssueStatus.Resolved) throw new InvalidOperationException("the issue stayed open");
+            ShowIssues();
+        }, shot: false);
+        if (_issuesWindow is { } iw2) { Shot(iw2, "clash issues after the fix"); iw2.Close(); }
+        await Step("back to level 1", () => { _levelId = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id; RefreshAll(); Plan.ZoomExtents(); }, shot: false);
+
         // the command line
         await Step("typing a command", () =>
         {

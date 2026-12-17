@@ -39,7 +39,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | FAM-01 | Doors and windows | **Done** (initial library) | 5 door and 5 window families with types, rough openings, frames, swings and sills. Every type is checked by tests. | `Library/families/` |
 | DW-01..06 | Door and window creator | Partial (core done) | Capture from two scan corners, with an evidence record and a calibrated snapshot. 13 door and 14 window presets, panels, glazing, grilles, traced outlines, types, resize rules, stale-safe saving, previews and transactional placement. Lengths are in feet, not the spec's metres. The creator window (canvas over the scan, catalog, design, parameters, checks, capture) is compiled but not yet run on Windows. Phase 5 (automatic detection from the scan) is dropped: the scan is a backdrop matched by eye. See DOOR_WINDOW_CREATOR.md. | `Openings/` |
 | ROOF-01 | Roof creator | Partial | All six shapes on any simple outline, with overhangs: hips and valleys come from a straight skeleton, a gable roof gables the end of each wing, and mansard and gambrel cut the planes at the break. ROOFWALLS roofs the outline of a level's walls. Per-edge pitch and gables, courtyards and gable dormers (ROOF-03). No shed or hipped dormers, no curved roofs, no roof joins between separate roofs. | `Roof`, `Geometry/StraightSkeleton.cs` |
-| ENV-01 | Floors, ceilings and facade | Partial | Floors and ceilings. No curtain wall or facade system. | |
+| ENV-01 | Floors, ceilings and facade | Partial | Floors (with openings for stair wells and shafts) and ceilings. No curtain wall or facade system. | |
 | FAM-02 | Family editor | Partial | Declarative JSON families, validation before use, and copy-and-modify. The furniture creator covers furniture. No general visual family editor. | `Families/`, `Interiors/FurnitureCreator.cs` |
 | ID-01 | Rooms and finishes | Partial | Rooms with finishes, area, perimeter, volume, an overlap check and a finish schedule. Click inside walls to place a room (ROOM), or fill every enclosed space (ROOMS); bounded rooms follow their walls when they move or change type, in the same undo step. Rooms can still be drawn by corners (ROOMRECT). No room separation lines yet. | `Room`, `Model/RoomFinder.cs` |
 | ID-02 | Texture and pattern designer | Not started | Materials already carry texture and tile sizes, which are used in glTF. | |
@@ -53,7 +53,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | LGT-02 | Calculation engine | Not started | Only lighting power density. No illuminance grid. | |
 | LGT-03 | Design assistance | Not started | | |
 | LGT-04 | Documentation | Partial | Lighting fixture schedule. | `Schedules.Lighting` |
-| CLASH-01..03 | Clash detection | Not started | | |
+| CLASH-01..03 | Clash detection | Partial | CLASH-01: hard clashes by depth past a 1/2" tolerance, penetrations of walls and floors with no opening, utility clearance, door clear floor and duplicates, between elements and linked civil solids, with intended contacts filtered. CLASH-02: the elements an edit changed are checked at once. CLASH-03: issues with element ids, location, depth, severity, owner, the revision found and status, saved with the project, listed in a window and as CSV. Fixes are proven on a copy and applied in one undo step when approved, then rechecked; civil, structure and walls are never moved. No pipe slopes, bends or network connectivity (Architecture has no piping), no screenshots on issues, and no maintenance-access zones. | `Clash/`, `a4d clash` |
 | CODE-01 | Rule management | Not started | The rule values that exist carry their source and are marked "not verified". The program never claims code compliance. | |
 | SCAN-01 | Asset ingestion | Partial | LAS 1.0–1.4 and XYZ/PTS in the core library. E57 stays in Civil Survey 4D until the shared kernel exists. | `AsBuilt/AsBuilt.cs` |
 | SCAN-02 | Processing and viewing | Partial | Thinned display in plan and 3D. No octree and no GPU path (Civil's Direct3D renderer is the plan). | |
@@ -83,11 +83,11 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 689-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 721-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
 1. **Use the desktop program on Windows.** CI now starts it and checks every screen for crashes and unreadable styling, and the problems it found are fixed. What it cannot judge is how it feels: mouse picking, grips, snapping, keyboard focus, and real drawing sessions.
 2. **Civil Survey 4D side of the link.** In review as kshank999-wq/civil-survey-4d#15: IMPORTARCH reads `*.a4d-civil.json`, draws the footprint and floor elevations, and gives sanitary ports to the sewer lateral. Still to do: run it on Windows, and a water service command in Civil.
 3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
-4. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.
+4. **Clash checks on real drawings.** Run CLASH against a Civil Survey 4D drawing with a water service and sewer lateral, tune the clearances, and add issue viewpoints (a saved 3D camera) and the pipe checks of CLASH-02 once there is piping.

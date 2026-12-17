@@ -6,9 +6,9 @@ namespace Architecture4D.Core.Model;
 /// <summary>What one committed edit changed (DATA-02 ChangeSet), by element id.</summary>
 public sealed record ChangeSet(Guid Id, Guid ProjectId, long BaseRevision, long Revision, string Action, string Author,
                                DateTime Utc, IReadOnlyList<Guid> Added, IReadOnlyList<Guid> Modified, IReadOnlyList<Guid> Removed,
-                               bool LevelsOrTypesChanged, bool GridsChanged = false, bool SheetsChanged = false, bool AnnotationsChanged = false)
+                               bool LevelsOrTypesChanged, bool GridsChanged = false, bool SheetsChanged = false, bool AnnotationsChanged = false, bool IssuesChanged = false)
 {
-    public bool IsEmpty => Added.Count == 0 && Modified.Count == 0 && Removed.Count == 0 && !LevelsOrTypesChanged && !GridsChanged && !SheetsChanged && !AnnotationsChanged;
+    public bool IsEmpty => Added.Count == 0 && Modified.Count == 0 && Removed.Count == 0 && !LevelsOrTypesChanged && !GridsChanged && !SheetsChanged && !AnnotationsChanged && !IssuesChanged;
 }
 
 /// <summary>
@@ -60,6 +60,7 @@ public sealed class Document
         var beforeGrids = GridHash(Project);
         var beforeSheets = SheetHash(Project);
         var beforeNotes = AnnotationHash(Project);
+        var beforeIssues = IssueHash(Project);
         try
         {
             edit(Project);
@@ -73,7 +74,7 @@ public sealed class Document
             Project = Project.FromJson(before);
             throw;
         }
-        var cs = Diff(action, beforeHashes, beforeMeta, Project.Revision, beforeGrids, beforeSheets, beforeNotes);
+        var cs = Diff(action, beforeHashes, beforeMeta, Project.Revision, beforeGrids, beforeSheets, beforeNotes, beforeIssues);
         if (cs.IsEmpty) return cs;
         Project.Revision++;
         cs = cs with { Revision = Project.Revision };
@@ -99,19 +100,20 @@ public sealed class Document
         var beforeGrids = GridHash(Project);
         var beforeSheets = SheetHash(Project);
         var beforeNotes = AnnotationHash(Project);
+        var beforeIssues = IssueHash(Project);
         to.Push((action, Project.ToJson()));
         long rev = Project.Revision;
         var previous = Project;
         Project = Project.FromJson(json);
         Project.Revision = rev + 1; // undo is itself a new revision; history never runs backwards
-        var cs = Diff($"{verb} {action}", beforeHashes, beforeMeta, rev, beforeGrids, beforeSheets, beforeNotes) with { Revision = Project.Revision };
+        var cs = Diff($"{verb} {action}", beforeHashes, beforeMeta, rev, beforeGrids, beforeSheets, beforeNotes, beforeIssues) with { Revision = Project.Revision };
         IsDirty = true;
         Invalidate(cs, previous);
         Changed?.Invoke(cs);
         return cs;
     }
 
-    private ChangeSet Diff(string action, Dictionary<Guid, string> before, string beforeMeta, long baseRevision, string beforeGrids, string beforeSheets, string beforeNotes)
+    private ChangeSet Diff(string action, Dictionary<Guid, string> before, string beforeMeta, long baseRevision, string beforeGrids, string beforeSheets, string beforeNotes, string beforeIssues)
     {
         var after = Hashes(Project);
         var added = after.Keys.Where(k => !before.ContainsKey(k)).ToList();
@@ -120,7 +122,7 @@ public sealed class Document
         bool meta = MetaHash(Project) != beforeMeta;
         return new ChangeSet(Guid.NewGuid(), Project.Id, baseRevision, baseRevision, action, Author, DateTime.UtcNow,
                              added, modified, removed, meta, GridHash(Project) != beforeGrids, SheetHash(Project) != beforeSheets,
-                             AnnotationHash(Project) != beforeNotes);
+                             AnnotationHash(Project) != beforeNotes, IssueHash(Project) != beforeIssues);
     }
 
     private static Dictionary<Guid, string> Hashes(Project p) => p.Elements.ToDictionary(e => e.Id, Project.Hash);
@@ -133,6 +135,9 @@ public sealed class Document
 
     /// <summary>Annotation is documentation: it changes no geometry but is still an edit.</summary>
     private static string AnnotationHash(Project p) => JsonSerializer.Serialize(p.Annotations, Project.Json);
+
+    /// <summary>Clash issues are coordination records: they change no geometry but are still edits.</summary>
+    private static string IssueHash(Project p) => JsonSerializer.Serialize(p.Issues, Project.Json);
 
     private static string MetaHash(Project p) => JsonSerializer.Serialize(new { p.Levels, p.Assemblies, p.Families, p.Materials, p.Location }, Project.Json);
 

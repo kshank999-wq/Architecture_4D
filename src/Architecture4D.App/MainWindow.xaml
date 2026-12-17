@@ -642,6 +642,22 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Coordination" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CLASH" ToolTip="Clash check: walls, floors, doors, stairs, furniture and linked civil utilities against each other, with clearances and duplicates." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchClash" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Clash Check" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ISSUES" ToolTip="Clash issues: severity, owner and status, with fixes to preview and approve." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchClashList" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Issues" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="History" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="AUDIT" ToolTip="Who changed what, by revision" Click="Ribbon_Click">

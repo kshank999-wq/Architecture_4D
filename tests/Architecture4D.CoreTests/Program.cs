@@ -1,4 +1,5 @@
 using Architecture4D.Core.Framing;
+using Architecture4D.Core.Clash;
 using System.Text;
 using System.Text.Json;
 using Architecture4D.Core.AsBuilt;
@@ -1739,6 +1740,117 @@ Section("Wall framing and the framing takeoff (WALL-03, QTO-03)");
     var cmu = Project.CreateNew("Block");
     cmu.Elements.Add(new Wall { LevelId = cmu.Levels[0].Id, Start = new(0, 0), End = new(20, 0), Assembly = "Exterior - 8\" CMU, Stucco" });
     Check("a project with no stud walls says so", Schedules.FramingTakeoff(new Document(cmu)).Totals.Any(x => x.Contains("No framed walls")));
+}
+
+Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
+{
+    // exact test: touching is not a clash, running in is, and depth is how far
+    var unit = new ClashDetector.Solid(new[] { BoxMesh(new Vec3(0, 0, 0), new Vec3(1, 1, 1)) });
+    var touching = new ClashDetector.Solid(new[] { BoxMesh(new Vec3(1, -1, -1), new Vec3(2, 2, 2)) });
+    var into = new ClashDetector.Solid(new[] { BoxMesh(new Vec3(0.9, -1, -1), new Vec3(2, 2, 2)) });
+    var inner = new ClashDetector.Solid(new[] { BoxMesh(new Vec3(0.4, 0.4, 0.3), new Vec3(0.6, 0.6, 0.5)) });
+    Check("faces that touch do not clash", ClashDetector.Penetration(unit, touching, 1e-3).depth < 1e-9);
+    Near("a box 0.1' into another is 0.1' deep", ClashDetector.Penetration(unit, into, 1e-3).depth, 0.1, 1e-9);
+    Near("a box wholly inside another is found, as deep as its deepest corner", ClashDetector.Penetration(unit, inner, 1e-3).depth, 0.4, 1e-9);
+    Check("inside is inside", unit.Contains(new Vec3(0.5, 0.5, 0.5)) && !unit.Contains(new Vec3(1.5, 0.5, 0.5)));
+    Near("the gap between two boxes", ClashDetector.Gap(unit, new ClashDetector.Solid(new[] { BoxMesh(new Vec3(1.25, 0, 0), new Vec3(2, 1, 1)) }), 1).gap, 0.25, 1e-9);
+
+    // the sample house is clean apart from a sofa in front of two doors
+    var sdoc = new Document(SampleProject.House());
+    var sample = ClashDetector.Check(sdoc);
+    Check("the sample house has no hard clashes or penetrations", !sample.Any(c => c.Kind is ClashKind.Hard or ClashKind.Penetration or ClashKind.Duplicate),
+          string.Join("; ", sample.Select(c => c.Description)));
+    Check("doors and windows in their own walls, walls with their floors and roofs are not clashes", sample.All(c => c.A.Category != Category.Walls && c.B.Category != Category.Walls));
+    Check("its sofa stands in the clear floor at the front doors", sample.Count(c => c.Kind == ClashKind.Clearance && c.Description.Contains("Sofa")) == 2, sample.Count.ToString());
+    var well = sdoc.Project.Elements.OfType<Floor>().First(f => f.Holes.Count > 0);
+    Near("and from its solid", sdoc.Geometry(well).Meshes.Values.Sum(m => m.Volume()), sdoc.Geometry(well).Quantities["Volume"], 1e-6);
+    Near("the stair well is cut from the floor's area", sdoc.Geometry(well).Quantities["Area"], Polygon.Area(well.Boundary) - Polygon.Area(well.Holes[0]), 1e-9);
+
+    // a stair through a floor with no well: found, and the fix cuts one
+    var noWell = new Document(SampleProject.House());
+    noWell.Edit("fill the well", q => q.Elements.OfType<Floor>().First(f => f.Holes.Count > 0).Holes.Clear());
+    var pen = ClashDetector.Check(noWell).FirstOrDefault(c => c.Kind == ClashKind.Penetration);
+    Check("a stair through a floor with no opening is a penetration", pen != null && pen.Description.Contains("Main Stair"));
+    var cut = ClashIssues.Alternatives(noWell, pen!);
+    Check("the fix offered is an opening over the run that lacks headroom", cut.Count >= 1 && cut[0].Opening is { Count: 4 } && Polygon.Area(cut[0].Opening!) > 20 && Polygon.Area(cut[0].Opening!) < 40,
+          cut.Count > 0 ? cut[0].Description : "none");
+    ClashIssues.Apply(noWell, cut[0]);
+    Check("cut, the stair clears the floor", !ClashDetector.Check(noWell).Any(c => c.Kind == ClashKind.Penetration));
+
+    // duplicates
+    var dup = new Document(SampleProject.House());
+    var sofa = dup.Project.Elements.OfType<FamilyInstance>().First(f => f.Family.Contains("Sofa"));
+    dup.Edit("copy in place", q => Modify.Copy(q, new[] { sofa.Id }, Rigid2.Translation(new Vec2(0, 0))));
+    Check("a copy in the same place is a duplicate", ClashDetector.Check(dup).Any(c => c.Kind == ClashKind.Duplicate));
+
+    // the acceptance test: move a window across a water line
+    var wp = Project.CreateNew("Water line");
+    wp.Location.SurveyPointOfOrigin = new Vec3(5000, 8000, 100);
+    var wl = wp.Levels[0].Id;
+    var wall = new Wall { LevelId = wl, Start = new Vec2(0, 0), End = new Vec2(30, 0), Assembly = "Generic - 8\" Concrete", Height = 9 };
+    wp.Elements.Add(wall);
+    var win = FamilyInstance.Create(wp, "Window - Double Hung", "36\" x 60\"");
+    win.LevelId = wl; win.HostId = wall.Id; win.OffsetAlongHost = 8; win.Mark = "W1";
+    wp.Elements.Add(win);
+    var wdoc = new Document(wp);
+    var wb = wdoc.Geometry(win).Bounds();
+    // a 4" water line crossing the wall at x = 20, half way up the window, drawn in survey coordinates
+    double zMid = (wb.Min.Z + wb.Max.Z) / 2;
+    var survey = new Vec3(5000, 8000, 100);
+    var line = BoxMesh(survey + new Vec3(19.83, -6, zMid - 1.0 / 6), survey + new Vec3(20.17, 6, zMid + 1.0 / 6));
+    var cd = new CivilData();
+    cd.Solids.Add(("Water 4\"", line, "#2060FF"));
+    var civil = new List<(CivilLink, CivilData)> { (new CivilLink { Path = "site.cs4d" }, cd) };
+    var first = ClashDetector.Check(wdoc, civil);
+    Check("the water line passes through the wall with no opening", first.Count == 1 && first[0].Kind == ClashKind.Penetration && first[0].Description.Contains("Water"),
+          string.Join("; ", first.Select(c => c.Description)));
+    Near("survey coordinates are brought into the model", first[0].Location.X, 20, 0.2);
+    Check("the wall's owner is architecture, the civil line is never the one to move", ClashIssues.Owner(first[0]) == "Architecture" && ClashIssues.Movable(first[0]) == null);
+    wdoc.Edit("Check clashes", q => ClashIssues.Update(q, first));
+    Check("found clashes become numbered issues with the revision they were found at", wdoc.Project.Issues.Count == 1 && wdoc.Project.Issues[0].Number == 1 && wdoc.Project.Issues[0].Status == IssueStatus.New);
+
+    var moved = wdoc.Edit("Move window", q => Modify.Move(q, new[] { win.Id }, new Vec2(12, 0)));
+    var after = ClashDetector.Check(wdoc, civil, only: wdoc.Dependents(moved.Modified));
+    var hit = after.FirstOrDefault(c => c.Kind == ClashKind.Hard);
+    Check("moved across the water line, the window clashes with it", hit != null && (hit.A.Label.Contains("W1") || hit.B.Label.Contains("W1")),
+          string.Join("; ", after.Select(c => c.Description)));
+    Check("a clash through glass and frame is high severity", hit?.Severity == ClashSeverity.High);
+    Check("in its opening, the water line no longer passes through the wall itself", !after.Any(c => c.Kind == ClashKind.Penetration));
+    wdoc.Edit("Recheck clashes", q => ClashIssues.Update(q, after, wdoc.Dependents(moved.Modified)));
+    var winIssue = wdoc.Project.Issues.First(i => i.Kind == ClashKind.Hard);
+    Check("the wall penetration is resolved and the window clash is a new issue", wdoc.Project.Issues.Count == 2 && wdoc.Project.Issues.Any(i => i.Kind == ClashKind.Penetration && i.Status == IssueStatus.Resolved)
+          && winIssue.Number == 2 && winIssue.Elements.Contains(win.Id) && winIssue.Owner == "Architecture");
+
+    var alts = ClashIssues.Alternatives(wdoc, hit!, civil);
+    Check("valid alternatives are proposed: slide the window either way along its wall", alts.Count == 2 && alts.All(a => a.ElementId == win.Id) && alts[0].Delta.X * alts[1].Delta.X < 0,
+          string.Join("; ", alts.Select(a => a.Description)));
+    Check("each leaves the window clear", alts.All(a => a.Remaining.Count == 0));
+    Near("the original is kept until one is approved", wdoc.Project.Find<FamilyInstance>(win.Id)!.OffsetAlongHost, 20, 1e-9);
+    long rev = wdoc.Project.Revision;
+    var (applied, recheck) = ClashIssues.Apply(wdoc, alts[0], civil, issue: winIssue);
+    Check("approved, it is applied as one step and rechecked", wdoc.Project.Revision == rev + 1 && wdoc.UndoName == alts[0].Description && !recheck.Any(c => c.Kind == ClashKind.Hard));
+    Check("the window issue is resolved, noting the fix", wdoc.Project.Issues.First(i => i.Id == winIssue.Id) is { Status: IssueStatus.Resolved } r && r.Note!.Contains("Move"));
+    Check("the wall the water line now crosses is flagged again, reopening its issue", recheck.Any(c => c.Kind == ClashKind.Penetration) && wdoc.Project.Issues.Count == 2
+          && wdoc.Project.Issues.First(i => i.Kind == ClashKind.Penetration) is { Status: IssueStatus.Active, Number: 1 } re && re.Note!.Contains("reopened"));
+    wdoc.Undo();
+    Check("undo puts the window and the issues back", Math.Abs(wdoc.Project.Find<FamilyInstance>(win.Id)!.OffsetAlongHost - 20) < 1e-9 && wdoc.Project.Issues.First(i => i.Id == winIssue.Id).Status == IssueStatus.New);
+    var round = Project.FromJson(wdoc.Project.ToJson());
+    Check("issues are saved with the project", round.Issues.Count == wdoc.Project.Issues.Count && round.Issues[1].Kind == ClashKind.Hard && round.Issues[1].Elements[0] == win.Id);
+
+    // clearance to a utility that misses
+    var near = new CivilData();
+    near.Solids.Add(("Gas 2\"", BoxMesh(survey + new Vec3(25, 0.6, 1), survey + new Vec3(26, 6, 1.2)), "#FFD000"));
+    var cl = ClashDetector.Check(wdoc, new List<(CivilLink, CivilData)> { (new CivilLink { Path = "gas.cs4d" }, near) });
+    Check("a utility closer than the clearance is flagged, low severity", cl.Any(c => c.Kind == ClashKind.Clearance && c.Severity == ClashSeverity.Low && c.Description.Contains("Gas")),
+          string.Join("; ", cl.Select(c => c.Description)));
+    Check("and not when the clearance is turned off", !ClashDetector.Check(wdoc, new List<(CivilLink, CivilData)> { (new CivilLink { Path = "gas.cs4d" }, near) }, new ClashSettings { UtilityClearance = 0 }).Any(c => c.Kind == ClashKind.Clearance));
+}
+
+static Mesh BoxMesh(Vec3 min, Vec3 max)
+{
+    var m = new Mesh();
+    new MeshBuilder(m).AddExtrusion(new List<Vec2> { new(min.X, min.Y), new(max.X, min.Y), new(max.X, max.Y), new(min.X, max.Y) }, min.Z, max.Z);
+    return m;
 }
 
 static double SlopeOf(ElementGeometry g, Vec2 at)

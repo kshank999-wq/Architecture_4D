@@ -57,6 +57,18 @@ public sealed class PlanView : FrameworkElement
 
     public double ModelUnits(double pixels) => pixels / _scale;
 
+    /// <summary>Clash marks for a level (CLASH-01): where, the issue number, how bad.</summary>
+    public Func<Guid, IEnumerable<(Vec3 at, string label, Core.Clash.ClashSeverity severity)>>? ClashMarks { get; set; }
+
+    /// <summary>Centres the view on a point, zooming in to show about <paramref name="across"/> feet.</summary>
+    public void CenterOn(Vec2 at, double across = 30)
+    {
+        if (ActualWidth < 10) return;
+        _scale = Math.Clamp(Math.Min(ActualWidth, ActualHeight) / across, 0.05, 2000);
+        _origin = new Point(ActualWidth / 2 - at.X * _scale, ActualHeight / 2 + at.Y * _scale);
+        InvalidateVisual();
+    }
+
     /// <summary>Grips on the selection (wall, beam and grid ends; outline corners), shown when no tool is running.</summary>
     public List<(Guid id, Grip grip)> Grips { get; } = new();
     /// <summary>A grip was dragged (or clicked, then a point clicked) to a new place, already snapped.</summary>
@@ -279,6 +291,10 @@ public sealed class PlanView : FrameworkElement
     }
 
     // ------------------------------------------------------------------ drawing
+    private static readonly Pen ClashHighPen = FrozenPen(Color.FromRgb(0xE5, 0x48, 0x4D), 2.2);
+    private static readonly Pen ClashMediumPen = FrozenPen(Color.FromRgb(0xF0, 0xA0, 0x20), 2.0);
+    private static readonly Pen ClashLowPen = FrozenPen(Color.FromRgb(0xE6, 0xD0, 0x50), 1.6);
+    private static readonly Brush ClashFill = Frozen(new SolidColorBrush(Color.FromArgb(0x60, 0xE5, 0x48, 0x4D)));
     private static readonly Brush Back = Frozen(new SolidColorBrush(Color.FromRgb(0x20, 0x24, 0x2B)));
     private static readonly Pen CutPen = FrozenPen(Color.FromRgb(0xE6, 0xE8, 0xEA), 1.8);
     private static readonly Pen ProjPen = FrozenPen(Color.FromRgb(0x9A, 0xA7, 0xB6), 1.0);
@@ -365,6 +381,15 @@ public sealed class PlanView : FrameworkElement
         DrawNotes(dc, _notes, false);
         DrawNotes(dc, Core.Views.ViewMarks.Draw(_doc.Project, Annotator.PlanFeetPerInch), false);
         if (Preview != null) DrawNotes(dc, Preview, true);
+
+        if (ClashMarks?.Invoke(_levelId) is { } marks)
+            foreach (var (at, label, severity) in marks)
+            {
+                var s = ToScreen(at.XY);
+                var pen = severity switch { Core.Clash.ClashSeverity.High => ClashHighPen, Core.Clash.ClashSeverity.Medium => ClashMediumPen, _ => ClashLowPen };
+                dc.DrawEllipse(ClashFill, pen, s, 9, 9);
+                Label(dc, label, s, center: true);
+            }
 
         foreach (var c in Ghost) dc.DrawGeometry(null, RubberPen, Poly(c.Points, c.Closed));
         if (Highlight is { } hl) dc.DrawLine(HighlightPen, ToScreen(hl.A), ToScreen(hl.B));

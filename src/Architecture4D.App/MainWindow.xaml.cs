@@ -107,6 +107,9 @@ public partial class MainWindow : Window
         _doc = doc;
         _doc.Changed += OnChanged;
         _doc.RegenerateAll();
+        _liveClashes.Clear();
+        _clashWatch = _doc.Project.Issues.Count > 0;
+        Plan.ClashMarks = ClashMarks;
         _levelId = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id;
         _civil.Clear();
         foreach (var link in _doc.Project.CivilLinks)
@@ -122,6 +125,7 @@ public partial class MainWindow : Window
     private void OnChanged(ChangeSet cs)
     {
         _doc.RegenerateAll();
+        CheckAfterEdit(cs);
         Plan.Selection.RemoveWhere(id => _doc.Project.Elements.All(e => e.Id != id));
         RefreshAll();
     }
@@ -193,7 +197,7 @@ public partial class MainWindow : Window
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
         "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG", "ELEVATIONS", "PLACEELEVATION", "SECTION",
-        "LINKCIVIL", "REFRESHCIVIL", "PUBLISHCIVIL", "AUDIT", "COMMANDS", "ABOUT",
+        "LINKCIVIL", "REFRESHCIVIL", "PUBLISHCIVIL", "CLASH", "ISSUES", "AUDIT", "COMMANDS", "ABOUT",
     };
 
     private void Run(string cmd, string[] args)
@@ -314,6 +318,8 @@ public partial class MainWindow : Window
                 case "CUTLIST": ShowSchedule(Schedules.CaseworkCutList(_doc)); break;
                 case "FRAMING": ShowSchedule(Schedules.FramingTakeoff(_doc)); break;
                 case "SHOWFRAMING": ToggleFraming(); break;
+                case "CLASH": CheckClashes(); break;
+                case "ISSUES": ShowIssues(); break;
                 case "PAINT": ShowSchedule(Schedules.WallsAndPaint(_doc)); break;
                 case "CREATOR": new FurnitureCreatorWindow(this, _doc).ShowDialog(); break;
                 case "OPENINGCREATOR": OpenOpeningCreator(); break;
