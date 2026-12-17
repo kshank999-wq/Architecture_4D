@@ -81,11 +81,11 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 544-check harness, a CLI smoke test, and CI on Linux and Windows. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 544-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
-1. **Run the desktop program on Windows** and fix what only shows up at run time: layout, focus, and the type selector.
+1. **Use the desktop program on Windows.** CI now starts it and checks every screen for crashes and unreadable styling, and the problems it found are fixed. What it cannot judge is how it feels: mouse picking, grips, snapping, keyboard focus, and real drawing sessions.
 2. **Civil Survey 4D side of the link.** In review as kshank999-wq/civil-survey-4d#15: IMPORTARCH reads `*.a4d-civil.json`, draws the footprint and floor elevations, and gives sanitary ports to the sewer lateral. Still to do: run it on Windows, and a water service command in Civil.
 3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
 4. **Annotation (DOC-02..03).** Dimensions and tags placed by hand, elevations and sections on sheets.
