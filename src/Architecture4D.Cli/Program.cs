@@ -124,6 +124,7 @@ try
                 ("furniture.csv", Schedules.Furniture(doc)),
                 ("casework-cut-list.csv", Schedules.CaseworkCutList(doc)),
                 ("walls-paint.csv", Schedules.WallsAndPaint(doc)),
+                ("framing-takeoff.csv", Schedules.FramingTakeoff(doc)),
             };
             foreach (var (file, s) in all)
             {

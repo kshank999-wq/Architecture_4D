@@ -117,6 +117,16 @@ public partial class VxIcon
                 P("M8,13 L12,9.5 L16,13", null, Wall, 1.3);
                 P("M10.5,13.8 L13.5,13.8 L13.5,16.2 L10.5,16.2 Z", null, Accent, 0.9);
                 return true;
+            case "ArchFraming":
+                P("M3,4 L21,4 L21,5.5 L3,5.5 Z M3,6 L21,6 L21,7.5 L3,7.5 Z M3,19 L21,19 L21,20.5 L3,20.5 Z", WoodFil, Wood, 0.8);
+                P("M3.5,7.5 L5,7.5 L5,19 L3.5,19 Z M9,7.5 L10.5,7.5 L10.5,19 L9,19 Z M14.5,7.5 L16,7.5 L16,19 L14.5,19 Z M19.5,7.5 L21,7.5 L21,19 L19.5,19 Z", WoodFil, Wood, 0.8);
+                P("M10.5,9.5 L14.5,9.5 L14.5,11.5 L10.5,11.5 Z", AccentSoft, Accent, 0.8);
+                return true;
+            case "ArchFramingList":
+                P("M4,3.5 L16,3.5 L20,7.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
+                P("M7,9 L17,9 M7,12.5 L17,12.5 M7,16 L14,16", null, Ink, 1.1);
+                P("M6,18.5 L9,18.5 L9,19.5 L6,19.5 Z", WoodFil, Wood, 0.6);
+                return true;
             case "ArchStair":
                 P("M3,21 L3,17 L7.5,17 L7.5,13 L12,13 L12,9 L16.5,9 L16.5,5 L21,5 L21,21 Z", WallFil, Wall, 1.2);
                 P("M3,17 L7.5,17 M7.5,13 L12,13 M12,9 L16.5,9 M16.5,5 L21,5", null, Gold, 1.4);

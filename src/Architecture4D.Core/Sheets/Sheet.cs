@@ -55,7 +55,7 @@ public enum ViewportKind { Plan, Schedule, Elevation, Section }
 
 /// <summary>What a schedule viewport shows.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ScheduleKind { Doors, Windows, Rooms, Lighting, Furniture }
+public enum ScheduleKind { Doors, Windows, Rooms, Lighting, Furniture, Framing }
 
 /// <summary>
 /// A view placed on a sheet (DOC-01, DOC-03): a floor plan of a level, an exterior elevation, a

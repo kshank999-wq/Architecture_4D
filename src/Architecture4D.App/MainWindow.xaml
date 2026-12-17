@@ -360,6 +360,22 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Framing" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SHOWFRAMING" ToolTip="Show or hide the stud framing of the selected walls (or of every stud wall on this level) in 3D." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchFraming" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Show Framing" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="FRAMING" ToolTip="Framing takeoff: every stud, plate, header and sill, with board feet and the lumber to order." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchFramingList" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Takeoff" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
             </TabItem>
             <TabItem Header="S_ystems" Style="{StaticResource RibbonTabItem}">

@@ -360,6 +360,7 @@ public static class SheetRenderer
         ScheduleKind.Windows => Schedules.Schedules.Openings(doc, Category.Windows),
         ScheduleKind.Rooms => Schedules.Schedules.Rooms(doc),
         ScheduleKind.Lighting => Schedules.Schedules.Lighting(doc),
+        ScheduleKind.Framing => Schedules.Schedules.FramingTakeoff(doc),
         _ => Schedules.Schedules.Furniture(doc),
     };
 

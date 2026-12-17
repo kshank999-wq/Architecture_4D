@@ -189,7 +189,7 @@ public partial class MainWindow : Window
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "ROOFEDGE", "COURTYARD", "DORMER", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
-        "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "PAINT",
+        "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
         "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG", "ELEVATIONS", "PLACEELEVATION", "SECTION",
@@ -312,6 +312,8 @@ public partial class MainWindow : Window
                 case "LIGHTSCHEDULE": ShowSchedule(Schedules.Lighting(_doc)); break;
                 case "FURNSCHEDULE": ShowSchedule(Schedules.Furniture(_doc)); break;
                 case "CUTLIST": ShowSchedule(Schedules.CaseworkCutList(_doc)); break;
+                case "FRAMING": ShowSchedule(Schedules.FramingTakeoff(_doc)); break;
+                case "SHOWFRAMING": ToggleFraming(); break;
                 case "PAINT": ShowSchedule(Schedules.WallsAndPaint(_doc)); break;
                 case "CREATOR": new FurnitureCreatorWindow(this, _doc).ShowDialog(); break;
                 case "OPENINGCREATOR": OpenOpeningCreator(); break;
@@ -1368,7 +1370,7 @@ public partial class MainWindow : Window
 
     // ================================================================== properties
     private static readonly HashSet<string> NotLengths = new(StringComparer.OrdinalIgnoreCase)
-        { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls" };
+        { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls", "StudSpacing" };
     private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
         { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family" };
 

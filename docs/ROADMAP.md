@@ -34,7 +34,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | BLD-04 | Circulation | Partial | Straight stairs, riser layout and rule warnings. The limits are sample values, labelled as not verified. No landings, railings or ramps. | `Stair` |
 | WALL-01 | Assembly designer | Partial | Layered assemblies with functions, materials, R-values and fire rating, as data. No designer screen. | `AssemblyType` |
 | WALL-02 | Placement and joins | **Done** (straight walls) | Location line, flip, L mitres, T butts, hosted openings that cut the wall, and overlap warnings, all tested. Three-way junctions warn and end square. No curved walls. | `Model/Wall.cs` |
-| WALL-03 | Framing generation | Not started | | |
+| WALL-03 | Framing generation | Partial | Wood stud walls are framed from their assembly: bottom plate and double top plate, studs on the wall's spacing, doubled corner studs, backing at tees, and at openings king and jack studs, headers sized by span (a flat 2x close under the plates), rough sills and cripples. Shown bare in 3D with SHOWFRAMING. No engineered header sizing, fire blocking, or floor and roof framing. | `Framing/WallFraming.cs` |
 | WALL-04 | Code-aware templates | Not started | | |
 | FAM-01 | Doors and windows | **Done** (initial library) | 5 door and 5 window families with types, rough openings, frames, swings and sills. Every type is checked by tests. | `Library/families/` |
 | DW-01..06 | Door and window creator | Partial (core done) | Capture from two scan corners, with an evidence record and a calibrated snapshot. 13 door and 14 window presets, panels, glazing, grilles, traced outlines, types, resize rules, stale-safe saving, previews and transactional placement. Lengths are in feet, not the spec's metres. The creator window (canvas over the scan, catalog, design, parameters, checks, capture) is compiled but not yet run on Windows. Phase 5 (automatic detection from the scan) is dropped: the scan is a backdrop matched by eye. See DOOR_WINDOW_CREATOR.md. | `Openings/` |
@@ -71,7 +71,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | SCH-02 | Editing and reconciliation | Not started | Schedules are read only. | |
 | QTO-01 | Measurement rules | Partial | Quantities per element. The rules are fixed, not configurable. | |
 | QTO-02 | Material calculations | Partial | Volumes per material, paint gallons. | |
-| QTO-03 | Framing and fabrication | Partial | Casework cut list with a sheet estimate, and beam cut lists. No stud framing. | |
+| QTO-03 | Framing and fabrication | Partial | Casework cut list with a sheet estimate, beam cut lists, and the framing takeoff (members by size and cut length, board feet, stock lengths to order), which can go on a sheet. No joist or rafter takeoff. | |
 | COST-01 | Construction breakdown | Not started | | |
 | XCH-01 | BIM exchange | Partial | IFC4 export: storeys, spaces, openings with voids, fills and rough-opening boxes, property sets, stable GlobalIds. Doors and windows carry size, operation and IfcDoorType/IfcWindowType; creator-made ones are aggregates of their parts. Exports pass IfcOpenShell schema and rule validation. Geometry is tessellated. The losses are listed on every export. No IFC import. | `Export/IfcExporter.cs` |
 | XCH-02 | CAD and 3D | Partial | glTF/GLB and OBJ export. No DXF, FBX or USD yet. DWG is deliberately left out until release because it needs a paid library; until then the formats are DXF and the programs' own JSON (`.a4d` here, `.cs4d` in Civil Survey 4D). | |
@@ -83,12 +83,11 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 657-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 689-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
 1. **Use the desktop program on Windows.** CI now starts it and checks every screen for crashes and unreadable styling, and the problems it found are fixed. What it cannot judge is how it feels: mouse picking, grips, snapping, keyboard focus, and real drawing sessions.
 2. **Civil Survey 4D side of the link.** In review as kshank999-wq/civil-survey-4d#15: IMPORTARCH reads `*.a4d-civil.json`, draws the footprint and floor elevations, and gives sanitary ports to the sewer lateral. Still to do: run it on Windows, and a water service command in Civil.
 3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
-4. **Wall framing (WALL-03)**, then the framing takeoff (QTO-03).
-5. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.
+4. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.

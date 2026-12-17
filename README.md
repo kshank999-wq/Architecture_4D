@@ -41,6 +41,10 @@ The sample house, exported to glTF and viewed in three.js:
   family is validated before use.
 - **Furniture and millwork creator.** Make tables, built-ins, media walls and banquettes to any
   size. They become real families that schedule and export.
+- **Wall framing.** Every wood stud wall is framed: plates, studs on 16" or 24" centres, doubled
+  corners, backing where walls tee in, and king and jack studs, a header, a sill and cripples at
+  each opening. SHOWFRAMING shows the bare frame in 3D; FRAMING lists the takeoff with board feet
+  and the stock lengths to order.
 - **Parametric cabinets** with casework runs that fill a wall with standard boxes and a filler.
   Cut lists include a sheet estimate.
 - **Schedules** as CSV:
@@ -50,6 +54,7 @@ The sample house, exported to glTF and viewed in three.js:
   - lighting (with power density);
   - furniture and equipment;
   - casework cut list;
+  - framing takeoff;
   - wall paint.
 - **Sheets and PDF.** Drawing sheets (ARCH D, ARCH C, Letter, ISO A1 and others) with a title
   block. Floor plans go on at a standard scale (1/4" = 1'-0", 1/8" = 1'-0"...), with room tags,

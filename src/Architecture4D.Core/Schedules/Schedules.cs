@@ -173,6 +173,64 @@ public static class Schedules
         return s;
     }
 
+    /// <summary>
+    /// The framing takeoff (QTO-03): every member of every framed wall, grouped by size, part and
+    /// cut length, with board feet; the totals give the stock lengths to order for each size.
+    /// </summary>
+    public static Schedule FramingTakeoff(Document doc)
+    {
+        var p = doc.Project;
+        var s = new Schedule { Title = "Framing Takeoff" };
+        s.Columns.AddRange(new[] { "Size", "Part", "Cut Length", "Qty", "Board Feet", "Walls" });
+        var parts = new List<(CutPart part, double depth)>();
+        foreach (var (e, g) in doc.All().Where(x => x.element is Wall))
+        {
+            var w = (Wall)e;
+            if (Framing.WallFraming.StudDepth(p.Assembly(w.Assembly)) is not { } depth) continue;
+            foreach (var c in g.CutList) parts.Add((c, depth));
+        }
+        double totalBf = 0;
+        foreach (var grp in parts.GroupBy(x => (x.part.Material, x.part.Part, Math.Round(x.part.Length * 192)))
+                     .OrderBy(g => g.Key.Material).ThenBy(g => PartOrder(g.Key.Part)).ThenByDescending(g => g.Key.Item3))
+        {
+            var c = grp.First().part;
+            double bf = grp.Sum(x => BoardFeet(x.part, x.depth));
+            totalBf += bf;
+            s.Rows.Add(new List<string>
+            {
+                c.Material, c.Part, L(c.Length, p), grp.Sum(x => x.part.Count).ToString(CultureInfo.InvariantCulture), N(bf, "0.#"),
+                string.Join(" ", grp.Select(x => x.part.Note).Where(n => n != null).Distinct().Take(12)),
+            });
+            s.RowElements.Add(null);
+        }
+        // what to order: each piece from the shortest stock length that holds it (headers by their ply)
+        foreach (var size in parts.GroupBy(x => Stock(x.part.Material)).OrderBy(g => g.Key))
+        {
+            var pieces = size.SelectMany(x => Enumerable.Repeat(0, Plies(x.part.Material) * x.part.Count).SelectMany(_ => Framing.WallFraming.StockFor(x.part.Length))).ToList();
+            s.Totals.Add($"{size.Key}: {pieces.Count} pcs — " + string.Join(", ", pieces.GroupBy(l => l).OrderBy(g => g.Key).Select(g => $"{N(g.Key)}' × {g.Count()}")));
+        }
+        if (parts.Count > 0)
+            s.Totals.Add($"{parts.Count(x => x.part.Part.Contains("stud", StringComparison.OrdinalIgnoreCase) || x.part.Part is "Stud" or "Cripple")} studs, " +
+                         $"{N(parts.Where(x => x.part.Part.EndsWith("plate")).Sum(x => x.part.Length), "0.#")} LF of plate, {N(totalBf, "0")} board feet");
+        else s.Totals.Add("No framed walls: framing comes from wood stud assemblies.");
+        return s;
+
+        static int PartOrder(string part) => part switch
+        {
+            "Bottom plate" => 0, "Top plate" => 1, "Stud" => 2, "Corner stud" => 3, "Backing stud" => 4,
+            "King stud" => 5, "Jack stud" => 6, "Header" => 7, "Rough sill" => 8, _ => 9,
+        };
+        // "(2) 2x10" is two 2x10s
+        static int Plies(string size) => size.StartsWith("(") && int.TryParse(size[1..size.IndexOf(')')], out var n) ? n : 1;
+        static string Stock(string size) => size.StartsWith("(") ? size[(size.IndexOf(')') + 1)..].Trim() : size.StartsWith("flat ") ? size[5..] : size;
+        static double BoardFeet(CutPart c, double depth)
+        {
+            static double Nom(double inches) => inches < 4 ? 4 : inches < 6 ? 6 : inches < 8 ? 8 : inches < 10 ? 10 : 12;
+            double width = c.Part == "Header" && !c.Material.StartsWith("flat") ? c.Width : depth;
+            return Plies(c.Material) * 2 * Nom(width * 12) * c.Length / 12 * c.Count;
+        }
+    }
+
     /// <summary>Wall areas and the paint they take (QTO-02): net area × coats ÷ coverage, rounded up to the container.</summary>
     public static Schedule WallsAndPaint(Document doc, double coverageSfPerGallon = 350, int coats = 2, double waste = 0.10)
     {

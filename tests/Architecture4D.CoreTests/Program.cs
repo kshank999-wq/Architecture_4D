@@ -1,3 +1,4 @@
+using Architecture4D.Core.Framing;
 using System.Text;
 using System.Text.Json;
 using Architecture4D.Core.AsBuilt;
@@ -1674,6 +1675,70 @@ Section("Roof details: edges, courtyards, dormers (ROOF-03)");
     var br = (Roof)back.Find(dorm.Id)!;
     var bs = (Roof)back.Find(sp.Id)!;
     Check("edges, courtyards and dormers survive saving", br.Dormers.Count == 2 && br.Dormers[1].Width == 5 && bs.EdgeAt(1).Gable && ((Roof)back.Find(court.Id)!).Holes.Count == 1);
+}
+
+Section("Wall framing and the framing takeoff (WALL-03, QTO-03)");
+{
+    var fp = Project.CreateNew("Framing");
+    Near("a 2x6 exterior wall frames with 5-1/2\" studs", WallFraming.StudDepth(fp.Assembly("Exterior - 2x6 Wood Stud, Fiber Cement")) ?? 0, 5.5 / 12, 1e-9);
+    Near("a partition with 3-1/2\" studs", WallFraming.StudDepth(fp.Assembly("Interior - 2x4 Partition")) ?? 0, 3.5 / 12, 1e-9);
+    Check("block and concrete walls are not framed", WallFraming.StudDepth(fp.Assembly("Exterior - 8\" CMU, Stucco")) == null && WallFraming.StudDepth(fp.Assembly("Generic - 8\" Concrete")) == null);
+    Check("nominal sizes", WallFraming.Nominal(3.5 / 12) == "2x4" && WallFraming.Nominal(5.5 / 12) == "2x6" && WallFraming.Nominal(9.25 / 12) == "2x10");
+    Check("headers deepen with the span", WallFraming.HeaderDepth(3) == 5.5 / 12 && WallFraming.HeaderDepth(4) == 7.25 / 12 && WallFraming.HeaderDepth(6) == 9.25 / 12 && WallFraming.HeaderDepth(8) == 11.25 / 12);
+
+    double d4 = 3.5 / 12, t = WallFraming.Ply;
+    var none = Array.Empty<FrameOpening>();
+    var noTees = Array.Empty<(double, double)>();
+    var plain = WallFraming.Layout(0, 10, 8, d4, 16.0 / 12, none, false, false, noTees);
+    int Count(WallFrame f, MemberKind k) => f.Members.Count(m => m.Kind == k);
+    Check("a plain wall: one bottom plate, a double top plate", Count(plain, MemberKind.BottomPlate) == 1 && Count(plain, MemberKind.TopPlate) == 2);
+    Check("a 10' wall at 16\" has two end studs and seven between", Count(plain, MemberKind.Stud) == 9, Count(plain, MemberKind.Stud).ToString());
+    Near("studs are the height less three plates", plain.Members.First(m => m.Kind == MemberKind.Stud).Length, 8 - 3 * t, 1e-9);
+    Check("on 16\" centres from the start", plain.Members.Where(m => m.Kind == MemberKind.Stud).Select(m => (m.U0 + m.U1) / 2).OrderBy(c => c).Skip(1).First() is var c1 && Math.Abs(c1 - 16.0 / 12) < 1e-9);
+    Check("no two members overlap", !plain.Members.Where(m => !m.Horizontal).SelectMany((a, i) => plain.Members.Where(m => !m.Horizontal).Skip(i + 1).Select(b => (a, b))).Any(x => x.a.U0 < x.b.U1 - 1e-9 && x.b.U0 < x.a.U1 - 1e-9 && x.a.Z0 < x.b.Z1 - 1e-9 && x.b.Z0 < x.a.Z1 - 1e-9));
+    var wide = WallFraming.Layout(0, 10, 8, d4, 24.0 / 12, none, false, false, noTees);
+    Check("24\" centres take fewer studs", Count(wide, MemberKind.Stud) == 2 + 4, Count(wide, MemberKind.Stud).ToString());
+
+    var win = WallFraming.Layout(0, 10, 8, d4, 16.0 / 12, new[] { new FrameOpening(3.5, 6.5, 3, 6 + 8.0 / 12) }, false, false, noTees);
+    Check("a window gets two kings and two jacks", Count(win, MemberKind.KingStud) == 2 && Count(win, MemberKind.JackStud) == 2);
+    var header = win.Members.Single(m => m.Kind == MemberKind.Header);
+    Check("a 3' header is a doubled 2x6 bearing on the jacks", header.Size == "(2) 2x6" && Math.Abs(header.U0 - (3.5 - t)) < 1e-9 && Math.Abs(header.U1 - (6.5 + t)) < 1e-9 && Math.Abs(header.Z0 - (6 + 8.0 / 12)) < 1e-9);
+    Check("with a rough sill under it", win.Members.Single(m => m.Kind == MemberKind.Sill) is var sill && Math.Abs(sill.Z1 - 3) < 1e-9 && Math.Abs(sill.Length - 3) < 1e-9);
+    Check("the layout studs inside it become cripples above and below", Count(win, MemberKind.Cripple) == 4 && Count(win, MemberKind.Stud) == 9 - 3, $"{Count(win, MemberKind.Cripple)} cripples, {Count(win, MemberKind.Stud)} studs");
+    Near("jacks stop under the header", win.Members.First(m => m.Kind == MemberKind.JackStud).Z1, 6 + 8.0 / 12, 1e-9);
+    var door = WallFraming.Layout(0, 10, 8, d4, 16.0 / 12, new[] { new FrameOpening(4, 7, 0, 6 + 8.0 / 12) }, false, false, noTees);
+    Check("a door cuts the bottom plate and has no sill", Count(door, MemberKind.BottomPlate) == 2 && Count(door, MemberKind.Sill) == 0);
+    var corner = WallFraming.Layout(0, 10, 8, d4, 16.0 / 12, none, true, true, new[] { (5.0, 3.5 / 12) });
+    Check("corners double the end studs; a tee gets a backing stud each side", Count(corner, MemberKind.CornerStud) == 2 && Count(corner, MemberKind.Backing) == 2);
+    var close = WallFraming.Layout(0, 10, 8, d4, 16.0 / 12, new[] { new FrameOpening(3, 7, 0, 7.6) }, false, false, noTees);
+    Check("an opening close under the plates gets a flat header", close.Warnings.Count == 0 && close.Members.Single(m => m.Kind == MemberKind.Header).Size == "flat 2x4");
+    var tall = WallFraming.Layout(0, 10, 8, d4, 16.0 / 12, new[] { new FrameOpening(3, 7, 0, 7.7) }, false, false, noTees);
+    Check("an opening into the plates is reported", tall.Warnings.Any(w => w.Contains("header")));
+    Near("a 2x4 stud 8' long is 5-1/3 board feet", WallFraming.BoardFeet(new FrameMember(MemberKind.Stud, 0, t, 0, 8, "2x4"), d4), 16.0 / 3, 1e-9);
+    Check("a long plate is cut from full stock", WallFraming.StockFor(30).SequenceEqual(new double[] { 20, 10 }) && WallFraming.StockFor(9.6).SequenceEqual(new double[] { 10 }));
+
+    // in the model
+    var hp = SampleProject.House();
+    var lv1 = hp.Levels.OrderBy(l => l.Elevation).First().Id;
+    var extW = hp.Elements.OfType<Wall>().First(w => w.LevelId == lv1 && w.Assembly.StartsWith("Exterior - 2x6"));
+    var hdoc = new Document(hp);
+    var eg = hdoc.Geometry(extW);
+    Check("a sample exterior wall is framed: studs, plates, board feet", eg.Quantities.GetValueOrDefault("Studs") > 10 && eg.Quantities.GetValueOrDefault("Plates (LF)") > 2 * extW.Length && eg.Quantities.GetValueOrDefault("Framing (BF)") > 100);
+    Check("its members are on its cut list", eg.CutList.Any(c => c.Part == "Stud" && c.Material == "2x6"));
+    Check("its layers still show in 3D", eg.Meshes.ContainsKey("Gypsum Board") && !eg.Meshes.ContainsKey("Wood Stud"));
+    hdoc.Edit("show framing", q => q.Find<Wall>(extW.Id)!.ShowFraming = true);
+    var bare = hdoc.Geometry(hp.Find(extW.Id)!);
+    Check("Show Framing draws the bare frame instead", bare.Meshes.ContainsKey("Wood Stud") && !bare.Meshes.ContainsKey("Gypsum Board") && bare.Plan.Count == eg.Plan.Count);
+    Check("and keeps the quantities", Math.Abs(bare.Quantities["Net Area"] - eg.Quantities["Net Area"]) < 1e-9);
+    var withOpenings = hp.Elements.OfType<Wall>().First(w => w.LevelId == lv1 && hp.Elements.OfType<FamilyInstance>().Any(f => f.HostId == w.Id && f.Family.Contains("Window")));
+    Check("a wall with a window has a header and a sill", hdoc.Geometry(withOpenings).CutList.Any(c => c.Part == "Header") && hdoc.Geometry(withOpenings).CutList.Any(c => c.Part == "Rough sill"));
+    var take = Schedules.FramingTakeoff(hdoc);
+    Check("the framing takeoff lists the sample house's members", take.Rows.Count > 10 && take.Rows.Any(r => r[0] == "2x6" && r[1] == "Stud") && take.Rows.Any(r => r[0] == "2x4"));
+    Check("with stock to order and board feet", take.Totals.Any(x => x.StartsWith("2x6:") && x.Contains("pcs")) && take.Totals.Any(x => x.Contains("board feet")));
+    Check("a sheet can carry it", Architecture4D.Core.Sheets.SheetRenderer.ScheduleFor(hdoc, Architecture4D.Core.Sheets.ScheduleKind.Framing).Title == "Framing Takeoff");
+    var cmu = Project.CreateNew("Block");
+    cmu.Elements.Add(new Wall { LevelId = cmu.Levels[0].Id, Start = new(0, 0), End = new(20, 0), Assembly = "Exterior - 8\" CMU, Stucco" });
+    Check("a project with no stud walls says so", Schedules.FramingTakeoff(new Document(cmu)).Totals.Any(x => x.Contains("No framed walls")));
 }
 
 static double SlopeOf(ElementGeometry g, Vec2 at)

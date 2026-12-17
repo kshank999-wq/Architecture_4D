@@ -378,7 +378,16 @@ public partial class MainWindow
         await Dialog("door and window creator", () => DoorWindowCreatorWindow.New(this, _doc));
         await Dialog("furniture creator", () => new FurnitureCreatorWindow(this, _doc));
         await Dialog("render window", () => new RenderWindow(this, _doc));
+        await Step("SHOWFRAMING on level 1", () =>
+        {
+            Select(null);
+            Run("PLAN", none);
+            Run("SHOWFRAMING", none);
+            if (!_doc.Project.Elements.OfType<Wall>().Any(w => w.ShowFraming)) throw new InvalidOperationException("no wall shows its framing");
+        });
+        await Step("hide the framing", () => { Run("SHOWFRAMING", none); Run("PLAN", none); }, shot: false);
         await Step("door schedule window", () => Run("DOORSCHEDULE", none), shot: false);
+        await Step("framing takeoff window", () => Run("FRAMING", none), shot: false);
         foreach (var w in OwnedWindows.OfType<Window>().ToList())
         {
             Shot(w, "schedule " + w.Title);

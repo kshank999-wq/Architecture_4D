@@ -25,6 +25,10 @@ public sealed class Wall : Element
     public double TopOffset { get; set; }
     public bool Flipped { get; set; }
     public bool Structural { get; set; }
+    /// <summary>Stud spacing on centres, in inches (WALL-03); used when the assembly is wood studs.</summary>
+    public double StudSpacing { get; set; } = 16;
+    /// <summary>Shows the bare frame in 3D in place of the wall's layers, as it stands before it is sheathed.</summary>
+    public bool ShowFraming { get; set; }
 
     public override Category Category => Category.Walls;
 
@@ -136,6 +140,10 @@ public sealed class Wall : Element
             return onOffset + dir * u;
         }
 
+        // the frame of a stud wall: its takeoff always, and in 3D when asked for
+        var frame = Frame(p, holes, h, len, layerOffsets, At, asm, g);
+        bool bare = ShowFraming && frame != null;
+
         const double cutHeight = 4.0; // plan cut plane above the wall base
         double grossArea = len * h, openingArea = 0;
         for (int k = 0; k + 1 < us.Count; k++)
@@ -161,7 +169,7 @@ public sealed class Wall : Element
                 var quad = new List<Vec2> { At(ua, o0, s, false), At(ub, o0, false, e), At(ub, o1, false, e), At(ua, o1, s, false) };
                 foreach (var (sz0, sz1) in solid)
                 {
-                    g.For(layer.Material).AddExtrusion(quad, z0 + sz0, z0 + sz1);
+                    if (!bare) g.For(layer.Material).AddExtrusion(quad, z0 + sz0, z0 + sz1);
                     if (sz0 <= cutHeight && cutHeight <= sz1)
                         g.Plan.Add(new PlanCurve(quad, true, layer.Function == LayerFunction.Structure ? PlanStyle.Cut : PlanStyle.Projection));
                 }
@@ -181,6 +189,63 @@ public sealed class Wall : Element
         g.Quantities["Exterior Face Area"] = netArea;
         g.Quantities["Interior Face Area"] = netArea;
         return g;
+    }
+
+    /// <summary>
+    /// Lays out the frame (WALL-03) when the assembly is wood studs: adds its members to the cut
+    /// list and quantities, and to the 3D model when <see cref="ShowFraming"/> is on.
+    /// </summary>
+    private Framing.WallFrame? Frame(Project p, List<(double u0, double u1, double z0, double z1)> holes, double h, double len,
+                                     List<(AssemblyLayer layer, double o0, double o1)> layers, Func<double, double, bool, bool, Vec2> at,
+                                     AssemblyType asm, ElementGeometry g)
+    {
+        if (Framing.WallFraming.StudDepth(asm) is not { } depth) return null;
+        var studs = layers.First(l => l.layer.Function == LayerFunction.Structure);
+        double mid = (studs.o0 + studs.o1) / 2;
+        var dir = Direction;
+        double U(Vec2 q) => (q - Start).Dot(dir);
+        double uS = U(at(0, mid, true, false)), uE = U(at(len, mid, false, true));
+        bool Corner(bool atStart) => WallJoins.JoinedAt(this, p, atStart).Any(j => j.kind == WallJoins.JoinKind.L && Math.Abs(j.other.Direction.Dot(dir)) < 0.9999);
+        // walls whose end lands on this wall's run
+        var tees = new List<(double u, double depth)>();
+        foreach (var o in p.Elements.OfType<Wall>())
+        {
+            if (o.Id == Id || o.LevelId != LevelId) continue;
+            foreach (bool oStart in new[] { true, false })
+                if (WallJoins.JoinedAt(o, p, oStart).Any(j => j.other.Id == Id && j.kind == WallJoins.JoinKind.T))
+                {
+                    var oAsm = p.Assembly(o.Assembly);
+                    double oDepth = Framing.WallFraming.StudDepth(oAsm) ?? o.Thickness(p);
+                    // the tee's stud layer centre, along this wall
+                    double oc = o.CenterOffset(p);
+                    if (oAsm != null)
+                    {
+                        double off = o.ExteriorFaceOffset(p);
+                        foreach (var l in oAsm.Layers) { if (l.Function == LayerFunction.Structure) { oc = off - l.Thickness / 2; break; } off -= l.Thickness; }
+                    }
+                    var foot = (oStart ? o.Start : o.End) + o.ExteriorNormal * oc;
+                    tees.Add((U(foot), oDepth));
+                }
+        }
+        var openings = holes.Select(x => new Framing.FrameOpening(x.u0, x.u1, x.z0, x.z1)).ToList();
+        var frame = Framing.WallFraming.Layout(Math.Min(uS, uE), Math.Max(uS, uE), h, depth, StudSpacing / 12, openings, Corner(true), Corner(false), tees);
+        g.Warnings.AddRange(frame.Warnings.Select(w => "framing: " + w));
+
+        double z0 = BaseElevation(p);
+        var n = ExteriorNormal;
+        double bf = 0;
+        foreach (var m in frame.Members)
+        {
+            bf += Framing.WallFraming.BoardFeet(m, depth);
+            g.CutList.Add(new CutPart(Framing.WallFraming.PartName(m.Kind), m.Size, m.Length, m.Horizontal ? m.Z1 - m.Z0 : m.U1 - m.U0, depth, 1, Mark ?? Name));
+            if (!ShowFraming) continue;
+            var quad = new List<Vec2> { Start + dir * m.U0 + n * studs.o0, Start + dir * m.U1 + n * studs.o0, Start + dir * m.U1 + n * studs.o1, Start + dir * m.U0 + n * studs.o1 };
+            g.For(m.Kind == Framing.MemberKind.Header ? "Wood - Pine" : "Wood Stud").AddExtrusion(quad, z0 + m.Z0, z0 + m.Z1);
+        }
+        g.Quantities["Studs"] = frame.Members.Count(m => !m.Horizontal);
+        g.Quantities["Plates (LF)"] = frame.Members.Where(m => m.Kind is Framing.MemberKind.BottomPlate or Framing.MemberKind.TopPlate).Sum(m => m.Length);
+        g.Quantities["Framing (BF)"] = bf;
+        return frame;
     }
 
     private static Vec2? Intersect(Vec2 p, Vec2 d, Vec2 q, Vec2 e)

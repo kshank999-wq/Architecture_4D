@@ -91,6 +91,11 @@ repositories reference. Until then, a change to the shared look should be made i
   to the eave line, split at each corner along the line where the two planes meet. A mansard
   cuts the same faces at the break. Dormers cut an opening in the plane under them. Rectangles
   with nothing special set keep the original closed-form roofs.
+- **Wall framing** (`Framing/WallFraming.cs`) lays out a stud wall's members in wall coordinates
+  (along the wall, up from its base) from its length, height, openings, corner joins and tees.
+  `Wall.Generate` frames every wood stud wall: the members go on its cut list and quantities, and
+  into the 3D model in place of its layers when `ShowFraming` is on. The FRAMING schedule groups
+  the cut lists of all walls.
 - **Rooms from walls** (`Model/RoomFinder.cs`) split the walls' drawn lines into a planar graph,
   trace the face around a point and move each edge in to its wall's face. `Document.Edit` finds
   bounded rooms again after every change, so they follow their walls in the same undo step.
