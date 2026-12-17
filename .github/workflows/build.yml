@@ -52,8 +52,9 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $pwd "smoke"
-          $exe = Get-ChildItem -Recurse -Path src/Architecture4D.App/bin/Release -Filter Architecture4D.exe | Select-Object -First 1
-          if (-not $exe) { Write-Host "Architecture4D.exe was not built"; Get-ChildItem -Recurse src/Architecture4D.App/bin | Select-Object -First 40; exit 1 }
+          # on Windows the build goes to %LOCALAPPDATA%\Architecture4D\artifacts (Directory.Build.props)
+          $exe = Get-ChildItem -Recurse -Path "$env:LOCALAPPDATA\Architecture4D\artifacts\bin\Architecture4D.App" -Filter Architecture4D.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Host "Architecture4D.exe was not built"; exit 1 }
           Write-Host "running $($exe.FullName)"
           $p = Start-Process -FilePath $exe.FullName -ArgumentList "--smoke", "`"$out`"" -PassThru -Wait
           if (Test-Path "$out/report.txt") { Get-Content "$out/report.txt" | Select-Object -First 120 }
