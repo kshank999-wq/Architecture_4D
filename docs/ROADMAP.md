@@ -38,7 +38,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | WALL-04 | Code-aware templates | Not started | | |
 | FAM-01 | Doors and windows | **Done** (initial library) | 5 door and 5 window families with types, rough openings, frames, swings and sills. Every type is checked by tests. | `Library/families/` |
 | DW-01..06 | Door and window creator | Partial (core done) | Capture from two scan corners, with an evidence record and a calibrated snapshot. 13 door and 14 window presets, panels, glazing, grilles, traced outlines, types, resize rules, stale-safe saving, previews and transactional placement. Lengths are in feet, not the spec's metres. The creator window (canvas over the scan, catalog, design, parameters, checks, capture) is compiled but not yet run on Windows. Phase 5 (automatic detection from the scan) is dropped: the scan is a backdrop matched by eye. See DOOR_WINDOW_CREATOR.md. | `Openings/` |
-| ROOF-01 | Roof creator | Partial | Flat, shed, hip and gable on any simple outline, with overhangs: hips and valleys come from a straight skeleton, and a gable roof gables the end of each wing. ROOFWALLS roofs the outline of a level's walls. Mansard and gambrel only on rectangles (drawn as hips otherwise). No holes (courtyards), no per-edge pitch, no dormers. | `Roof`, `Geometry/StraightSkeleton.cs` |
+| ROOF-01 | Roof creator | Partial | All six shapes on any simple outline, with overhangs: hips and valleys come from a straight skeleton, a gable roof gables the end of each wing, and mansard and gambrel cut the planes at the break. ROOFWALLS roofs the outline of a level's walls. Per-edge pitch and gables, courtyards and gable dormers (ROOF-03). No shed or hipped dormers, no curved roofs, no roof joins between separate roofs. | `Roof`, `Geometry/StraightSkeleton.cs` |
 | ENV-01 | Floors, ceilings and facade | Partial | Floors and ceilings. No curtain wall or facade system. | |
 | FAM-02 | Family editor | Partial | Declarative JSON families, validation before use, and copy-and-modify. The furniture creator covers furniture. No general visual family editor. | `Families/`, `Interiors/FurnitureCreator.cs` |
 | ID-01 | Rooms and finishes | Partial | Rooms with finishes, area, perimeter, volume, an overlap check and a finish schedule. Click inside walls to place a room (ROOM), or fill every enclosed space (ROOMS); bounded rooms follow their walls when they move or change type, in the same undo step. Rooms can still be drawn by corners (ROOMRECT). No room separation lines yet. | `Room`, `Model/RoomFinder.cs` |
@@ -83,13 +83,12 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 622-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 657-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
 1. **Use the desktop program on Windows.** CI now starts it and checks every screen for crashes and unreadable styling, and the problems it found are fixed. What it cannot judge is how it feels: mouse picking, grips, snapping, keyboard focus, and real drawing sessions.
 2. **Civil Survey 4D side of the link.** In review as kshank999-wq/civil-survey-4d#15: IMPORTARCH reads `*.a4d-civil.json`, draws the footprint and floor elevations, and gives sanitary ports to the sewer lateral. Still to do: run it on Windows, and a water service command in Civil.
 3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
-4. **Roof details.** Per-edge pitch and gable choice, courtyards (holes), dormers, mansard on any outline.
-5. **Wall framing (WALL-03)**, then the framing takeoff (QTO-03).
-6. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.
+4. **Wall framing (WALL-03)**, then the framing takeoff (QTO-03).
+5. **Clash checks (CLASH-01)** between architecture, structure and the civil utilities.

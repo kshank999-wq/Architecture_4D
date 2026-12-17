@@ -108,6 +108,45 @@ public sealed class MeshBuilder
 
     public void AddQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d) => AddFace(new[] { a, b, c, d });
 
+    /// <summary>A planar face with holes in it. The outline's winding sets the normal; the holes may run either way.</summary>
+    public void AddFace(IReadOnlyList<Vec3> loop, IReadOnlyList<IReadOnlyList<Vec3>> holes)
+    {
+        if (holes.Count == 0) { AddFace(loop); return; }
+        if (loop.Count < 3) return;
+        if (_mirror) loop = loop.Reverse().ToList();
+        var n = Polygon.Normal(loop);
+        if (n.Length < 1e-12) return;
+        var (u, v) = Basis(n);
+        Vec2 F(Vec3 p) => new(p.Dot(u), p.Dot(v));
+        var tris = Polygon.Triangulate(loop.Select(F).ToList(), holes.Select(h => (IReadOnlyList<Vec2>)h.Select(F).ToList()).ToList());
+        int b = Mesh.Positions.Count;
+        foreach (var p in loop.Concat(holes.SelectMany(h => h)))
+        {
+            Mesh.Positions.Add(p);
+            Mesh.Normals.Add(n);
+            Mesh.Uvs.Add(F(p));
+        }
+        foreach (var t in tris) { Mesh.Indices.Add(b + t.A); Mesh.Indices.Add(b + t.B); Mesh.Indices.Add(b + t.C); }
+    }
+
+    /// <summary>Extrudes a plan polygon with holes from z0 to z1 (a slab with openings).</summary>
+    public void AddExtrusion(IReadOnlyList<Vec2> outline, IReadOnlyList<IReadOnlyList<Vec2>> holes, double z0, double z1)
+    {
+        if (holes.Count == 0) { AddExtrusion(outline, z0, z1); return; }
+        if (outline.Count < 3 || Math.Abs(z1 - z0) < 1e-9) return;
+        var pts = Polygon.SignedArea(outline) < 0 ? outline.Reverse().ToList() : outline.ToList();
+        var hs = holes.Where(h => h.Count >= 3).Select(h => Polygon.SignedArea(h) > 0 ? h.Reverse().ToList() : h.ToList()).ToList();
+        if (z1 < z0) (z0, z1) = (z1, z0);
+        AddFace(pts.Select(p => p.At(z1)).ToList(), hs.Select(h => (IReadOnlyList<Vec3>)h.Select(p => p.At(z1)).ToList()).ToList());
+        AddFace(pts.AsEnumerable().Reverse().Select(p => p.At(z0)).ToList(), hs.Select(h => (IReadOnlyList<Vec3>)h.Select(p => p.At(z0)).ToList()).ToList());
+        foreach (var ring in hs.Prepend(pts))
+            for (int i = 0; i < ring.Count; i++)
+            {
+                var a = ring[i]; var c = ring[(i + 1) % ring.Count];
+                AddQuad(a.At(z0), c.At(z0), c.At(z1), a.At(z1));
+            }
+    }
+
     /// <summary>A closed box between two corners (axis-aligned in the frame of <paramref name="m"/>).</summary>
     public void AddBox(Vec3 min, Vec3 max, Mat4? m = null)
     {
@@ -259,13 +298,88 @@ public static class Polygon
     /// Ear-clipping triangulation of a simple polygon. Indices refer to the input order and the
     /// triangles keep the input's winding.
     /// </summary>
-    public static List<Tri> Triangulate(IReadOnlyList<Vec2> pts)
+    public static List<Tri> Triangulate(IReadOnlyList<Vec2> pts) =>
+        pts.Count < 3 ? new List<Tri>() : Clip(pts, Enumerable.Range(0, pts.Count).ToList(), SignedArea(pts) > 0);
+
+    /// <summary>
+    /// Triangulates a polygon with holes. Indices run over the outline's points and then each
+    /// hole's in turn. Each hole is joined to the outline by a cut to a corner it can see, and the
+    /// resulting single loop is ear-clipped; triangles keep the outline's winding, whichever way the
+    /// holes run.
+    /// </summary>
+    public static List<Tri> Triangulate(IReadOnlyList<Vec2> outer, IReadOnlyList<IReadOnlyList<Vec2>> holes)
+    {
+        if (holes.Count == 0) return Triangulate(outer);
+        var pts = outer.Concat(holes.SelectMany(h => h)).ToList();
+        bool ccw = SignedArea(outer) > 0;
+        var loop = Enumerable.Range(0, outer.Count).ToList();
+        var rings = new List<List<int>>();
+        int first = outer.Count;
+        foreach (var h in holes)
+        {
+            var r = Enumerable.Range(first, h.Count).ToList();
+            first += h.Count;
+            if (h.Count < 3) continue;
+            // a hole runs the other way to the outline
+            if ((SignedArea(h) > 0) == ccw) r.Reverse();
+            rings.Add(r);
+        }
+        // the hole reaching furthest right first, so later cuts do not cross earlier ones
+        foreach (var r in rings.OrderByDescending(r => r.Max(i => pts[i].X)).ToList())
+        {
+            int mAt = 0;
+            for (int i = 1; i < r.Count; i++) if (pts[r[i]].X > pts[r[mAt]].X) mAt = i;
+            var m = pts[r[mAt]];
+            var others = rings.Where(o => o != r).ToList();
+            int best = -1; double bestD = double.MaxValue;
+            for (int k = 0; k < loop.Count; k++)
+            {
+                var q = pts[loop[k]];
+                double d = q.DistanceTo(m);
+                if (d >= bestD || d < 1e-12) continue;
+                if (Crosses(pts, loop, m, q) || others.Any(o => Crosses(pts, o, m, q)) || Crosses(pts, r, m, q)) continue;
+                // the cut must leave the corner into the inside of the loop
+                var prev = pts[loop[(k - 1 + loop.Count) % loop.Count]]; var next = pts[loop[(k + 1) % loop.Count]];
+                if (!Inside(prev, q, next, m, ccw)) continue;
+                best = k; bestD = d;
+            }
+            if (best < 0) continue; // no corner in sight: leave the hole out rather than fail
+            var splice = new List<int> { loop[best] };
+            for (int i = 0; i <= r.Count; i++) splice.Add(r[(mAt + i) % r.Count]);
+            splice.Add(loop[best]);
+            loop.InsertRange(best + 1, splice.Skip(1));
+            rings.Remove(r);
+        }
+        return Clip(pts, loop, ccw);
+    }
+
+    /// <summary>Whether direction <paramref name="to"/> from corner <paramref name="b"/> points into the polygon there.</summary>
+    private static bool Inside(Vec2 a, Vec2 b, Vec2 c, Vec2 to, bool ccw)
+    {
+        double s = ccw ? 1 : -1;
+        bool convex = s * (b - a).Cross(c - b) > 0;
+        double l = s * (b - a).Cross(to - b), r = s * (c - b).Cross(to - b);
+        return convex ? l > 0 && r > 0 : !(l <= 0 && r <= 0);
+    }
+
+    /// <summary>Whether segment pq properly crosses an edge of the ring (touching at an end does not count).</summary>
+    private static bool Crosses(List<Vec2> pts, List<int> ring, Vec2 p, Vec2 q)
+    {
+        for (int i = 0; i < ring.Count; i++)
+        {
+            var a = pts[ring[i]]; var b = pts[ring[(i + 1) % ring.Count]];
+            if (a.DistanceTo(p) < 1e-12 || a.DistanceTo(q) < 1e-12 || b.DistanceTo(p) < 1e-12 || b.DistanceTo(q) < 1e-12) continue;
+            double d1 = (q - p).Cross(a - p), d2 = (q - p).Cross(b - p), d3 = (b - a).Cross(p - a), d4 = (b - a).Cross(q - a);
+            if ((d1 > 0) != (d2 > 0) && (d3 > 0) != (d4 > 0) && Math.Abs(d1) > 1e-14 && Math.Abs(d2) > 1e-14) return true;
+        }
+        return false;
+    }
+
+    private static List<Tri> Clip(IReadOnlyList<Vec2> pts, List<int> idx, bool ccw)
     {
         var result = new List<Tri>();
-        int n = pts.Count;
+        int n = idx.Count;
         if (n < 3) return result;
-        var idx = Enumerable.Range(0, n).ToList();
-        bool ccw = SignedArea(pts) > 0;
         int guard = 0;
         while (idx.Count > 3 && guard++ < n * n)
         {
@@ -280,7 +394,10 @@ public static class Polygon
                 foreach (int k in idx)
                 {
                     if (k == ia || k == ib || k == ic) continue;
-                    if (PointInTri(pts[k], a, b, c)) { contains = true; break; }
+                    var pk = pts[k];
+                    // the two ends of a cut to a hole are the same corner twice: not inside
+                    if (pk.DistanceTo(a) < 1e-12 || pk.DistanceTo(b) < 1e-12 || pk.DistanceTo(c) < 1e-12) continue;
+                    if (PointInTri(pk, a, b, c)) { contains = true; break; }
                 }
                 if (contains) continue;
                 result.Add(new Tri(ia, ib, ic));

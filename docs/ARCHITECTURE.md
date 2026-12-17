@@ -82,10 +82,15 @@ repositories reference. Until then, a change to the shared look should be made i
   `Modify.Move`, `Copy` (and arrays), `Rotate` and `Align`, the `Snapper`, and `TempDimensions`.
   They change the project in place and are run inside `Document.Edit`, so each command is one
   transaction and one undo step. The plan view only picks points and shows previews.
-- **Roofs on any outline** use `Geometry/StraightSkeleton.cs`: the eave line moves in, and each
-  edge's face is what it sweeps. The result is checked (one face per edge, the faces tile the
-  outline, every corner on its edge's plane) and a roof that fails the check is drawn flat with a
-  warning instead of wrong. Rectangles keep the original closed-form roofs.
+- **Roofs on any outline** use `Geometry/StraightSkeleton.cs`: the wall line moves in, and each
+  edge's face is what it sweeps. Each edge moves at a speed set by its pitch (a gable does not
+  move), and courtyards are extra rings that move outward and join the outline's wavefront. The
+  result is checked (one face per edge, the faces tile the outline, every corner on its edge's
+  plane) and a roof that fails the check is drawn flat with a warning instead of wrong. Every
+  plane passes through its wall line at the bearing height; the overhang extends each plane out
+  to the eave line, split at each corner along the line where the two planes meet. A mansard
+  cuts the same faces at the break. Dormers cut an opening in the plane under them. Rectangles
+  with nothing special set keep the original closed-form roofs.
 - **Rooms from walls** (`Model/RoomFinder.cs`) split the walls' drawn lines into a planar graph,
   trace the face around a point and move each edge in to its wall's face. `Document.Edit` finds
   bounded rooms again after every change, so they follow their walls in the same undo step.

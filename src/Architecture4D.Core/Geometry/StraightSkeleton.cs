@@ -8,7 +8,7 @@ namespace Architecture4D.Core.Geometry;
 public sealed record SkeletonFace(int Edge, List<Vec2> Points, List<double> Times);
 
 /// <summary>
-/// The straight skeleton of a simple polygon (no holes), for hip, valley and gable roofs on any
+/// The straight skeleton of a polygon, with or without holes, for hip, valley and gable roofs on any
 /// footprint (ROOF-02). Every edge moves inward at its weight's speed; weight 1 is a sloped roof
 /// plane and weight 0 an edge that does not move, a gable. Vertices run along the bisectors of
 /// their edges; when an edge shrinks to nothing (edge event) its neighbours join, and when a reflex
@@ -40,29 +40,47 @@ public static class StraightSkeleton
     /// The faces of a counter-clockwise polygon, one per edge (edge i runs from point i to i+1),
     /// or null if the skeleton could not be built. Weights default to 1.
     /// </summary>
-    public static List<SkeletonFace>? Faces(IReadOnlyList<Vec2> polygon, IReadOnlyList<double>? weights = null)
+    public static List<SkeletonFace>? Faces(IReadOnlyList<Vec2> polygon, IReadOnlyList<double>? weights = null) =>
+        Faces(new[] { polygon }, weights);
+
+    /// <summary>
+    /// The faces of a polygon with holes: <paramref name="rings"/>[0] is the outline,
+    /// counter-clockwise, and the rest are holes, clockwise, so the inside is always on the left.
+    /// Edges are numbered ring after ring (edge i of a ring runs from its point i to i+1), and so
+    /// are the faces and the weights. A corner of a hole that runs into an edge of another ring
+    /// joins the two wavefronts into one.
+    /// </summary>
+    public static List<SkeletonFace>? Faces(IReadOnlyList<IReadOnlyList<Vec2>> rings, IReadOnlyList<double>? weights = null)
     {
-        int n = polygon.Count;
-        if (n < 3 || Polygon.SignedArea(polygon) <= 0) return null;
+        if (rings.Count == 0 || rings[0].Count < 3 || Polygon.SignedArea(rings[0]) <= 0) return null;
+        for (int r = 1; r < rings.Count; r++)
+            if (rings[r].Count < 3 || Polygon.SignedArea(rings[r]) >= 0) return null;
         var edges = new List<Edge>();
-        for (int i = 0; i < n; i++)
+        var starts = new List<int>();
+        foreach (var ring in rings)
         {
-            var a = polygon[i]; var b = polygon[(i + 1) % n];
-            if (a.DistanceTo(b) < 1e-9) return null;
-            var d = (b - a).Normalized();
-            edges.Add(new Edge(a, b, d, d.Perp, weights?[i] ?? 1));
+            starts.Add(edges.Count);
+            int n = ring.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = ring[i]; var b = ring[(i + 1) % n];
+                if (a.DistanceTo(b) < 1e-9) return null;
+                var d = (b - a).Normalized();
+                edges.Add(new Edge(a, b, d, d.Perp, weights?[edges.Count] ?? 1));
+            }
         }
         if (edges.All(e => e.W <= 0)) return null;
-        double scale = polygon.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Y))) + polygon.Select((p, i) => p.DistanceTo(polygon[(i + 1) % n])).Max();
+        var all = rings.SelectMany(r => r).ToList();
+        double scale = all.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Y))) + edges.Max(e => e.A.DistanceTo(e.B));
         double eps = 1e-9 * Math.Max(1, scale);
 
         var s = new Builder(edges, eps);
         try
         {
-            if (!s.Run(polygon)) return null;
+            if (!s.Run(rings)) return null;
         }
         catch (InvalidOperationException) { return null; }
-        return s.TraceFaces(polygon);
+        return s.TraceFaces(rings);
     }
 
     private sealed class Builder
@@ -110,14 +128,21 @@ public static class StraightSkeleton
             do { yield return v; v = v.Next; } while (v != start);
         }
 
-        public bool Run(IReadOnlyList<Vec2> polygon)
+        public bool Run(IReadOnlyList<IReadOnlyList<Vec2>> rings)
         {
-            int n = polygon.Count;
-            var vs = new Vx[n];
-            for (int i = 0; i < n; i++)
-                vs[i] = new Vx { P0 = polygon[i], T0 = 0, L = (i - 1 + n) % n, R = i, Node = Node(polygon[i], 0) };
-            for (int i = 0; i < n; i++) { vs[i].Next = vs[(i + 1) % n]; vs[i].Prev = vs[(i - 1 + n) % n]; SetVelocity(vs[i]); }
-            _lavs.Add(vs[0]);
+            int n = 0, first = 0;
+            foreach (var ring in rings)
+            {
+                int m = ring.Count;
+                var vs = new Vx[m];
+                for (int i = 0; i < m; i++)
+                    vs[i] = new Vx { P0 = ring[i], T0 = 0, L = first + (i - 1 + m) % m, R = first + i, Node = Node(ring[i], 0) };
+                for (int i = 0; i < m; i++) { vs[i].Next = vs[(i + 1) % m]; vs[i].Prev = vs[(i - 1 + m) % m]; }
+                foreach (var v in vs) SetVelocity(v);
+                _lavs.Add(vs[0]);
+                first += m;
+            }
+            n = first;
 
             double now = 0;
             for (int guard = 0; _lavs.Count > 0; guard++)
@@ -132,7 +157,7 @@ public static class StraightSkeleton
                         var ee = EdgeEvent(u, now);
                         if (ee is { } te && (best == null || te < best.Value.t - _eps || (Math.Abs(te - best.Value.t) <= _eps && best.Value.kind > 0)))
                             best = (te, 0, u, u.Next, li);
-                        foreach (var (ts, x) in SplitEvents(u, now))
+                        foreach (var (ts, x) in SplitEvents(u, now, li))
                             if (best == null || ts < best.Value.t - _eps)
                                 best = (ts, 1, u, x, li);
                     }
@@ -146,7 +171,13 @@ public static class StraightSkeleton
                 now = Math.Max(now, t);
                 _lavs.RemoveAt(lavIndex);
                 if (kind == 0) DoEdgeEvent(va, vb, now);
-                else DoSplitEvent(va, vb, now);
+                else
+                {
+                    // a corner that runs into another wavefront joins the two into one
+                    int other = _lavs.FindIndex(l => Ring(l).Contains(vb));
+                    if (other >= 0) _lavs.RemoveAt(other);
+                    DoSplitEvent(va, vb, now, other >= 0);
+                }
             }
             return true;
         }
@@ -162,12 +193,14 @@ public static class StraightSkeleton
             return now + len / -shrink;
         }
 
-        private IEnumerable<(double t, Vx x)> SplitEvents(Vx v, double now)
+        private IEnumerable<(double t, Vx x)> SplitEvents(Vx v, double now, int own)
         {
             var el = _e[v.L]; var er = _e[v.R];
             if (el.D.Cross(er.D) >= -1e-9) yield break; // only reflex vertices split
             if (v.Vel.Length < 1e-12) yield break;
-            foreach (var x in Ring(v))
+            // the edges of its own wavefront, then those of the others (the holes it can run into)
+            var targets = Ring(v).Concat(_lavs.Where((l, i) => i != own).SelectMany(Ring));
+            foreach (var x in targets)
             {
                 var y = x.Next;
                 if (x == v || y == v) continue;
@@ -212,7 +245,7 @@ public static class StraightSkeleton
             Keep(nv, t);
         }
 
-        private void DoSplitEvent(Vx v, Vx x, double t)
+        private void DoSplitEvent(Vx v, Vx x, double t, bool join)
         {
             var y = x.Next;
             var at = v.At(t);
@@ -226,8 +259,9 @@ public static class StraightSkeleton
             vp.Next = v1; v1.Prev = vp; v1.Next = y; y.Prev = v1;
             x.Next = v2; v2.Prev = x; v2.Next = vn; vn.Prev = v2;
             SetVelocity(v1); SetVelocity(v2);
+            // within one wavefront the same splice cuts it in two; across two it joins them
             Keep(v1, t);
-            Keep(v2, t);
+            if (!join) Keep(v2, t);
         }
 
         /// <summary>Keeps a wavefront going, or retires it if it has closed to a point or a line.</summary>
@@ -247,11 +281,16 @@ public static class StraightSkeleton
         }
 
         // ------------------------------------------------------------ faces
-        public List<SkeletonFace>? TraceFaces(IReadOnlyList<Vec2> polygon)
+        public List<SkeletonFace>? TraceFaces(IReadOnlyList<IReadOnlyList<Vec2>> rings)
         {
-            int n = polygon.Count;
+            int n = _e.Count;
+            // the first n nodes are the rings' corners in order; edge i runs from node ea[i] to eb[i]
+            var ea = new int[n]; var eb = new int[n];
+            for (int r = 0, first = 0; r < rings.Count; first += rings[r].Count, r++)
+                for (int i = 0; i < rings[r].Count; i++) { ea[first + i] = first + i; eb[first + i] = first + (i + 1) % rings[r].Count; }
+            var rim = new HashSet<(int, int)>(Enumerable.Range(0, n).Select(i => (ea[i], eb[i])));
             var segs = _arcs.Select(a => (a.Item1, a.Item2)).ToList();
-            for (int i = 0; i < n; i++) segs.Add((i, (i + 1) % n)); // the first n nodes are the polygon's corners
+            for (int i = 0; i < n; i++) segs.Add((ea[i], eb[i]));
             // split any segment that passes through a node
             var edges = new HashSet<(int, int)>();
             foreach (var (a, b) in segs)
@@ -285,7 +324,7 @@ public static class StraightSkeleton
             var used = new HashSet<(int, int)>();
             for (int i = 0; i < n; i++)
             {
-                int a = i, b = (i + 1) % n;
+                int a = ea[i], b = eb[i];
                 if (_e[i].W <= 0)
                 {
                     // a gable: the face stands upright on its edge, so in plan it is the edge with
@@ -314,13 +353,13 @@ public static class StraightSkeleton
                 }
                 // a face holds its own edge and no other
                 for (int j = 1; j < loop.Count; j++)
-                    if (loop[j] < n && loop[(j + 1) % loop.Count] == (loop[j] + 1) % n && loop[(j + 1) % loop.Count] < n) return null;
+                    if (rim.Contains((loop[j], loop[(j + 1) % loop.Count]))) return null;
                 faces[i] = new SkeletonFace(i, loop.Select(k => _nodes[k].p).ToList(), loop.Select(k => _nodes[k].t).ToList());
             }
 
             // checks: the faces tile the polygon and each lies in its edge's plane
             double total = faces.Sum(f => Polygon.SignedArea(f!.Points));
-            double area = Polygon.SignedArea(polygon);
+            double area = rings.Sum(r => Polygon.SignedArea(r));
             if (Math.Abs(total - area) > 1e-6 * Math.Max(1, area)) return null;
             foreach (var f in faces)
             {

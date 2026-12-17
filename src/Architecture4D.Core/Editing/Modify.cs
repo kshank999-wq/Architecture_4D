@@ -200,7 +200,11 @@ public static class Modify
             case Floor f: f.Boundary = f.Boundary.Select(t.Apply).ToList(); break;
             case Ceiling c: c.Boundary = c.Boundary.Select(t.Apply).ToList(); break;
             case Room rm: rm.Boundary = rm.Boundary.Select(t.Apply).ToList(); if (rm.Seed is { } sd) rm.Seed = t.Apply(sd); break;
-            case Roof rf: rf.Footprint = rf.Footprint.Select(t.Apply).ToList(); break;
+            case Roof rf:
+                rf.Footprint = rf.Footprint.Select(t.Apply).ToList();
+                rf.Holes = rf.Holes.Select(h => h.Select(t.Apply).ToList()).ToList();
+                foreach (var dm in rf.Dormers) dm.At = t.Apply(dm.At);
+                break;
             case Stair s: s.Start = t.Apply(s.Start); s.Rotation = Norm(s.Rotation + t.Degrees); break;
             case Cabinet cb: cb.Location = t.Apply(cb.Location); cb.Rotation = Norm(cb.Rotation + t.Degrees); break;
             case FamilyInstance fi:
@@ -333,7 +337,18 @@ public static class Modify
             case Floor f: f.Boundary = Outline(f.Boundary); break;
             case Ceiling c: c.Boundary = Outline(c.Boundary); break;
             case Room rm: rm.Boundary = Outline(rm.Boundary); if (rm.Seed is { } sd) rm.Seed = m.Apply(sd); break;
-            case Roof rf: rf.Footprint = Outline(rf.Footprint); break;
+            case Roof rf:
+            {
+                // the edges keep their settings: new edge 0 is old edge 0, new edge k is old edge n-k
+                int n = rf.Footprint.Count;
+                var edges = Enumerable.Range(0, n).Select(k => rf.EdgeAt(k == 0 ? 0 : n - k)).ToList();
+                rf.Footprint = Outline(rf.Footprint);
+                rf.Edges.Clear();
+                for (int k = 0; k < n; k++) if (!edges[k].IsDefault) rf.SetEdge(k, edges[k]);
+                rf.Holes = rf.Holes.Select(Outline).ToList();
+                foreach (var dm in rf.Dormers) dm.At = m.Apply(dm.At);
+                break;
+            }
             case Stair s:
             {
                 // same direction of travel, mirrored; the width moves to the other side of the start line
@@ -585,6 +600,8 @@ public static class Modify
         moved.Insert(edge + 1, at);
         var r = new ModifyResult();
         Commit(e!, outline, moved, r);
+        // both halves of a split roof edge keep its pitch or gable
+        if (e is Roof rf && edge < rf.Edges.Count) rf.Edges.Insert(edge + 1, new RoofEdge { Pitch = rf.Edges[edge].Pitch, Gable = rf.Edges[edge].Gable });
         return r;
     }
 
@@ -599,6 +616,8 @@ public static class Modify
         moved.RemoveAt(index);
         var r = new ModifyResult();
         Commit(e!, outline, moved, r);
+        // the edge before the corner now runs on to the next one; the edge after it goes
+        if (e is Roof rf && index < rf.Edges.Count) rf.Edges.RemoveAt(index);
         return r;
     }
 
@@ -614,8 +633,6 @@ public static class Modify
             bounded.Bounded = false; // drawn by hand now, so the walls no longer move it
             r.Notes.Add("the room is no longer bounded by its walls; set Bounded to find it from them again");
         }
-        if (e is Roof { Shape: RoofShape.Mansard or RoofShape.Gambrel } roof && !Roof.TryRectangle(roof.Footprint, out _, out _, out _, out _, out _))
-            r.Notes.Add($"a {roof.Shape.ToString().ToLowerInvariant()} roof needs a rectangular footprint; until it is one again it is drawn as a hip");
         r.Moved.Add(e.Id);
     }
 

@@ -170,7 +170,7 @@ public partial class MainWindow : Window
         if (text.Length == 0) { DimPlace(); return; }
         var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Log("> " + text);
-        if (_tool != null && (ToolValue(text) || AnnotateValue(text))) return;
+        if (_tool != null && (ToolValue(text) || AnnotateValue(text) || RoofValue(text))) return;
         var cmd = parts[0].ToUpperInvariant();
         Run(Aliases.TryGetValue(cmd, out var full) ? full : cmd, parts.Skip(1).ToArray());
     }
@@ -187,7 +187,7 @@ public partial class MainWindow : Window
     {
         "MOVE", "COPY", "ROTATE", "MIRROR", "ALIGN", "ARRAY", "SNAP",
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "UNDO", "REDO", "DELETE",
-        "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
+        "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "ROOFEDGE", "COURTYARD", "DORMER", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
@@ -332,6 +332,7 @@ public partial class MainWindow : Window
                 case "DIM": case "DIMALIGNED": case "TEXT": case "LEADER": case "TAG":
                 case "ELEVATIONS": case "PLACEELEVATION": case "SECTION":
                     StartAnnotate(cmd, args); break;
+                case "ROOFEDGE": case "COURTYARD": case "DORMER": StartRoofTool(cmd, args); break;
                 case "PLACEVIEW": PlaceView(args); break;
                 case "PLACESCHEDULE": PlaceSchedule(args); break;
                 case "EXPORTPDF": ExportPdf(); break;
@@ -480,7 +481,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (AnnotateClick(m)) return;
+        if (AnnotateClick(m) || RoofClick(m)) return;
         var lvl = CurrentLevel;
         var picks = Plan.Picks;
         switch (_tool)
@@ -1515,6 +1516,7 @@ public partial class MainWindow : Window
             foreach (var issue in resolved.Issues) Warn($"{issue.Parameter}: {issue.Message}");
         }
 
+        if (el is Roof roofEl) ShowRoofDetails(roofEl);
         var geo = _doc.Geometry(el);
         if (geo.Quantities.Count > 0)
         {

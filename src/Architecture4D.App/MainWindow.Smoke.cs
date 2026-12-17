@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Architecture4D.App.Views;
+using Architecture4D.Core.Geometry;
 using Architecture4D.Core.Model;
 
 namespace Architecture4D.App;
@@ -197,7 +198,50 @@ public partial class MainWindow
         await Step("ROOMS on level 1", () => Run("ROOMS", none), shot: false);
         await Step("ROOFWALLS", () => Run("ROOFWALLS", new[] { "hip" }), shot: false);
         await Step("3D with the new roof", () => { Run("3D", none); Run("ZOOMEXT", none); });
-        await Step("undo the roof", () => { Run("UNDO", none); Run("PLAN", none); }, shot: false);
+        var newRoof = _doc.Project.Elements.OfType<Roof>().LastOrDefault();
+        if (newRoof != null)
+        {
+            var rf = newRoof;
+            int longest = Enumerable.Range(0, rf.Footprint.Count).OrderByDescending(i => rf.Footprint[i].DistanceTo(rf.Footprint[(i + 1) % rf.Footprint.Count])).First();
+            int shortest = Enumerable.Range(0, rf.Footprint.Count).OrderBy(i => rf.Footprint[i].DistanceTo(rf.Footprint[(i + 1) % rf.Footprint.Count])).First();
+            Vec2 Mid(int i) => (rf.Footprint[i] + rf.Footprint[(i + 1) % rf.Footprint.Count]) / 2;
+            await Step("ROOFEDGE makes a gable", () =>
+            {
+                Select(rf.Id);
+                Run("ROOFEDGE", none);
+                OnPlanClick(Mid(shortest), MouseButton.Left, ModifierKeys.None);
+                if (!((Roof)_doc.Project.Find(rf.Id)!).EdgeAt(shortest).Gable) throw new InvalidOperationException("the edge did not become a gable");
+                EndTool();
+            }, shot: false);
+            await Step("COURTYARD in the middle", () =>
+            {
+                var c = Polygon.Centroid(rf.Footprint);
+                Select(rf.Id);
+                Run("COURTYARD", none);
+                OnPlanClick(c - new Vec2(2.5, 2.5), MouseButton.Left, ModifierKeys.None);
+                OnPlanClick(c + new Vec2(2.5, 2.5), MouseButton.Left, ModifierKeys.None);
+                if (((Roof)_doc.Project.Find(rf.Id)!).Holes.Count != 1) throw new InvalidOperationException("no courtyard was cut");
+                Run("3D", none); Run("ZOOMEXT", none);
+            });
+            await Step("undo the courtyard", () => { Run("UNDO", none); Run("PLAN", none); }, shot: false);
+            await Step("DORMER on the long side", () =>
+            {
+                _doc.Edit("steeper roof", p => p.Find<Roof>(rf.Id)!.Pitch = 12);
+                var inward = Core.Editing.Modify.Outward(rf.Footprint, longest) * -1;
+                Select(rf.Id);
+                Run("DORMER", none);
+                OnPlanClick(Mid(longest) + inward * 3, MouseButton.Left, ModifierKeys.None);
+                EndTool();
+                if (((Roof)_doc.Project.Find(rf.Id)!).Dormers.Count != 1) throw new InvalidOperationException("no dormer was added");
+            }, shot: false);
+            await Step("roof properties", () => { Run("PLAN", none); Select(rf.Id); });
+            await Step("3D with a gable and a dormer", () => { Select(null); Run("3D", none); Run("ZOOMEXT", none); });
+        }
+        await Step("undo the roof", () =>
+        {
+            for (int i = 0; i < 8 && newRoof != null && _doc.Project.Find(newRoof.Id) != null; i++) Run("UNDO", none);
+            Run("PLAN", none);
+        }, shot: false);
 
         // annotation: dimensions, notes and tags, drawn in plan and then on the sheets
         {

@@ -186,6 +186,24 @@
                                     <TextBlock Text="Roof" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ROOFEDGE" ToolTip="Give one roof edge its own pitch or make it a gable (type a pitch, G or H first)." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRoofEdge" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Roof Edge" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="COURTYARD" ToolTip="Cut a courtyard through a roof: two corners inside its wall line." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCourtyard" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Courtyard" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DORMER" ToolTip="Add a gable dormer on a sloped roof plane; size it in the roof's Properties." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchDormer" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Dormer" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </GroupBox>
                     <GroupBox Header="Circulation" Style="{StaticResource RibbonGroup}">

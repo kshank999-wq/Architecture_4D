@@ -1325,7 +1325,10 @@ Section("Straight skeleton for roofs on any outline (ROOF-02)");
     var gs = rdoc.Geometry(shed);
     Check("a shed on an L is one plane", gs.Plan.Count == 1 && gs.Warnings.Count == 0);
     Near("rising across the first edge", gs.Quantities["Ridge Height"], 30 * 0.5, 1e-6);
-    Check("a mansard on an L is drawn as a hip and says so", rdoc.Geometry(mans).Warnings.Any(x => x.Contains("drawn as a hip")));
+    var gm = rdoc.Geometry(mans);
+    Check("a mansard on an L is built as one, without a warning", gm.Warnings.Count == 0, string.Join("; ", gm.Warnings));
+    // 12' arms: the 3' steep band (24/12) rises 6', the 6/12 top another 3 x 0.5
+    Near("its ridge is the steep band plus the low top", gm.Quantities["Ridge Height"], 3 * 2 + 3 * 0.5, 1e-6);
     Near("a footprint drawn clockwise makes the same roof", rdoc.Geometry(cw).Quantities["Roof Area"], gh.Quantities["Roof Area"], 1e-6);
     var rect2 = R(RoofShape.Hip, 0, shapes[0].pts);
     rdoc.RegenerateAll();
@@ -1562,6 +1565,131 @@ Section("Elevations and sections (DOC-03)");
     var sp = Architecture4D.Core.Sheets.SheetLayout.AddSheet(hs.Project, "A-399", "Bad");
     sp.Viewports.Add(new Architecture4D.Core.Sheets.Viewport { Kind = Architecture4D.Core.Sheets.ViewportKind.Section, Center = new Vec2(10, 10) });
     Check("a section without a line is flagged", Architecture4D.Core.Sheets.SheetLayout.Issues(hs, sp).Any(i => i.Contains("section line")));
+}
+
+Section("Roof details: edges, courtyards, dormers (ROOF-03)");
+{
+    List<Vec2> Rc(double x0, double y0, double x1, double y1) => new() { new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1) };
+    // the skeleton of an outline with a courtyard
+    var ring = Rc(0, 0, 40, 30);
+    var yard = new List<Vec2> { new(12, 10), new(12, 20), new(28, 20), new(28, 10) }; // clockwise
+    var cf = StraightSkeleton.Faces(new IReadOnlyList<Vec2>[] { ring, yard });
+    Check("a skeleton with a courtyard has a face for every edge of both", cf != null && cf.Count == 8, cf == null ? "failed" : cf.Count.ToString());
+    Near("the widest band (12') meets in the middle at 6'", cf?.SelectMany(f => f.Times).Max() ?? 0, 6, 1e-9);
+    Near("its faces cover the outline less the courtyard", cf?.Sum(f => Polygon.Area(f.Points)) ?? 0, 40 * 30 - 16 * 10, 1e-6);
+    Check("a courtyard drawn counter-clockwise is refused", StraightSkeleton.Faces(new IReadOnlyList<Vec2>[] { ring, yard.AsEnumerable().Reverse().ToList() }) == null);
+    int okYards = 0; var rnd = new Random(7);
+    for (int k = 0; k < 100; k++)
+    {
+        double w = 20 + rnd.NextDouble() * 40, h = 20 + rnd.NextDouble() * 40, hw = 2 + rnd.NextDouble() * (w / 2 - 4), hh = 2 + rnd.NextDouble() * (h / 2 - 4);
+        double cx = w / 2 + (rnd.NextDouble() - 0.5) * (w - 2 * hw - 4), cy = h / 2 + (rnd.NextDouble() - 0.5) * (h - 2 * hh - 4);
+        var hole = new List<Vec2> { new(cx - hw, cy - hh), new(cx - hw, cy + hh), new(cx + hw, cy + hh), new(cx + hw, cy - hh) };
+        if (StraightSkeleton.Faces(new IReadOnlyList<Vec2>[] { Rc(0, 0, w, h), hole }) != null) okYards++;
+    }
+    Check("100 random courtyards all solve", okYards == 100, okYards.ToString());
+    // a face with a hole triangulates to the area between
+    var tris = Polygon.Triangulate(ring, new IReadOnlyList<Vec2>[] { yard });
+    var allPts = ring.Concat(yard).ToList();
+    Near("a polygon with a hole triangulates to the area around it", tris.Sum(t => Math.Abs((allPts[t.B] - allPts[t.A]).Cross(allPts[t.C] - allPts[t.A])) / 2), 40 * 30 - 160, 1e-6);
+
+    var rp3 = Project.CreateNew("Roof details");
+    var lv3 = rp3.Levels[0].Id;
+    Roof Add(Roof r) { r.LevelId = lv3; rp3.Elements.Add(r); return r; }
+    var plainHip = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Overhang = 1.5 });
+    var sameHip = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Overhang = 1.5 });
+    for (int k = 0; k < 4; k++) sameHip.SetEdge(k, new RoofEdge { Pitch = 6 });
+    var plainGable = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Overhang = 1.5, Shape = RoofShape.Gable });
+    var edgeGable = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Overhang = 1.5 });
+    edgeGable.SetEdge(1, new RoofEdge { Gable = true }); edgeGable.SetEdge(3, new RoofEdge { Gable = true });
+    var steep = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Overhang = 0 });
+    steep.SetEdge(0, new RoofEdge { Pitch = 12 }); steep.SetEdge(1, new RoofEdge { Gable = true }); steep.SetEdge(3, new RoofEdge { Gable = true });
+    var steepO = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Overhang = 1.5 });
+    steepO.SetEdge(0, new RoofEdge { Pitch = 12 });
+    var court = Add(new Roof { Footprint = Rc(0, 0, 40, 30), Holes = { Rc(12, 10, 28, 20) }, Overhang = 0 });
+    var courtO = Add(new Roof { Footprint = Rc(0, 0, 40, 30), Holes = { Rc(12, 10, 28, 20) }, Overhang = 1.5 });
+    var flatCourt = Add(new Roof { Footprint = Rc(0, 0, 40, 30), Holes = { Rc(12, 10, 28, 20) }, Shape = RoofShape.Flat, Overhang = 0 });
+    var strayYard = Add(new Roof { Footprint = Rc(0, 0, 40, 30), Holes = { Rc(35, 10, 50, 20) } });
+    var lFoot3 = new List<Vec2> { new(0, 0), new(30, 0), new(30, 12), new(12, 12), new(12, 30), new(0, 30) };
+    var gamb = Add(new Roof { Footprint = lFoot3, Shape = RoofShape.Gambrel, Overhang = 1 });
+    var mansO = Add(new Roof { Footprint = lFoot3, Shape = RoofShape.Mansard, Overhang = 1 });
+    var dorm = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Shape = RoofShape.Gable, Pitch = 9, Overhang = 1 });
+    var bare = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Shape = RoofShape.Gable, Pitch = 9, Overhang = 1 });
+    dorm.Dormers.Add(new Dormer { At = new(12, 4) });
+    dorm.Dormers.Add(new Dormer { At = new(30, 24), Width = 5 });
+    var highDormer = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Shape = RoofShape.Gable, Pitch = 9, Dormers = { new Dormer { At = new(20, 11) } } });
+    var flatDormer = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Shape = RoofShape.Flat, Dormers = { new Dormer { At = new(20, 4) } } });
+    var doc3 = new Document(rp3);
+    doc3.RegenerateAll();
+    ElementGeometry G(Roof r) => doc3.Geometry(r);
+
+    Near("the same pitch set on every edge builds the same hip, overhang and all", G(sameHip).Quantities["Roof Area"], G(plainHip).Quantities["Roof Area"], 1e-6);
+    Near("gables set on the short edges build the gable roof", G(edgeGable).Quantities["Roof Area"], G(plainGable).Quantities["Roof Area"], 1e-6);
+    Check("with no warnings", G(edgeGable).Warnings.Count == 0 && G(sameHip).Warnings.Count == 0, string.Join("; ", G(edgeGable).Warnings.Concat(G(sameHip).Warnings)));
+    // 12/12 front, 6/12 back over 28': the ridge is where d = (28 - d) / 2
+    Near("a steeper front pushes the ridge back", G(steep).Quantities["Ridge Height"], 28.0 / 3, 1e-6);
+    Near("the steep plane rises 12 in 12", SlopeOf(G(steep), new Vec2(20, 2)), 1, 1e-6);
+    Near("the back plane keeps the roof's 6 in 12", SlopeOf(G(steep), new Vec2(20, 26)), 0.5, 1e-6);
+    Check("unequal pitches with an overhang still close up", G(steepO).Warnings.Count == 0 && G(steepO).Quantities["Roof Area"] > G(plainHip).Quantities["Roof Area"]);
+    Near("each plane still bears on the wall line at the plate height",
+         G(steepO).Plan.Where(c => c.Closed).SelectMany(c => c.Points).Count(q => Math.Abs(q.Y + 1.5) < 1e-6), 2, 0);
+
+    Near("a courtyard takes its area out of the roof", G(court).Quantities["Roof Area"], (40 * 30 - 16 * 10) * Math.Sqrt(1.25), 1e-6);
+    Check("and its eaves hang into the courtyard", G(courtO).Plan.SelectMany(c => c.Points).Any(q => q.X > 13.51 && q.X < 26.49 && q.Y > 11.51 && q.Y < 18.49) == false
+          && G(courtO).Plan.SelectMany(c => c.Points).Any(q => Math.Abs(q.X - 13.5) < 1e-6));
+    Near("a flat roof is open over its courtyard", G(flatCourt).Quantities["Roof Area"], 40 * 30 - 160, 1e-6);
+    Check("a courtyard outside the roof is left out with a warning", G(strayYard).Warnings.Any(w => w.Contains("courtyard 1")));
+
+    Check("a gambrel on an L finds its gable ends", G(gamb).Warnings.Count == 0 && G(gamb).Plan.Count > 0, string.Join("; ", G(gamb).Warnings));
+    Check("a mansard on an L with an overhang", G(mansO).Warnings.Count == 0 && G(mansO).Plan.SelectMany(c => c.Points).Min(q => q.X) < -0.99);
+    Check("the gambrel is a mansard with gables: less roof", G(gamb).Quantities["Roof Area"] < G(mansO).Quantities["Roof Area"]);
+
+    var gd = G(dorm);
+    Check("two dormers are built", gd.Quantities.GetValueOrDefault("Dormers") == 2 && gd.Warnings.Count == 0, string.Join("; ", gd.Warnings));
+    Check("with walls and glass", gd.Meshes.ContainsKey("Siding - Fiber Cement") && gd.Meshes.ContainsKey("Glass"));
+    Check("the main roof is cut open beneath them", gd.Quantities["Roof Area"] < G(bare).Quantities["Roof Area"] - 10);
+    Check("their roofs show in plan", gd.Plan.Count > G(bare).Plan.Count + 4);
+    Near("the dormer ridge is the wall height plus half its width at its pitch above the roof at its front",
+         gd.Meshes["Siding - Fiber Cement"].Positions.Max(q => q.Z), 4 * 0.75 + 4.5 + 3 * 8.0 / 12, 1e-6);
+    Check("a dormer too high up the slope is left off", G(highDormer).Warnings.Any(w => w.Contains("dormer 1") && w.Contains("past")));
+    Check("a dormer on a flat roof is left off", G(flatDormer).Warnings.Any(w => w.Contains("dormers need a sloped roof")));
+
+    // editing keeps edges, courtyards and dormers with the roof
+    var mr = Add(new Roof { Footprint = Rc(0, 0, 40, 28), Holes = { Rc(10, 8, 20, 16) }, Dormers = { new Dormer { At = new(30, 3) } } });
+    mr.SetEdge(1, new RoofEdge { Gable = true });
+    Modify.Move(rp3, new[] { mr.Id }, new Vec2(100, 0));
+    Check("moving a roof moves its courtyard and dormers", mr.Holes[0][0].X > 100 && mr.Dormers[0].At.X > 120);
+    Modify.Mirror(rp3, new[] { mr.Id }, new Seg2(new Vec2(200, 0), new Vec2(200, 10)), false);
+    int gi = Enumerable.Range(0, 4).First(k => mr.EdgeAt(k).Gable);
+    var gMid = (mr.Footprint[gi] + mr.Footprint[(gi + 1) % 4]) / 2;
+    Check("mirroring keeps the gable on the mirrored edge", Math.Abs(gMid.X - (400 - 140)) < 1e-6, $"{gMid}");
+    Check("and mirrors the dormer", Math.Abs(mr.Dormers[0].At.X - (400 - 130)) < 1e-6);
+    var sp = Add(new Roof { Footprint = Rc(0, 0, 40, 28) });
+    sp.SetEdge(1, new RoofEdge { Gable = true });
+    sp.SetEdge(2, new RoofEdge { Pitch = 10 });
+    Modify.AddCorner(rp3, sp.Id, 0, new Vec2(20, 0));
+    Check("adding a corner keeps the settings on their edges", sp.EdgeAt(2).Gable && sp.EdgeAt(3).Pitch == 10 && sp.EdgeAt(0).IsDefault && sp.EdgeAt(1).IsDefault);
+    Modify.RemoveCorner(rp3, sp.Id, 1);
+    Check("and removing it again", sp.EdgeAt(1).Gable && sp.EdgeAt(2).Pitch == 10);
+    var back = Project.FromJson(rp3.ToJson());
+    var br = (Roof)back.Find(dorm.Id)!;
+    var bs = (Roof)back.Find(sp.Id)!;
+    Check("edges, courtyards and dormers survive saving", br.Dormers.Count == 2 && br.Dormers[1].Width == 5 && bs.EdgeAt(1).Gable && ((Roof)back.Find(court.Id)!).Holes.Count == 1);
+}
+
+static double SlopeOf(ElementGeometry g, Vec2 at)
+{
+    var m = g.Meshes.Values.First();
+    for (int i = 0; i < m.Indices.Count; i += 3)
+    {
+        var a = m.Positions[m.Indices[i]]; var b = m.Positions[m.Indices[i + 1]]; var c = m.Positions[m.Indices[i + 2]];
+        var n = (b - a).Cross(c - a);
+        if (n.Length < 1e-9) continue;
+        n = n.Normalized();
+        if (n.Z < 0.2) continue; // top or bottom faces only
+        if (!Inside(new[] { a.XY, b.XY, c.XY }, at)) continue;
+        return new Vec2(n.X, n.Y).Length / n.Z;
+    }
+    return double.NaN;
 }
 
 static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)

@@ -101,6 +101,22 @@ public partial class VxIcon
                 P("M5,14 L5,21 L19,21 L19,14", null, Wall, 1.3);
                 P("M10,21 L10,17 L14,17 L14,21", WoodFil, Wood, 1);
                 return true;
+            case "ArchRoofEdge":
+                P("M2,15 L8,6 L16,6 L22,15 Z", Roofing, Wall, 1.2);
+                P("M16,6 L22,15", null, Accent, 2.2);
+                P("M4,15 L4,21 L20,21 L20,15", null, Wall, 1.2);
+                return true;
+            case "ArchCourtyard":
+                P("M2.5,5 L21.5,5 L21.5,19 L2.5,19 Z", Roofing, Wall, 1.2);
+                P("M8,9.5 L16,9.5 L16,14.5 L8,14.5 Z", F("#FF8FD6A0"), Green, 1.1);
+                P("M2.5,5 L8,9.5 M21.5,5 L16,9.5 M21.5,19 L16,14.5 M2.5,19 L8,14.5", null, F("#66FFFFFF"), 0.8);
+                return true;
+            case "ArchDormer":
+                P("M2,20 L12,6 L22,20 Z", Roofing, Wall, 1.2);
+                P("M9,17 L9,12.5 L15,12.5 L15,17 Z", PaperFil, Wall, 1.0);
+                P("M8,13 L12,9.5 L16,13", null, Wall, 1.3);
+                P("M10.5,13.8 L13.5,13.8 L13.5,16.2 L10.5,16.2 Z", null, Accent, 0.9);
+                return true;
             case "ArchStair":
                 P("M3,21 L3,17 L7.5,17 L7.5,13 L12,13 L12,9 L16.5,9 L16.5,5 L21,5 L21,21 Z", WallFil, Wall, 1.2);
                 P("M3,17 L7.5,17 M7.5,13 L12,13 M12,9 L16.5,9 M16.5,5 L21,5", null, Gold, 1.4);
