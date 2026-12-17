@@ -1060,7 +1060,30 @@ public partial class MainWindow : Window
         var table = new System.Data.DataTable();
         foreach (var c in columns) table.Columns.Add(c);
         foreach (var r in rows) table.Rows.Add(r.Cast<object>().ToArray());
-        var grid = new DataGrid { ItemsSource = table.DefaultView, IsReadOnly = true, AutoGenerateColumns = true, FontSize = 12, HeadersVisibility = DataGridHeadersVisibility.Column };
+        // dark like the rest: the TextBlock default makes cell text light, so the grid must not be white
+        Brush B(string key) => (Brush)FindResource(key);
+        var grid = new DataGrid
+        {
+            ItemsSource = table.DefaultView, IsReadOnly = true, AutoGenerateColumns = true, FontSize = 12, HeadersVisibility = DataGridHeadersVisibility.Column,
+            Background = B("PanelBrush"), RowBackground = B("PanelBrush"), AlternatingRowBackground = B("WindowBrush"),
+            Foreground = B("TextBrush"), BorderBrush = B("BorderBrush"),
+            HorizontalGridLinesBrush = B("BorderSoftBrush"), VerticalGridLinesBrush = B("BorderSoftBrush"),
+        };
+        var header = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader));
+        header.Setters.Add(new Setter(BackgroundProperty, B("PanelHeaderBrush")));
+        header.Setters.Add(new Setter(ForegroundProperty, B("TextBrush")));
+        header.Setters.Add(new Setter(PaddingProperty, new Thickness(6, 4, 6, 4)));
+        header.Setters.Add(new Setter(BorderBrushProperty, B("BorderBrush")));
+        header.Setters.Add(new Setter(BorderThicknessProperty, new Thickness(0, 0, 1, 1)));
+        grid.ColumnHeaderStyle = header;
+        var cell = new Style(typeof(DataGridCell));
+        cell.Setters.Add(new Setter(BorderThicknessProperty, new Thickness(0)));
+        cell.Setters.Add(new Setter(PaddingProperty, new Thickness(4, 2, 4, 2)));
+        var selected = new Trigger { Property = DataGridCell.IsSelectedProperty, Value = true };
+        selected.Setters.Add(new Setter(BackgroundProperty, B("AccentDimBrush")));
+        selected.Setters.Add(new Setter(ForegroundProperty, B("TextBrush")));
+        cell.Triggers.Add(selected);
+        grid.CellStyle = cell;
         var bottom = new DockPanel { Margin = new Thickness(8) };
         var save = new Button { Content = "Export CSV…", Padding = new Thickness(10, 3, 10, 3) };
         DockPanel.SetDock(save, Dock.Right);
@@ -1070,7 +1093,7 @@ public partial class MainWindow : Window
         DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(bottom);
         root.Children.Add(grid);
-        var w = new Window { Title = title, Owner = this, Width = 900, Height = 520, Content = root, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var w = new Window { Title = title, Owner = this, Width = 900, Height = 520, Content = root, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = B("WindowBrush") };
         csv ??= string.Join("\n", new[] { string.Join(",", columns) }.Concat(rows.Select(r => string.Join(",", r.Select(v => v.Contains(',') ? $"\"{v}\"" : v)))));
         save.Click += (_, _) =>
         {
