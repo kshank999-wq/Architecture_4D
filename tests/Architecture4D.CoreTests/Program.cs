@@ -2003,6 +2003,92 @@ Section("Civil linework, units, labels and alignment (Link CAD)");
     Check("linework can be hidden on its own", CivilOverlay.Plan(ap, new CivilLink { Path = "x", ShowLinework = false }, lone).Count == 0 && CivilOverlay.Plan(ap, alink, lone).Count == 1);
 }
 
+Section("Translating both ways: units, labels and dimensions (Link CAD)");
+{
+    var Imp = Architecture4D.Core.Units.UnitSystem.Imperial;
+    string F(double ft) => Architecture4D.Core.Units.Length.Format(ft, Imp);
+    // architecture to civil
+    Check("12'-6\" is 12.50' to civil", CivilLabels.ToCivil("12'-6\"") == "12.50'", CivilLabels.ToCivil("12'-6\""));
+    Check("6\" is 0.50'", CivilLabels.ToCivil("WALK 6\" THICK") == "WALK 0.50' THICK", CivilLabels.ToCivil("WALK 6\" THICK"));
+    Check("fractions count", CivilLabels.ToCivil("125'-5 3/16\"") == "125.43'", CivilLabels.ToCivil("125'-5 3/16\""));
+    Check("whole feet", CivilLabels.ToCivil("SETBACK 10'") == "SETBACK 10.00'", CivilLabels.ToCivil("SETBACK 10'"));
+    Check("a bearing's minutes and seconds are not feet and inches", CivilLabels.ToCivil("N 45°12'30\" E") == "N 45°12'30\" E", CivilLabels.ToCivil("N 45°12'30\" E"));
+    Check("a metric civil drawing gets metres", CivilLabels.ToCivil("12'-6\"", metricDrawing: true) == "3.810 m", CivilLabels.ToCivil("12'-6\"", true));
+    foreach (var x in new[] { 125.43, 3.5, 0.75, 86.21 })
+        Check($"{x:0.00}' goes to architecture and back unchanged", CivilLabels.ToCivil(CivilLabels.Architectural($"{x:0.00}'", 1, Imp)) == $"{x:0.00}'",
+              CivilLabels.Architectural($"{x:0.00}'", 1, Imp) + " → " + CivilLabels.ToCivil(CivilLabels.Architectural($"{x:0.00}'", 1, Imp)));
+
+    // civil dimensions measured again and lettered for architecture
+    var aligned = new CivilNote("AlignedDim", new[] { new Vec3(5000, 8000, 0), new Vec3(5060, 8080, 0), new Vec3(5000, 8090, 0) }, "", 0, "C-DIMS", "#FFFFFF");
+    Near("an aligned dimension measures the true length", CivilNotes.Length(aligned)!.Value, 100, 1e-9);
+    var (adl, adlab) = CivilNotes.Draw(aligned, Imp);
+    Check("  lettered 100'-0\" here and 100.00' in Civil", adlab.Single().Architectural == "100'-0\"" && adlab.Single().Text == "100.00'", adlab.Single().Architectural);
+    Check("  with its dimension line, extension lines and ticks", adl.Count == 5);
+    var linear = new CivilNote("LinearDim", new[] { new Vec3(0, 0, 0), new Vec3(30, 4, 0), new Vec3(0, -6, 0) }, "", 0, "C-DIMS", "#FFFFFF");
+    Near("a linear dimension measures the run along its axis", CivilNotes.Length(linear)!.Value, 30, 1e-9);
+    var course = new CivilNote("BearingDistance", new[] { new Vec3(0, 0, 0), new Vec3(70.71067811865476, 70.71067811865476, 0) }, "", 0, "C-ANNO", "#FFFFFF");
+    var (_, cl) = CivilNotes.Draw(course, Imp);
+    Check("a course keeps its bearing and converts its distance", cl.Single().Architectural == "N 45°00'00\" E  100'-0\"" && cl.Single().Text == "N 45°00'00\" E  100.00'", cl.Single().Architectural);
+    var (_, tl) = CivilNotes.Draw(new CivilNote("Text", new[] { new Vec3(1, 2, 0) }, "TOP OF WALL 102.50'", 15, "C-ANNO", "#FFFFFF"), Imp);
+    Check("a typed note is translated", tl.Single().Architectural == "TOP OF WALL " + F(102.5) && Math.Abs(tl.Single().Rotation - 15) < 1e-12, tl.Single().Architectural);
+
+    // read from a civil drawing's data, and its DXF picture of them skipped
+    var dfile = Tmp("site-dims.cs4d");
+    File.WriteAllText(dfile, JsonSerializer.Serialize(new
+    {
+        Version = 1, Units = "Imperial", Points = Array.Empty<object>(), Surfaces = Array.Empty<object>(), Solids = Array.Empty<object>(),
+        Annotations = new object[]
+        {
+            new { Kind = "AlignedDim", X = new[] { 5000.0, 5100.0, 5050.0 }, Y = new[] { -8000.0, -8000.0, -7990.0 }, Text = "", Rotation = 0.0, ColorHex = "#E8ECF0", Layer = "C-DIMS" },
+            new { Kind = "Text", X = new[] { 5010.0 }, Y = new[] { -8020.0 }, Text = "FF 100.25", Rotation = 0.0, ColorHex = "#E8ECF0", Layer = "C-ANNO" },
+        },
+    }));
+    File.WriteAllText(Path.ChangeExtension(dfile, ".dxf"), string.Join("\n", new[]
+    {
+        "0", "SECTION", "2", "ENTITIES",
+        "0", "LINE", "8", "C-DIMS", "10", "5000", "20", "8010", "11", "5100", "21", "8010", "1001", "VXNOTE",
+        "0", "TEXT", "8", "C-DIMS", "10", "5050", "20", "8010", "40", "2", "1", "100.00", "1001", "VXNOTE",
+        "0", "LINE", "8", "C-PROP", "10", "5000", "20", "8000", "11", "5100", "21", "8000",
+        "0", "ENDSEC", "0", "EOF",
+    }));
+    var dd = CivilSurveyReader.Read(dfile);
+    Check("a civil dimension comes in from the drawing's data, in feet and inches", dd.Labels.Any(l => l.Architectural == "100'-0\"" && l.Text == "100.00'"),
+          string.Join(", ", dd.Labels.Select(l => l.Architectural)));
+    Check("  at its place in survey coordinates (Civil's Y down is northing up)", Math.Abs(dd.Labels.First(l => l.Architectural == "100'-0\"").At.Y - 7990.4) < 1e-9);
+    Check("its picture in the DXF is not drawn a second time", dd.Linework.Count(l => l.Layer == "C-DIMS") == 5 && dd.Labels.Count == 2 && dd.Linework.Count(l => l.Layer == "C-PROP") == 1,
+          $"{dd.Linework.Count} lines, {dd.Labels.Count} labels");
+
+    // architecture to civil: the package carries the plan, its dimensions and notes
+    var pdoc = new Document(SampleProject.House());
+    var pp = pdoc.Project;
+    var l1 = pp.Levels.OrderBy(l => l.Elevation).First().Id;
+    var front = pp.Elements.OfType<Wall>().Where(w => w.LevelId == l1).OrderBy(w => Math.Min(w.Start.Y, w.End.Y)).First();
+    pdoc.Edit("dimension", q =>
+    {
+        q.Annotations.Dimensions.Add(new Architecture4D.Core.Annotation.Dimension
+        {
+            LevelId = l1, Angle = Math.Atan2(front.Direction.Y, front.Direction.X) * 180 / Math.PI, LinePoint = front.Start - new Vec2(0, 8),
+            Refs = { new Architecture4D.Core.Annotation.DimRef(front.Start), new Architecture4D.Core.Annotation.DimRef(front.End) },
+        });
+        q.Annotations.Notes.Add(new Architecture4D.Core.Annotation.TextNote { LevelId = l1, At = new Vec2(5, -10), Text = "SETBACK 25'-0\"" });
+    });
+    var pkg2 = CoordinationPackage.Build(pdoc);
+    Check("the package has the ground floor plan, layered for CAD", pkg2.PlanLines.Any(l => l.Layer == "A-WALL") && pkg2.PlanLines.Any(l => l.Layer == "A-DOOR") && pkg2.PlanLines.All(l => l.Level == "Level 1"));
+    var w0 = pkg2.PlanLines.First(l => l.Layer == "A-WALL").Points[0];
+    var back2 = pp.Location.FromSurvey(new Vec3(w0[0], w0[1], w0[2]));
+    Check("  in survey coordinates, the same space Civil draws in", Math.Abs(w0[0] - back2.X) > 1000 && pdoc.Geometry(front).Plan.Any(c => c.Points.Any(q => (q - back2.XY).Length < 1e-6) ) || pp.Elements.Any(e => pdoc.Geometry(e).Plan.Any(c => c.Points.Any(q => (q - back2.XY).Length < 1e-6))));
+    var pdim = pkg2.Notes.Single(n => n.Kind == "AlignedDim");
+    Near("a dimension goes with its measured length", pdim.Value!.Value, front.Length, 1e-9);
+    Check("  lettered both ways", pdim.Text == F(front.Length) && pdim.CivilText == front.Length.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "'", pdim.Text + " / " + pdim.CivilText);
+    Check("  with the two witness points and a point on its line", pdim.Points.Count == 3);
+    var pnote = pkg2.Notes.Single(n => n.Kind == "Text");
+    Check("a note goes with its civil text", pnote.Text == "SETBACK 25'-0\"" && pnote.CivilText == "SETBACK 25.00'", pnote.CivilText);
+    Check("rooms are tagged", pkg2.Notes.Any(n => n.Kind == "RoomTag" && n.Text.Contains("SF")));
+    pdoc.Save(Tmp("translate.a4d"));
+    var saved = JsonSerializer.Deserialize<CoordinationPackage>(File.ReadAllText(CoordinationPackage.PathBeside(Tmp("translate.a4d"))))!;
+    Check("saving publishes the plan and notes for Civil", saved.PlanLines.Count > 0 && saved.Notes.Count(n => n.Kind == "AlignedDim") == 1);
+}
+
 static Mesh BoxMesh(Vec3 min, Vec3 max)
 {
     var m = new Mesh();

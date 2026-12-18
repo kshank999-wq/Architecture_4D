@@ -62,7 +62,7 @@ public sealed class Document
         try
         {
             var target = Interop.CoordinationPackage.PathBeside(FilePath);
-            Interop.CoordinationPackage.Build(Project).Write(target);
+            Interop.CoordinationPackage.Build(this).Write(target);
             Published = target;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)

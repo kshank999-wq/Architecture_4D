@@ -410,6 +410,7 @@ public partial class MainWindow
             var d = _civil[0].data;
             if (d.Linework.Count == 0 || d.Labels.Count == 0) throw new InvalidOperationException("no linework read: " + string.Join("; ", d.Notes));
             if (!d.Labels.Any(l => l.Architectural.Contains("'-"))) throw new InvalidOperationException("labels not converted: " + string.Join(", ", d.Labels.Select(l => l.Architectural)));
+            if (!d.Labels.Any(l => l.Architectural == "80'-0\"" && l.Text == "80.00'")) throw new InvalidOperationException("the civil dimension was not lettered in feet and inches");
             Plan.ZoomExtents();
         });
         await Step("ALIGNCIVIL from two corners of the building pad", () =>
@@ -506,6 +507,8 @@ public partial class MainWindow
             Surfaces = new[] { new { Name = "Existing Ground", Kind = "Existing", ColorHex = "#8FBF63", Points = Enumerable.Range(1, 25).ToList(), DataPoints = new List<double>() } },
             Solids = new[] { new { Name = "Water service 4\"", ColorHex = "#3A8FD0", MeshPositions = pos, MeshIndices = idx } },
             PointClouds = Array.Empty<object>(),
+            // the lot frontage, dimensioned in Civil (drawing space is easting, minus northing)
+            Annotations = new[] { new { Kind = "AlignedDim", X = new[] { 4980.0, 5060.0, 5020.0 }, Y = new[] { -9965.0, -9965.0, -9961.0 }, Text = "", Rotation = 0.0, ColorHex = "#E8ECF0", Layer = "C-DIMS" } },
         });
     }
 

@@ -92,6 +92,8 @@ public static class CivilDxf
         public readonly List<(string layer, int color, List<Vec3> pts, bool closed)> Lines = new();
         public readonly List<(string layer, int color, Vec3 at, double height, double rotation, string text)> Texts = new();
         public int Skipped;
+        /// <summary>Civil's own picture of its notes and dimensions, skipped (they are read from its data instead).</summary>
+        public int Notes;
     }
 
     /// <summary>Reads LINE, LWPOLYLINE, POLYLINE, ARC, CIRCLE, TEXT and MTEXT from the ENTITIES section. Blocks are counted, not drawn.</summary>
@@ -129,6 +131,9 @@ public static class CivilDxf
             var g = pairs.GetRange(start, end - start);
             string Get(int code, string def = "") { foreach (var x in g) if (x.code == code) return x.value; return def; }
             double Num(int code, double def = 0) => g.Any(x => x.code == code) ? N(Get(code)) : def;
+            // Civil Survey 4D's notes and dimensions are in its data file as what they are; the DXF has
+            // only a picture of them, marked VXNOTE, which would be a second copy here
+            if (g.Any(x => x.code == 1001 && x.value.Trim() == "VXNOTE")) { d.Notes++; continue; }
             string layer = Get(8, "0");
             int color = (int)Num(62, 256);
 
@@ -293,6 +298,27 @@ public static class CivilLabels
     private static readonly Regex Feet = new(@"(?<![\d.+])(\d+\.\d+)\s*(?:'|FT\b|LF\b|ft\b)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex Elevation = new(@"\b(EL|ELEV|FF|FFE|FG|TC|TW|BW|INV|TOC|TOP|BOT|GR)(\.?\s*[:=]?\s*)(\d+\.\d+)(?!\s*['%])", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex Metres = new(@"(?<![\d.])(\d+(?:\.\d+)?)\s*m\b", RegexOptions.Compiled);
+
+    // feet and inches (12'-6 1/2"), never a bearing's minutes and seconds (45°12'30"), which follow a degree sign
+    private static readonly Regex FeetInches = new(@"(?<![°\d.])(\d+)'\s*-\s*(\d+)(?:\s+(\d+)/(\d+))?""", RegexOptions.Compiled);
+    private static readonly Regex FeetOnly = new(@"(?<![°\d.])(\d+)'(?![\d""])", RegexOptions.Compiled);
+    private static readonly Regex InchesOnly = new(@"(?<![°'\d/.])(\d+)(?:\s+(\d+)/(\d+))?""", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The other way: an architectural figure as Civil letters it, in decimal feet to two places
+    /// (12'-6" → 12.50', 6" → 0.50'), or metres for a metric drawing. Bearings are left alone.
+    /// </summary>
+    public static string ToCivil(string text, bool metricDrawing = false)
+    {
+        string D(double ft) => metricDrawing
+            ? (ft * 0.3048).ToString("0.000", CultureInfo.InvariantCulture) + " m"
+            : ft.ToString("0.00", CultureInfo.InvariantCulture) + "'";
+        double Frac(Group n, Group d) => n.Success && double.TryParse(d.Value, out var dd) && dd > 0 ? double.Parse(n.Value, CultureInfo.InvariantCulture) / dd : 0;
+        var o = FeetInches.Replace(text, m => D(int.Parse(m.Groups[1].Value) + (int.Parse(m.Groups[2].Value) + Frac(m.Groups[3], m.Groups[4])) / 12.0));
+        o = FeetOnly.Replace(o, m => D(int.Parse(m.Groups[1].Value)));
+        o = InchesOnly.Replace(o, m => D((int.Parse(m.Groups[1].Value) + Frac(m.Groups[2], m.Groups[3])) / 12.0));
+        return o;
+    }
 
     /// <param name="feetPerUnit">What one unit of the drawing's numbers is, so a metric drawing's bare figures are metres.</param>
     public static string Architectural(string text, double feetPerUnit, Units.UnitSystem system)

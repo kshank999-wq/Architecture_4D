@@ -184,7 +184,7 @@ try
         case "publish-civil":
         {
             var doc = Document.Open(Arg(1));
-            var pkg = CoordinationPackage.Build(doc.Project);
+            var pkg = CoordinationPackage.Build(doc);
             string outPath = args.Length > 2 ? args[2] : Path.ChangeExtension(Arg(1), ".a4d-civil.json");
             pkg.Write(outPath);
             Console.WriteLine($"wrote {outPath}: {pkg.Footprints.Count} footprints, {pkg.FinishedFloors.Count} floors, {pkg.UtilityPorts.Count} utility ports");

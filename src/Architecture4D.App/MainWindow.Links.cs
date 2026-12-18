@@ -283,9 +283,10 @@ public partial class MainWindow
     {
         void Write(string path)
         {
-            var pkg = CoordinationPackage.Build(_doc.Project);
+            var pkg = CoordinationPackage.Build(_doc);
             pkg.Write(path);
-            Log($"published {Path.GetFileName(path)}: {pkg.Footprints.Count} footprints, {pkg.FinishedFloors.Count} floor elevations, {pkg.UtilityPorts.Count} utility ports (revision {pkg.SourceRevision})");
+            Log($"published {Path.GetFileName(path)}: {pkg.Footprints.Count} footprints, {pkg.FinishedFloors.Count} floor elevations, {pkg.UtilityPorts.Count} utility ports, " +
+                $"{pkg.PlanLines.Count} plan lines, {pkg.Notes.Count(n => n.Kind == "AlignedDim")} dimensions and {pkg.Notes.Count(n => n.Kind != "AlignedDim")} notes (revision {pkg.SourceRevision})");
         }
         if (_doc.FilePath != null) { Write(CoordinationPackage.PathBeside(_doc.FilePath)); return; }
         Export("Civil Survey 4D coordination package (*.a4d-civil.json)|*.a4d-civil.json", CoordinationPackage.Extension, Write);

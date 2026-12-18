@@ -97,6 +97,13 @@ The sample house, exported to glTF and viewed in three.js:
   - **converts the labels to architectural.** Decimal feet and elevations become feet and inches
     (`125.43'` → `125'-5 3/16"`, `FF 100.25` → `FF 100'-3"`). They are drawn at 3/32" on the
     plan's scale, the size of this program's own notes; bearings and stations are left alone;
+  - **translates dimensions.** Civil's dimensions and courses are measured again from their
+    points and lettered in feet and inches (`100.00'` → `100'-0"`; bearings are kept). Civil's
+    own DXF picture of them is skipped, so they aren't drawn twice;
+  - **works the other way too.** Every save publishes the ground floor plan for Civil, layered
+    as CAD layers (A-WALL, A-DOOR, A-GLAZ...), with its dimensions, notes and room tags. Each
+    carries the architectural text, the same text in decimal feet (`12'-6"` → `12.50'`) and,
+    for a dimension, the measured length, all in survey coordinates;
   - **aligns the site.** ALIGNCIVIL takes two corners on the civil drawing and the model points
     that belong there, and sets the project's survey point and angle to north. Civil Survey 4D
     reads the same survey point. The fit only moves and turns. If the distances disagree, it

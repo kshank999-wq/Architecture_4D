@@ -221,6 +221,21 @@ public static class CivilSurveyReader
             data.Solids.Add((so.Name, m, so.ColorHex));
         }
 
+        // its notes and dimensions, as what they are, measured again and lettered for architecture
+        int dims = 0;
+        foreach (var a in doc.Annotations)
+        {
+            if (a.X.Count == 0 || a.X.Count != a.Y.Count) continue;
+            var pts = a.X.Zip(a.Y, (x, y) => FromDrawing(x, y, 0)).ToList();
+            // Civil keeps a screen rotation (clockwise, Y down); the survey frame turns the other way
+            var note = new CivilNote(a.Kind, pts, a.Text ?? "", -a.Rotation, a.Layer ?? "0", a.ColorHex ?? "#E8ECF0");
+            var (nl, nlab) = CivilNotes.Draw(note, labels);
+            data.Linework.AddRange(nl);
+            data.Labels.AddRange(nlab);
+            if (CivilNotes.Length(note) != null) dims++;
+        }
+        if (doc.Annotations.Count > 0) data.Notes.Add($"{doc.Annotations.Count} notes and dimensions, {dims} of them measured again in {(labels == Units.UnitSystem.Metric ? "millimetres" : "feet and inches")}");
+
         // the drawing's linework and labels, from its DXF
         try
         {
@@ -271,6 +286,17 @@ public static class CivilSurveyReader
         public List<SurfaceDto> Surfaces { get; set; } = new();
         public List<SolidDto> Solids { get; set; } = new();
         public List<CloudDto> PointClouds { get; set; } = new();
+        public List<AnnotationDto> Annotations { get; set; } = new();
+    }
+    private sealed class AnnotationDto
+    {
+        public string Kind { get; set; } = "Text";
+        public List<double> X { get; set; } = new();
+        public List<double> Y { get; set; } = new();
+        public string Text { get; set; } = "";
+        public double Rotation { get; set; }
+        public string ColorHex { get; set; } = "#E8ECF0";
+        public string Layer { get; set; } = "0";
     }
     private sealed class PointDto
     {
@@ -337,6 +363,88 @@ public sealed class CoordinationPackage
     public sealed record FloorElevationDto(string Level, double Elevation);
     public sealed record UtilityPortDto(Guid Id, Guid ElementId, string Service, double[] Position, double? Invert,
                                         double[]? Direction, double? Diameter, double? Slope, string Status);
+
+    /// <summary>The ground floor plan as lines, in survey coordinates, layered the way an architect's CAD file is (A-WALL, A-DOOR...).</summary>
+    public List<PlanLineDto> PlanLines { get; set; } = new();
+    /// <summary>
+    /// The plan's dimensions and notes. Each carries its points in survey coordinates, the text as
+    /// the architect reads it (feet and inches), the same text as Civil letters it (decimal feet),
+    /// and, for a dimension, the measured length in feet, so Civil can letter it in its own style.
+    /// </summary>
+    public List<NoteDto> Notes { get; set; } = new();
+
+    public sealed record PlanLineDto(string Layer, string Level, List<double[]> Points, bool Closed);
+    /// <param name="Kind">AlignedDim (points: the two witness points and a point on the dimension line), Text, or RoomTag.</param>
+    /// <param name="Rotation">Degrees counter-clockwise from east, in the survey frame.</param>
+    public sealed record NoteDto(string Kind, string Level, List<double[]> Points, string Text, string CivilText, double? Value, double Rotation);
+
+    /// <summary>The CAD layer a category's plan lines go on.</summary>
+    public static string LayerFor(Category c) => c switch
+    {
+        Category.Walls => "A-WALL",
+        Category.Doors => "A-DOOR",
+        Category.Windows => "A-GLAZ",
+        Category.Floors => "A-FLOR",
+        Category.Stairs or Category.Railings => "A-FLOR-STRS",
+        Category.Rooms => "A-AREA",
+        Category.Columns or Category.StructuralFraming => "S-COLS",
+        Category.Furniture or Category.Casework => "A-FURN",
+        Category.PlumbingFixtures => "P-FIXT",
+        Category.Roofs => "A-ROOF",
+        _ => "A-DETL",
+    };
+
+    /// <summary>
+    /// The package with the ground floor plan, its dimensions and notes: what Civil Survey 4D shows of
+    /// the building when it links this project, in survey coordinates, in Civil's units on its side.
+    /// </summary>
+    public static CoordinationPackage Build(Document doc)
+    {
+        var p = doc.Project;
+        var pkg = Build(p);
+        var site = p.Levels.Where(l => l.IsStorey).OrderBy(l => l.Elevation).FirstOrDefault();
+        if (site == null) return pkg;
+        var loc = p.Location;
+        double z = site.Elevation;
+        double[] S(Vec2 v) { var s = loc.ToSurvey(v.At(z)); return new[] { s.X, s.Y, s.Z }; }
+        foreach (var (e, g) in doc.All())
+        {
+            if (e.LevelId != site.Id || e is Roof) continue;
+            foreach (var c in g.Plan)
+                if (c.Points.Count >= 2) pkg.PlanLines.Add(new PlanLineDto(LayerFor(e.Category), site.Name, c.Points.Select(S).ToList(), c.Closed));
+            if (e is Room room && room.Boundary.Count >= 3)
+            {
+                double area = g.Quantities.GetValueOrDefault("Area");
+                string text = $"{room.Name}\n{room.Mark}  {area:0} SF";
+                pkg.Notes.Add(new NoteDto("RoomTag", site.Name, new List<double[]> { S(Polygon.Centroid(room.Boundary)) }, text, text, null, 0));
+            }
+        }
+        var units = p.Units;
+        foreach (var d in p.Annotations.Dimensions.Where(d => d.LevelId == site.Id))
+        {
+            var st = Annotation.Annotator.Stations(p, d);
+            var u = Annotation.Annotator.Direction(d);
+            var off = d.LinePoint;
+            for (int k = 0; k + 1 < st.Count; k++)
+            {
+                double v = st[k + 1].s - st[k].s;
+                if (v < 1e-9) continue;
+                // a point on the dimension line, level with the middle of this gap
+                var mid = (st[k].point + st[k + 1].point) * 0.5;
+                var onLine = mid + u.Perp * (off - mid).Dot(u.Perp);
+                string arch = Architecture4D.Core.Units.Length.Format(v, units);
+                pkg.Notes.Add(new NoteDto("AlignedDim", site.Name, new List<double[]> { S(st[k].point), S(st[k + 1].point), S(onLine) },
+                                          arch, CivilLabels.ToCivil(arch), v, d.Angle + loc.AngleToNorth));
+            }
+        }
+        foreach (var n in p.Annotations.Notes.Where(n => n.LevelId == site.Id))
+        {
+            var pts = new List<double[]> { S(n.At) };
+            if (n.Leader is { } tip) pts.Insert(0, S(tip));
+            pkg.Notes.Add(new NoteDto(n.Leader != null ? "Leader" : "Text", site.Name, pts, n.Text, CivilLabels.ToCivil(n.Text), null, n.Angle + loc.AngleToNorth));
+        }
+        return pkg;
+    }
 
     public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 

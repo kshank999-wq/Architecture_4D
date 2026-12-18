@@ -70,6 +70,14 @@ Each program links the other's file, like an AutoCAD XRef, and nothing is copied
   feet and inches. `LinkAlignment.Solve` fits two point pairs rigidly to a survey point and an
   angle to north, and turns a distance ratio into the units that are wrong (12, 1/12, 3.28...).
   `LinkAlignment.Check` reports a drawing that lands far from the building.
+- **Translating both ways.** `CivilNotes` reads Civil's annotations from its data file
+  (dimensions as points, measured the way Civil measures them) and letters them in feet and
+  inches; the DXF entities Civil marks VXNOTE are skipped as a second copy. `CivilLabels.ToCivil`
+  is the reverse of `Architectural`: feet and inches to decimal feet, never a bearing's minutes
+  and seconds. `CoordinationPackage.Build(Document)` adds the ground floor's plan lines (by CAD
+  layer), dimensions (two witness points, a point on the line, the length in feet, both texts),
+  notes and room tags, in survey coordinates. Schema 1 is unchanged in meaning and only gains
+  members, which older readers ignore.
 - **Civil reads Architecture.** `Document.Save` also writes `<project>.a4d-civil.json` beside
   the project (`CoordinationPackage.PathBeside`), unless `Project.PublishOnSave` is off. It is
   written through a temporary file, so a watcher never sees half of it.
