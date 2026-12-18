@@ -61,6 +61,15 @@ Each program links the other's file, like an AutoCAD XRef, and nothing is copied
   `CivilOverlay` turns a drawing into plan lines in model coordinates (surface edges, solid
   outlines and survey points); the 3D view draws its surfaces and solids. A link that is off is
   neither drawn nor clash checked.
+- **Civil linework, units and labels.** `CivilDxf` reads the drawing's DXF, from inside the
+  single-file `.cs4d` or beside an older one. Civil writes it in survey easting and northing,
+  with `$INSUNITS` set. It reads LINE, LWPOLYLINE (bulges as arcs), POLYLINE, ARC, CIRCLE, TEXT
+  and MTEXT; blocks, hatches and dimensions are counted, not drawn. The unit factor comes from
+  the link (`CivilLink.Units`), then `$INSUNITS`, then the drawing's metric setting, else feet,
+  and the note says which. `CivilLabels.Architectural` rewrites decimal feet and elevations as
+  feet and inches. `LinkAlignment.Solve` fits two point pairs rigidly to a survey point and an
+  angle to north, and turns a distance ratio into the units that are wrong (12, 1/12, 3.28...).
+  `LinkAlignment.Check` reports a drawing that lands far from the building.
 - **Civil reads Architecture.** `Document.Save` also writes `<project>.a4d-civil.json` beside
   the project (`CoordinationPackage.PathBeside`), unless `Project.PublishOnSave` is off. It is
   written through a temporary file, so a watcher never sees half of it.

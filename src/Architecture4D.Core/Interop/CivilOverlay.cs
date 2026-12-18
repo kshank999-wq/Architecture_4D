@@ -16,6 +16,26 @@ public static class CivilOverlay
 {
     public static Vec3 ToModel(Project p, CivilLink link, Vec3 survey) => p.Location.FromSurvey(survey) + link.AdditionalOffset;
 
+    /// <summary>
+    /// The paper height civil labels are drawn at in plan: 3/32", the architectural note size, at
+    /// the plan's scale, so a label made for a 1" = 20' civil sheet reads like this program's own notes.
+    /// </summary>
+    public const double LabelPaperInches = 3.0 / 32;
+
+    /// <summary>A civil label placed in the model: where, turned how far, what it says, how tall in model feet.</summary>
+    public sealed record PlanLabel(Vec2 At, double Rotation, string Text, double Height, string Color);
+
+    public static List<PlanLabel> Labels(Project p, CivilLink link, CivilData data, double planFeetPerInch)
+    {
+        var o = new List<PlanLabel>();
+        if (!link.Visible || !link.ShowLinework) return o;
+        double h = LabelPaperInches * planFeetPerInch;
+        foreach (var l in data.Labels)
+            o.Add(new PlanLabel(ToModel(p, link, l.At).XY, l.Rotation - p.Location.AngleToNorth,
+                                link.ArchitecturalLabels ? l.Architectural : l.Text, h, l.Color));
+        return o;
+    }
+
     public static List<CivilPlanLine> Plan(Project p, CivilLink link, CivilData data)
     {
         var lines = new List<CivilPlanLine>();
@@ -36,6 +56,9 @@ public static class CivilOverlay
             foreach (var ((u, v), n) in count)
                 if (n == 1) lines.Add(new CivilPlanLine(new[] { M(s.Tin.Vertices[u]), M(s.Tin.Vertices[v]) }, false, s.Color, s.Name));
         }
+        if (link.ShowLinework)
+            foreach (var l in data.Linework)
+                if (l.Points.Count >= 2) lines.Add(new CivilPlanLine(l.Points.Select(M).ToList(), l.Closed, l.Color, l.Layer));
         foreach (var (name, mesh, color) in data.Solids)
         {
             if (mesh.IsEmpty) continue;

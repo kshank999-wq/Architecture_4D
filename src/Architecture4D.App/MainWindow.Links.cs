@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Architecture4D.Core.Geometry;
 using Architecture4D.Core.Interop;
 using Architecture4D.Core.Model;
 using Microsoft.Win32;
@@ -31,7 +32,7 @@ public partial class MainWindow
             if (!link.Locate(_doc.FilePath)) { Log($"civil link {name}: not found at {link.Path}{(link.RelativePath is { } r ? $" or {r}" : "")}; LINKCIVIL to point it at the drawing"); continue; }
             try
             {
-                var data = CivilSurveyReader.Read(link.CompanionPath);
+                var data = CivilSurveyReader.Read(link.CompanionPath, link.Units, _doc.Project.Units);
                 if (link.Checksum != null && link.Checksum != data.Checksum) Log($"civil link {name}: changed since it was last read; the current drawing is shown");
                 link.Checksum = data.Checksum;
                 link.LastRead = DateTime.UtcNow;
@@ -44,6 +45,15 @@ public partial class MainWindow
         }
         WatchLinks();
         ShowLinkNotice();
+        foreach (var (link, data) in _civil) CheckAlignment(link, data);
+    }
+
+    /// <summary>Says when a linked drawing does not land on the building (ALIGNCIVIL fixes it).</summary>
+    private void CheckAlignment(CivilLink link, CivilData data)
+    {
+        var model = Box3.Empty;
+        foreach (var (_, g) in _doc.All()) { var b = g.Bounds(); if (!b.IsEmpty) model = model.Union(b); }
+        if (LinkAlignment.Check(_doc.Project, link, data, model) is { } warn) Log("  " + warn);
     }
 
     private void LinkCivil() => LinkCivil(null);
@@ -58,7 +68,7 @@ public partial class MainWindow
         }
         var link = new CivilLink { Path = file };
         CivilData data;
-        try { data = CivilSurveyReader.Read(link.CompanionPath); }
+        try { data = CivilSurveyReader.Read(link.CompanionPath, link.Units, _doc.Project.Units); }
         catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {
             Log($"{Path.GetFileName(file)} was not linked: {e.Message}");
@@ -75,8 +85,9 @@ public partial class MainWindow
         _civil.RemoveAll(c => string.Equals(c.link.Path, link.Path, StringComparison.OrdinalIgnoreCase));
         _civil.Add((_doc.Project.CivilLinks.Last(), data));
         WatchLinks();
-        Log($"linked {Path.GetFileName(link.Path)}: {data.Points.Count} points, {data.Surfaces.Count} surfaces, {data.Solids.Count} solids. Read only; it reloads when this project opens, and the status bar says when it is saved again.");
+        Log($"linked {Path.GetFileName(link.Path)}: {data.Linework.Count} lines, {data.Labels.Count} labels, {data.Points.Count} points, {data.Surfaces.Count} surfaces, {data.Solids.Count} solids. Read only; it reloads when this project opens, and the status bar says when it is saved again.");
         foreach (var n in data.Notes) Log("  " + n);
+        CheckAlignment(link, data);
         _model3DStale = true;
         ViewTabs.SelectedIndex = 1;
         Show3D();
@@ -93,7 +104,7 @@ public partial class MainWindow
             try
             {
                 // reloading is not an edit: it is not undone, and the project is not changed by it
-                if (CivilSurveyReader.Refresh(link) is not { } data) continue;
+                if (CivilSurveyReader.Refresh(link, _doc.Project.Units) is not { } data) continue;
                 _civil.RemoveAll(c => c.link.Id == link.Id);
                 _civil.Add((link, data));
                 changed++;
@@ -189,6 +200,7 @@ public partial class MainWindow
                 mi.Click += (_, _) => ToggleCivil(id);
                 menu.Items.Add(mi);
             }
+            foreach (var link in links) menu.Items.Add(LinkOptionsMenu(link));
             menu.Items.Add(Item("Reload changed drawings", RefreshCivil));
             var unlink = new MenuItem { Header = "Unlink" };
             foreach (var link in links)
@@ -280,6 +292,14 @@ public partial class MainWindow
     }
 
     /// <summary>What the plan draws under the building: every linked drawing that is turned on.</summary>
-    private IEnumerable<CivilPlanLine> CivilUnderlay() =>
-        _civil.Where(c => c.link.Visible).SelectMany(c => CivilOverlay.Plan(_doc.Project, c.link, c.data));
+    /// <remarks>The site goes on the ground floor plan, the lowest storey, as a site plan does.</remarks>
+    private IEnumerable<CivilPlanLine> CivilUnderlay() => OnSiteLevel
+        ? _civil.Where(c => c.link.Visible).SelectMany(c => CivilOverlay.Plan(_doc.Project, c.link, c.data))
+        : Array.Empty<CivilPlanLine>();
+
+    private IEnumerable<CivilOverlay.PlanLabel> CivilUnderlayLabels() => OnSiteLevel
+        ? _civil.Where(c => c.link.Visible).SelectMany(c => CivilOverlay.Labels(_doc.Project, c.link, c.data, Core.Annotation.Annotator.PlanFeetPerInch))
+        : Array.Empty<CivilOverlay.PlanLabel>();
+
+    private bool OnSiteLevel => _doc.Project.Levels.Where(l => l.IsStorey).OrderBy(l => l.Elevation).FirstOrDefault()?.Id == _levelId;
 }

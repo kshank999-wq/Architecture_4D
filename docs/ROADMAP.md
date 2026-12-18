@@ -19,7 +19,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | INT-01 | Separate authoritative datasets | **Done** | Link CAD: each program links the other's file like an XRef, and nothing is copied in. Civil drawings are read only and checksummed (SHA-256), and a test confirms the file is never changed. Links reload on open, and a notice reloads a drawing saved while the project is open. Links keep relative paths. Every save publishes the coordination package beside the project. | `Interop/CivilSurvey.cs`, `Interop/CivilOverlay.cs`, `App/MainWindow.Links.cs` |
 | INT-02 | Native package | Partial | `.a4d` JSON is saved atomically, with a `.bak`. It is not yet a package holding textures and scans. | `Model/Project.cs` |
 | INT-03 | Layer and view controls | Partial | Each civil link can be turned on and off from the Link CAD menu (CIVILVIS); a link that is off is not drawn or clash checked. No per-layer control inside a link yet. | `CivilLink.Visible` |
-| INT-04 | Coordinates | Partial | Survey point and angle to north, both directions, are tested. Civil's drawing axes (E, −N) are handled. No geodetic coordinate system. | `ProjectLocation` |
+| INT-04 | Coordinates | Partial | Survey point and angle to north, both directions, are tested. Civil's drawing axes (E, −N) are handled. ALIGNCIVIL sets the survey point from two point pairs with a rigid fit and names wrong units instead of stretching. Linked drawings' units come from `$INSUNITS` or the link (feet read as feet, so a civil foot is 12 architectural inches; inches ÷12; metres and US survey feet converted). No geodetic coordinate system. | `ProjectLocation`, `Interop/LinkAlignment.cs`, `Interop/CivilDxf.cs` |
 | SYNC-01 | Revision protocol | Partial | Revisions, ChangeSets (added, modified and removed by element hash) and an audit log. Single user only. | `Model/Document.cs` |
 | SYNC-02 | Ownership and conflict policy | Not started | | |
 | SYNC-03 | Dependency propagation | **Done** (local) | Each element declares what it depends on, and a change rebuilds only its dependents. A test confirms that editing a door rebuilds exactly that door and its wall. | `Element.DependsOn`, `Document.Dependents` |
@@ -83,11 +83,11 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 738-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 771-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
 1. **Use the desktop program on Windows.** CI now starts it and checks every screen for crashes and unreadable styling, and the problems it found are fixed. What it cannot judge is how it feels: mouse picking, grips, snapping, keyboard focus, and real drawing sessions.
 2. **Civil Survey 4D side of Link CAD.** The same menu in Civil: link an `.a4d` project (through the package published beside it), turn it on and off, reload on open and when the architect saves, unlink. Its footprint, floors and service points then show in Civil.
-3. **Linework from the civil drawing.** Architecture shows Civil's surfaces, solids and points; the 2D linework (lot lines, curbs, pipes drawn as lines) is in the drawing's DXF and is not read yet.
+3. **Civil linework on sheets.** The civil linework and labels show on the site plan in the program; the next step is the site plan sheet (SHEETSET), at the plan's scale.
 4. **Clash checks on real drawings.** Run CLASH against a Civil Survey 4D drawing with a water service and sewer lateral, tune the clearances, and add issue viewpoints (a saved 3D camera) and the pipe checks of CLASH-02 once there is piping.

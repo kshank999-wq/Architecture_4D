@@ -1915,6 +1915,94 @@ Section("Live links between the two programs, like XRefs (INT-01)");
     Check("hull of a square with a point inside", CivilOverlay.Hull(new List<Vec2> { new(0, 0), new(1, 0), new(1, 1), new(0, 1), new(0.5, 0.5) }).Count == 4);
 }
 
+Section("Civil linework, units, labels and alignment (Link CAD)");
+{
+    // a site plan as Civil Survey 4D writes it: survey easting/northing, $INSUNITS feet
+    string Dxf(int insunits) => string.Join("\n", new[]
+    {
+        "0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", insunits.ToString(), "0", "ENDSEC",
+        "0", "SECTION", "2", "ENTITIES",
+        "0", "LINE", "8", "C-PROP", "62", "1", "10", "5000", "20", "8000", "30", "0", "11", "5100", "21", "8000", "31", "0",
+        "0", "LWPOLYLINE", "8", "C-CURB", "90", "3", "70", "0", "10", "5000", "20", "8050", "42", "1", "10", "5020", "20", "8050", "10", "5040", "20", "8050",
+        "0", "TEXT", "8", "C-ANNO", "10", "5050", "20", "8005", "40", "2", "50", "0", "1", "125.43'",
+        "0", "TEXT", "8", "C-ANNO", "10", "5060", "20", "8010", "40", "2", "50", "90", "1", "FF 100.25",
+        "0", "MTEXT", "8", "C-ANNO", "10", "5070", "20", "8020", "40", "2", "1", "{\\fArial|b1;N 45%%d12'30\" E}\\P10.5 LF",
+        "0", "INSERT", "8", "C-SYMB", "2", "MH", "10", "5000", "20", "8000",
+        "0", "ENDSEC", "0", "EOF",
+    });
+    var dft = CivilDxf.Parse(Dxf(2));
+    Check("the drawing says it is in feet", dft.InsUnits == 2);
+    Check("lines, polylines and text are read; blocks are counted", dft.Lines.Count == 2 && dft.Texts.Count == 3 && dft.Skipped == 1);
+    var curb = dft.Lines[1].pts;
+    // bulge 1 is a half circle turning counter-clockwise: west to east, it swings south
+    Check("a bulge is drawn as an arc", curb.Count > 3 && Math.Abs(curb.Min(q => q.Y) - 8040) < 0.05, curb.Min(q => q.Y).ToString());
+    var (fLines, fLabels, fpu, note) = CivilDxf.ToSurvey(dft, LinkUnits.Auto, "Feet", Architecture4D.Core.Units.UnitSystem.Imperial);
+    Near("a foot drawing is read as feet", fpu, 1, 1e-12);
+    Near("so its 100-foot property line is 1,200 architectural inches (×12)", Architecture4D.Core.Units.Length.ToInches(fLines[0].Points[1].X - fLines[0].Points[0].X), 1200, 1e-9);
+    Check("  and the note says so", note.Contains("12 architectural inches") && note.Contains("$INSUNITS"), note);
+    var (iLines, _, ipu, inote) = CivilDxf.ToSurvey(CivilDxf.Parse(Dxf(1)), LinkUnits.Auto, "Feet", Architecture4D.Core.Units.UnitSystem.Imperial);
+    Near("an inch drawing is divided by twelve", iLines[0].Points[1].X - iLines[0].Points[0].X, 100.0 / 12, 1e-9);
+    var (mLines, mLabels, _, _) = CivilDxf.ToSurvey(CivilDxf.Parse(Dxf(6)), LinkUnits.Auto, "Metric", Architecture4D.Core.Units.UnitSystem.Imperial);
+    Near("a metre drawing is converted to feet", mLines[0].Points[1].X - mLines[0].Points[0].X, 100 / 0.3048, 1e-9);
+    var (oLines, _, _, onote) = CivilDxf.ToSurvey(CivilDxf.Parse(Dxf(1)), LinkUnits.Feet, "Feet", Architecture4D.Core.Units.UnitSystem.Imperial);
+    Near("units set on the link win over the file", oLines[0].Points[1].X - oLines[0].Points[0].X, 100, 1e-9);
+    Check("  and the note says it was set", onote.Contains("set on the link"));
+    var (uLines, _, upu, _) = CivilDxf.ToSurvey(CivilDxf.Parse(Dxf(0)), LinkUnits.Auto, "Feet", Architecture4D.Core.Units.UnitSystem.Imperial);
+    Check("a drawing that does not say is assumed feet, and says it assumed", Math.Abs(upu - 1) < 1e-12);
+
+    // labels as an architect reads them
+    string F(double ft) => Architecture4D.Core.Units.Length.Format(ft, Architecture4D.Core.Units.UnitSystem.Imperial);
+    Check("decimal feet become feet and inches", fLabels[0].Architectural == F(125.43) && F(125.43) == "125'-5 3/16\"", fLabels[0].Architectural);
+    Check("  and the civil text is kept", fLabels[0].Text == "125.43'");
+    Check("an elevation is too", fLabels[1].Architectural == "FF " + F(100.25) && F(100.25) == "100'-3\"", fLabels[1].Architectural);
+    Check("a bearing is left as it is, and MTEXT formatting is taken out", fLabels[2].Architectural.StartsWith("N 45°12'30\" E\n") && fLabels[2].Architectural.EndsWith(F(10.5)), fLabels[2].Architectural);
+    Check("a turned label keeps its turn", Math.Abs(fLabels[1].Rotation - 90) < 1e-9);
+    Check("a metric drawing's figures are metres", mLabels[1].Architectural == "FF " + F(100.25 / 0.3048), mLabels[1].Architectural);
+    Check("on a metric project the labels are left alone", CivilLabels.Architectural("125.43'", 1, Architecture4D.Core.Units.UnitSystem.Metric) == "125.43'");
+    Check("stations and plain numbers are left alone", CivilLabels.Architectural("STA 1+25.50  SLOPE 2.00%", 1, Architecture4D.Core.Units.UnitSystem.Imperial) == "STA 1+25.50  SLOPE 2.00%");
+
+    // read from a single-file drawing, through the link
+    var site2 = Tmp("site-lines.cs4d");
+    File.Delete(site2);
+    using (var zip = System.IO.Compression.ZipFile.Open(site2, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+            w.Write("{ \"Format\": \"CivilSurvey4D.Drawing\", \"Version\": 1 }");
+        using (var w = new StreamWriter(zip.CreateEntry("drawing.dxf").Open())) w.Write(Dxf(2));
+    }
+    var withLines = CivilSurveyReader.Read(site2);
+    Check("a linked drawing brings its linework and labels", withLines.Linework.Count == 2 && withLines.Labels.Count == 3);
+    Check("  and says what units it read them in", withLines.Notes.Any(n => n.Contains("feet") && n.Contains("2 lines, 3 labels") && n.Contains("1 blocks")), string.Join(" | ", withLines.Notes));
+
+    // alignment: the model lands where the drawing says
+    var ap = Project.CreateNew("Align");
+    var truth = new ProjectLocation { SurveyPointOfOrigin = new Vec3(5020, 8015, 100), AngleToNorth = 12.5 };
+    var m1 = new Vec2(0, 0); var m2 = new Vec2(40, 0);
+    var s1 = truth.ToSurvey(m1.At(0)).XY; var s2 = truth.ToSurvey(m2.At(0)).XY;
+    var fit = LinkAlignment.Solve(s1, s2, m1, m2, 100);
+    Near("two point pairs give the survey point", (fit.SurveyPointOfOrigin - truth.SurveyPointOfOrigin).Length, 0, 1e-9);
+    Near("  and the angle to north", fit.AngleToNorth, 12.5, 1e-9);
+    Check("  with the distances agreeing", fit.UnitsHint == null && Math.Abs(fit.Ratio - 1) < 1e-12);
+    var inchFit = LinkAlignment.Solve(s1 / 12, s2 / 12, m1, m2, 100);
+    Check("a drawing read in the wrong units is caught, not stretched to fit", inchFit.UnitsHint != null && inchFit.UnitsHint.Contains("1/12") && inchFit.UnitsHint.Contains("Feet"), inchFit.UnitsHint ?? "");
+    Check("  and twelve the other way", LinkAlignment.Solve(s1 * 12, s2 * 12, m1, m2, 100).UnitsHint!.Contains("Inches"));
+    var alink = new CivilLink { Path = "site.cs4d" };
+    ap.Location = new ProjectLocation { SurveyPointOfOrigin = fit.SurveyPointOfOrigin, AngleToNorth = fit.AngleToNorth };
+    Near("after aligning, the civil point lands on the model point", (CivilOverlay.ToModel(ap, alink, s2.At(0)).XY - m2).Length, 0, 1e-9);
+    var lone = new CivilData();
+    lone.Linework.Add(new CivilLine("C-PROP", "#FF0000", new[] { new Vec3(5000, 8000, 0), new Vec3(5100, 8000, 0) }, false));
+    var house = new Box3(new Vec3(-5, -5, 0), new Vec3(45, 35, 30));
+    Check("aligned, the drawing is on the building", LinkAlignment.Check(ap, alink, lone, house) == null);
+    Check("not aligned, it is a mile off and says how to fix it", LinkAlignment.Check(Project.CreateNew("Raw"), alink, lone, house) is { } off && off.Contains("ALIGNCIVIL"));
+    var labs = CivilOverlay.Labels(ap, alink, new CivilData { }, 4);
+    var ld = new CivilData(); ld.Labels.AddRange(fLabels);
+    var placed = CivilOverlay.Labels(ap, alink, ld, 4);
+    Near("labels are drawn at 3/32\" on the plan's scale", placed[0].Height, 3.0 / 32 * 4, 1e-12);
+    Check("  architectural by default, the civil text when asked", placed[0].Text == F(125.43) && CivilOverlay.Labels(ap, new CivilLink { Path = "x", ArchitecturalLabels = false }, ld, 4)[0].Text == "125.43'");
+    Near("  turned with the site", placed[1].Rotation, 90 - 12.5, 1e-9);
+    Check("linework can be hidden on its own", CivilOverlay.Plan(ap, new CivilLink { Path = "x", ShowLinework = false }, lone).Count == 0 && CivilOverlay.Plan(ap, alink, lone).Count == 1);
+}
+
 static Mesh BoxMesh(Vec3 min, Vec3 max)
 {
     var m = new Mesh();

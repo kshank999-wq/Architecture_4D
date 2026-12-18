@@ -87,8 +87,22 @@ The sample house, exported to glTF and viewed in three.js:
 - **Link CAD (Civil Survey 4D).** The two programs link each other's files the way AutoCAD XRefs
   do; they share no code. Both work in the same survey coordinates, through the project's survey
   point. The Link CAD menu (Collaborate tab) does the following:
-  - links the civil drawing of the same site. It is read only and checksummed, and its terrain,
-    pipes, structures and survey points show in plan and 3D;
+  - links the civil drawing of the same site. It is read only and checksummed. Its lot lines,
+    curbs and other linework, its labels, its terrain, pipes, structures and survey points show
+    on the site plan (the lowest storey) and in 3D;
+  - **converts the units.** The drawing's own units (`$INSUNITS`) are believed. Civil feet are
+    read as feet, so one civil foot is 12 architectural inches; the ×12 is done by reading feet
+    as feet. A drawing in inches is divided by 12, and metres and US survey feet are converted.
+    The units can be set on the link (CIVILUNITS);
+  - **converts the labels to architectural.** Decimal feet and elevations become feet and inches
+    (`125.43'` → `125'-5 3/16"`, `FF 100.25` → `FF 100'-3"`). They are drawn at 3/32" on the
+    plan's scale, the size of this program's own notes; bearings and stations are left alone;
+  - **aligns the site.** ALIGNCIVIL takes two corners on the civil drawing and the model points
+    that belong there, and sets the project's survey point and angle to north. Civil Survey 4D
+    reads the same survey point. The fit only moves and turns. If the distances disagree, it
+    names the units that are wrong (for example, a foot drawing read as inches is 12 times too
+    small) instead of stretching. A drawing that lands far from the building is reported when it
+    is linked;
   - turns each link on or off. A link that is off is not drawn and not clash checked;
   - reloads and unlinks drawings, and publishes this project for Civil.
 

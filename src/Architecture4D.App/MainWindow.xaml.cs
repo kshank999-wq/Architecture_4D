@@ -111,6 +111,7 @@ public partial class MainWindow : Window
         _clashWatch = _doc.Project.Issues.Count > 0;
         Plan.ClashMarks = ClashMarks;
         Plan.Underlay = CivilUnderlay;
+        Plan.UnderlayLabels = CivilUnderlayLabels;
         _levelId = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id;
         LoadLinks();
         Plan.Selection.Clear();
@@ -121,6 +122,9 @@ public partial class MainWindow : Window
     private void OnChanged(ChangeSet cs)
     {
         _doc.RegenerateAll();
+        // undo replaces the project's objects: keep the loaded civil drawings with the live links
+        for (int i = 0; i < _civil.Count; i++)
+            if (_doc.Project.CivilLinks.FirstOrDefault(l => l.Id == _civil[i].link.Id) is { } live) _civil[i] = (live, _civil[i].data);
         CheckAfterEdit(cs);
         Plan.Selection.RemoveWhere(id => _doc.Project.Elements.All(e => e.Id != id));
         RefreshAll();
@@ -193,7 +197,7 @@ public partial class MainWindow : Window
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
         "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG", "ELEVATIONS", "PLACEELEVATION", "SECTION",
-        "LINKCAD", "LINKCIVIL", "REFRESHCIVIL", "UNLINKCIVIL", "CIVILVIS", "PUBLISHCIVIL", "CLASH", "ISSUES", "AUDIT", "COMMANDS", "ABOUT",
+        "LINKCAD", "LINKCIVIL", "ALIGNCIVIL", "CIVILUNITS", "REFRESHCIVIL", "UNLINKCIVIL", "CIVILVIS", "PUBLISHCIVIL", "CLASH", "ISSUES", "AUDIT", "COMMANDS", "ABOUT",
     };
 
     private void Run(string cmd, string[] args)
@@ -349,6 +353,8 @@ public partial class MainWindow : Window
                     break;
 
                 case "LINKCAD": ShowLinkCadMenu(); break;
+                case "ALIGNCIVIL": StartAlignCivil(); break;
+                case "CIVILUNITS": CivilUnits(args); break;
                 case "LINKCIVIL": LinkCivil(); break;
                 case "UNLINKCIVIL": UnlinkCivil(args.Length > 0 ? string.Join(' ', args) : null); break;
                 case "CIVILVIS": ToggleCivil(args.Length > 0 ? string.Join(' ', args) : null); break;
@@ -481,7 +487,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (AnnotateClick(m) || RoofClick(m)) return;
+        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m)) return;
         var lvl = CurrentLevel;
         var picks = Plan.Picks;
         switch (_tool)

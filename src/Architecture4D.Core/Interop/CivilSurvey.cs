@@ -61,6 +61,13 @@ public sealed class CivilLink
         catch (ArgumentException) { RelativePath = null; }
     }
 
+    /// <summary>The units the drawing's linework is read in; Auto believes the drawing.</summary>
+    public LinkUnits Units { get; set; } = LinkUnits.Auto;
+    /// <summary>Show the drawing's labels as an architect reads them (decimal feet in feet and inches).</summary>
+    public bool ArchitecturalLabels { get; set; } = true;
+    /// <summary>Show the drawing's linework and labels in plan (its surfaces, solids and points show regardless).</summary>
+    public bool ShowLinework { get; set; } = true;
+
     /// <summary>True if the drawing on disk is not the one last read (cheap enough to ask on every file event).</summary>
     public bool HasChanged() => File.Exists(CompanionPath) && CivilSurveyReader.Checksum(CompanionPath) != Checksum;
 }
@@ -91,6 +98,11 @@ public sealed class CivilData
     public List<(string name, Mesh mesh, string color)> Solids { get; } = new();
     public string Checksum { get; init; } = "";
     public List<string> Notes { get; } = new();
+    /// <summary>The drawing's lines and labels from its DXF, in survey feet.</summary>
+    public List<CivilLine> Linework { get; } = new();
+    public List<CivilLabel> Labels { get; } = new();
+    /// <summary>Feet per drawing unit the linework was read with (1 for a foot drawing).</summary>
+    public double FeetPerUnit { get; set; } = 1;
 }
 
 public sealed class CivilSurface
@@ -161,7 +173,7 @@ public static class CivilSurveyReader
         return f.Read(head) == 4 && head[0] == (byte)'P' && head[1] == (byte)'K' && head[2] == 3 && head[3] == 4;
     }
 
-    public static CivilData Read(string companionPath)
+    public static CivilData Read(string companionPath, LinkUnits units = LinkUnits.Auto, Units.UnitSystem labels = Units.UnitSystem.Imperial)
     {
         var json = ReadDataJson(companionPath);
         var doc = JsonSerializer.Deserialize<DocDto>(json, Options) ?? throw new InvalidDataException("not a Civil Survey 4D companion file");
@@ -208,17 +220,35 @@ public static class CivilSurveyReader
             }
             data.Solids.Add((so.Name, m, so.ColorHex));
         }
+
+        // the drawing's linework and labels, from its DXF
+        try
+        {
+            if (CivilDxf.ReadText(companionPath) is { } dxf)
+            {
+                var d = CivilDxf.Parse(dxf);
+                var (lines, labelList, f, note) = CivilDxf.ToSurvey(d, units, doc.Units ?? "Feet", labels);
+                data.Linework.AddRange(lines);
+                data.Labels.AddRange(labelList);
+                data.FeetPerUnit = f;
+                data.Notes.Add($"{note}: {lines.Count} lines, {labelList.Count} labels" + (d.Skipped > 0 ? $", {d.Skipped} blocks, hatches and dimensions not shown" : ""));
+            }
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or FormatException)
+        {
+            data.Notes.Add("the drawing's linework was not read: " + e.Message);
+        }
         return data;
     }
 
     /// <summary>Re-reads a link if the civil file changed. Returns null (and leaves the link alone) when nothing changed.</summary>
-    public static CivilData? Refresh(CivilLink link)
+    public static CivilData? Refresh(CivilLink link, Units.UnitSystem labels = Units.UnitSystem.Imperial)
     {
         var path = link.CompanionPath;
         if (!File.Exists(path)) throw new FileNotFoundException("the linked Civil Survey 4D companion file is missing", path);
         var sum = Checksum(path);
         if (sum == link.Checksum) return null;
-        var data = Read(path);
+        var data = Read(path, link.Units, labels);
         link.Checksum = sum;
         link.LastRead = DateTime.UtcNow;
         return data;

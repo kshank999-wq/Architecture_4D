@@ -399,9 +399,33 @@ public partial class MainWindow
         await Step("LINKCAD: link the site drawing", () =>
         {
             File.WriteAllText(site, SmokeSite(97));
+            File.WriteAllText(Path.ChangeExtension(site, ".dxf"), SmokeSiteDxf());
             LinkCivil(site);
             if (_civil.Count == 0 || _civil[0].data.Solids.Count == 0) throw new InvalidOperationException("the site drawing was not read");
             ViewTabs.SelectedIndex = 0;
+            Plan.ZoomExtents();
+        });
+        await Step("the site plan: civil linework and architectural labels", () =>
+        {
+            var d = _civil[0].data;
+            if (d.Linework.Count == 0 || d.Labels.Count == 0) throw new InvalidOperationException("no linework read: " + string.Join("; ", d.Notes));
+            if (!d.Labels.Any(l => l.Architectural.Contains("'-"))) throw new InvalidOperationException("labels not converted: " + string.Join(", ", d.Labels.Select(l => l.Architectural)));
+            Plan.ZoomExtents();
+        });
+        await Step("ALIGNCIVIL from two corners of the building pad", () =>
+        {
+            // knock the survey point off, as a project linked before it was set would be
+            _doc.Edit("survey point off", q => { q.Location.SurveyPointOfOrigin = new Core.Geometry.Vec3(5006, 9995, 100); q.Location.AngleToNorth = 2; });
+            StartAlignCivil();
+            var p = _doc.Project; var link = _civil[0].link;
+            Core.Geometry.Vec2 OnCivil(double e, double n) => Core.Interop.CivilOverlay.ToModel(p, link, new Core.Geometry.Vec3(e, n, 0)).XY;
+            AlignCivilClick(OnCivil(5000, 10000));
+            AlignCivilClick(new Core.Geometry.Vec2(0, 0));
+            AlignCivilClick(OnCivil(5040, 10000));
+            AlignCivilClick(new Core.Geometry.Vec2(40, 0));
+            var loc = _doc.Project.Location;
+            if ((loc.SurveyPointOfOrigin - new Core.Geometry.Vec3(5000, 10000, 100)).Length > 1e-6 || Math.Abs(loc.AngleToNorth) > 1e-6)
+                throw new InvalidOperationException($"aligned to {loc.SurveyPointOfOrigin} at {loc.AngleToNorth}°");
             Plan.ZoomExtents();
         });
         await Step("LINKCAD menu", () => Run("LINKCAD", none), shot: false);
@@ -483,6 +507,30 @@ public partial class MainWindow
             Solids = new[] { new { Name = "Water service 4\"", ColorHex = "#3A8FD0", MeshPositions = pos, MeshIndices = idx } },
             PointClouds = Array.Empty<object>(),
         });
+    }
+
+    /// <summary>The site's linework as Civil Survey 4D writes it: survey easting and northing, in feet ($INSUNITS 2).</summary>
+    private static string SmokeSiteDxf()
+    {
+        var o = new List<string> { "0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "2", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES" };
+        void Poly(string layer, int color, bool closed, params (double e, double n)[] pts)
+        {
+            o.AddRange(new[] { "0", "LWPOLYLINE", "8", layer, "62", color.ToString(), "90", pts.Length.ToString(), "70", closed ? "1" : "0" });
+            foreach (var (e, n) in pts) o.AddRange(new[] { "10", e.ToString(System.Globalization.CultureInfo.InvariantCulture), "20", n.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+        }
+        void Text(double e, double n, double rot, string t) =>
+            o.AddRange(new[] { "0", "TEXT", "8", "C-ANNO", "10", e.ToString(System.Globalization.CultureInfo.InvariantCulture), "20", n.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                               "40", "2", "50", rot.ToString(System.Globalization.CultureInfo.InvariantCulture), "1", t });
+        Poly("C-PROP", 1, true, (4980, 9965), (5060, 9965), (5060, 10050), (4980, 10050));    // the lot
+        Poly("C-CURB", 3, false, (4970, 9958), (5070, 9958));                                  // the curb
+        Poly("A-BLDG-A4D", 6, true, (5000, 10000), (5040, 10000), (5040, 10030), (5000, 10030)); // the building pad
+        Poly("C-WALK", 8, false, (5012, 9958), (5012, 9993));                                  // the front walk
+        Text(5015, 9966.5, 0, "80.00'");
+        Text(5061.5, 10000, 90, "85.00'");
+        Text(5025, 10033, 0, "FF 100.50");
+        Text(4982, 10045, 0, "N 00°00'00\" E");
+        o.AddRange(new[] { "0", "ENDSEC", "0", "EOF" });
+        return string.Join("\n", o);
     }
 
     private void CloseMenus() { if (_linkMenu != null) _linkMenu.IsOpen = false; }

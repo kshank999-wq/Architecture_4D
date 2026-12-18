@@ -59,6 +59,9 @@ public sealed class PlanView : FrameworkElement
 
     /// <summary>Linked drawings (Link CAD), drawn under the building in their own colours.</summary>
     public Func<IEnumerable<Core.Interop.CivilPlanLine>>? Underlay { get; set; }
+    /// <summary>Linked drawings' labels, at their own turn and an architectural paper height.</summary>
+    public Func<IEnumerable<Core.Interop.CivilOverlay.PlanLabel>>? UnderlayLabels { get; set; }
+    private readonly Dictionary<string, Brush> _underlayBrushes = new();
     private readonly Dictionary<string, Pen> _underlayPens = new();
 
     /// <summary>Clash marks for a level (CLASH-01): where, the issue number, how bad.</summary>
@@ -359,6 +362,23 @@ public sealed class PlanView : FrameworkElement
                     _underlayPens[l.Color] = up = FrozenPen(Color.FromArgb(0xB0, c.R, c.G, c.B), 1.0);
                 }
                 dc.DrawGeometry(null, up, Poly(l.Points, l.Closed));
+            }
+        if (UnderlayLabels?.Invoke() is { } labels)
+            foreach (var t in labels)
+            {
+                double px = t.Height * _scale;
+                if (px < 4) continue; // too small to read at this zoom
+                if (!_underlayBrushes.TryGetValue(t.Color, out var tb))
+                {
+                    var c = (Color)ColorConverter.ConvertFromString(t.Color.Length == 7 || t.Color.Length == 9 ? t.Color : "#A8B4C0");
+                    _underlayBrushes[t.Color] = tb = Frozen(new SolidColorBrush(Color.FromArgb(0xD0, c.R, c.G, c.B)));
+                }
+                var ft = new FormattedText(t.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, px, tb,
+                                           VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                var at = ToScreen(t.At);
+                dc.PushTransform(new RotateTransform(-t.Rotation, at.X, at.Y));
+                dc.DrawText(ft, new Point(at.X, at.Y - ft.Height));
+                dc.Pop();
             }
 
         foreach (var (e, g) in _doc.All())
