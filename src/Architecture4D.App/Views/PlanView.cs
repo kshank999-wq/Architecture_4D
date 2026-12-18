@@ -170,6 +170,8 @@ public sealed class PlanView : FrameworkElement
         if (_doc == null || ActualWidth < 10) return;
         var pts = _doc.All().Where(x => x.element.LevelId == _levelId)
             .SelectMany(x => x.geometry.Plan.SelectMany(c => c.Points)).ToList();
+        // the linked site, where it is drawn, is part of the extents: lot lines frame a site plan
+        if (Underlay?.Invoke() is { } site) pts.AddRange(site.Where(l => l.Points.Count > 2 || l.Closed).SelectMany(l => l.Points));
         if (pts.Count == 0) pts = new() { new Vec2(0, 0), new Vec2(40, 30) };
         double x0 = pts.Min(p => p.X), x1 = pts.Max(p => p.X), y0 = pts.Min(p => p.Y), y1 = pts.Max(p => p.Y);
         double w = Math.Max(x1 - x0, 1), h = Math.Max(y1 - y0, 1);
