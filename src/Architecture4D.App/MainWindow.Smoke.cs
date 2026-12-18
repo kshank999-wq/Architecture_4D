@@ -1,0 +1,578 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Architecture4D.App.Views;
+using Architecture4D.Core.Geometry;
+using Architecture4D.Core.Model;
+
+namespace Architecture4D.App;
+
+/// <summary>
+/// The run-time smoke test (QA-01): <c>Architecture4D.exe --smoke &lt;folder&gt;</c> opens the sample
+/// house in the real window and goes through the views, ribbon tabs, the main commands and the
+/// creator windows, saving a screenshot after each step and a report. Any exception, whether thrown
+/// by a step or reaching the dispatcher, fails the run; the exit code is the number of failures.
+/// CI runs it on Windows so that what only shows up at run time (XAML, resources, layout, startup)
+/// is caught without a person at the machine.
+/// </summary>
+public partial class MainWindow
+{
+    internal static string? SmokeFolder { get; set; }
+    private readonly List<string> _smokeReport = new();
+    private int _smokeFailures;
+    private int _smokeShot;
+
+    /// <summary>Called by the App when an exception reaches the dispatcher during a smoke run.</summary>
+    internal void SmokeUnhandled(Exception e)
+    {
+        _smokeFailures++;
+        _smokeReport.Add($"FAIL unhandled: {e}");
+    }
+
+    private void StartSmoke()
+    {
+        if (SmokeFolder == null) return;
+        Directory.CreateDirectory(SmokeFolder);
+        Width = 1600; Height = 1000; WindowState = WindowState.Normal;
+        Left = 0; Top = 0;
+        // a run that hangs (a modal dialog nobody can answer) still finishes and says so
+        var watchdog = new DispatcherTimer { Interval = TimeSpan.FromMinutes(4) };
+        watchdog.Tick += (_, _) =>
+        {
+            _smokeFailures++;
+            _smokeReport.Add("FAIL the run did not finish in 4 minutes (a modal dialog?)");
+            FinishSmoke();
+        };
+        watchdog.Start();
+        Dispatcher.BeginInvoke(async () =>
+        {
+            try { await RunSmoke(); }
+            catch (Exception e) { _smokeFailures++; _smokeReport.Add($"FAIL the run stopped: {e}"); }
+            FinishSmoke();
+        }, DispatcherPriority.ApplicationIdle);
+    }
+
+    private async Task Idle()
+    {
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+    }
+
+    private async Task Step(string name, Action action, bool shot = true)
+    {
+        int logBefore = History.Text.Length;
+        try
+        {
+            action();
+            await Idle();
+            var said = History.Text[Math.Min(logBefore, History.Text.Length)..].Trim();
+            _smokeReport.Add($"ok   {name}" + (said.Length > 0 ? $"\n       {said.Replace("\n", "\n       ")}" : ""));
+        }
+        catch (Exception e)
+        {
+            _smokeFailures++;
+            _smokeReport.Add($"FAIL {name}: {e}");
+        }
+        if (shot) Shot(this, name);
+    }
+
+    private void Shot(Window w, string name)
+    {
+        try
+        {
+            w.UpdateLayout();
+            double scale = VisualTreeHelper.GetDpi(w).DpiScaleX;
+            var content = (FrameworkElement)w.Content;
+            int pw = (int)Math.Ceiling(content.ActualWidth * scale), ph = (int)Math.Ceiling(content.ActualHeight * scale);
+            if (pw < 10 || ph < 10) { _smokeReport.Add($"     ({name}: nothing to capture, {pw}x{ph})"); return; }
+            var bmp = new RenderTargetBitmap(pw, ph, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            // paint the window background first: the content may be transparent where nothing is drawn
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                dc.DrawRectangle(w.Background ?? Brushes.White, null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+                dc.DrawRectangle(new VisualBrush(content), null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+            }
+            bmp.Render(dv);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            var file = Path.Combine(SmokeFolder!, $"{++_smokeShot:00}-{Safe(name)}.png");
+            using var fs = File.Create(file);
+            enc.Save(fs);
+        }
+        catch (Exception e)
+        {
+            _smokeFailures++;
+            _smokeReport.Add($"FAIL screenshot {name}: {e.Message}");
+        }
+    }
+
+    private static string Safe(string s) => new string(s.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
+
+    /// <summary>Opens a window that is normally modal, without blocking, captures it and closes it.</summary>
+    private async Task Dialog(string name, Func<Window> make)
+    {
+        Window? w = null;
+        try
+        {
+            w = make();
+            w.Show();
+            await Idle();
+            Shot(w, name);
+            _smokeReport.Add($"ok   {name}");
+        }
+        catch (Exception e)
+        {
+            _smokeFailures++;
+            _smokeReport.Add($"FAIL {name}: {e}");
+        }
+        finally
+        {
+            try { w?.Close(); } catch (Exception e) { _smokeFailures++; _smokeReport.Add($"FAIL closing {name}: {e.Message}"); }
+            await Idle();
+        }
+    }
+
+    private async Task RunSmoke()
+    {
+        var none = Array.Empty<string>();
+        await Step("startup: sample house in plan", () => { Plan.ZoomExtents(); });
+
+        // the ribbon: every tab draws its icons
+        foreach (var tab in Ribbon.Items.OfType<TabItem>().ToList())
+            await Step($"ribbon tab {tab.Header?.ToString()?.Replace("_", "")}", () => Ribbon.SelectedItem = tab);
+        Ribbon.SelectedIndex = 1;
+
+        // selection: properties, grips and temporary dimensions
+        var wall = _doc.Project.Elements.OfType<Wall>().First(w => w.LevelId == _levelId);
+        await Step("select a wall", () => { Plan.Selection.Clear(); Plan.Selection.Add(wall.Id); ShowProperties(); Plan.InvalidateVisual(); });
+        var door = _doc.Project.Elements.OfType<FamilyInstance>().First(f => f.HostId != null);
+        await Step("select a door", () => { Plan.Selection.Clear(); Plan.Selection.Add(door.Id); ShowProperties(); Plan.InvalidateVisual(); });
+        var room = _doc.Project.Elements.OfType<Room>().First();
+        await Step("select a room", () => { Plan.Selection.Clear(); Plan.Selection.Add(room.Id); ShowProperties(); Plan.InvalidateVisual(); });
+
+        // modify tools start and cancel
+        foreach (var cmd in new[] { "MOVE", "COPY", "ROTATE", "MIRROR", "ARRAY" })
+            await Step($"{cmd} starts and cancels", () =>
+            {
+                Plan.Selection.Clear(); Plan.Selection.Add(wall.Id);
+                Run(cmd, none);
+                if (_tool != cmd) throw new InvalidOperationException($"{cmd} did not start (tool is {_tool ?? "none"})");
+                EndTool();
+            }, shot: cmd == "MOVE");
+        // a real edit through the same path the mouse takes, then undo and redo
+        await Step("move a wall 2' and undo", () =>
+        {
+            var before = _doc.Project.Find<Wall>(wall.Id)!.Start;
+            _doc.Edit("move", p => Core.Editing.Modify.Move(p, new[] { wall.Id }, new Core.Geometry.Vec2(2, 0)));
+            if (_doc.Project.Find<Wall>(wall.Id)!.Start.DistanceTo(before) < 1.9) throw new InvalidOperationException("the wall did not move");
+            Run("UNDO", none);
+            if (_doc.Project.Find<Wall>(wall.Id)!.Start.DistanceTo(before) > 1e-9) throw new InvalidOperationException("undo did not put it back");
+            Run("REDO", none); Run("UNDO", none);
+        });
+        foreach (var cmd in new[] { "WALL", "DOOR", "WINDOW", "FLOOR", "ROOF", "ROOM", "ROOMRECT", "GRID", "STAIR", "CASEWORK", "LIGHT", "FURNITURE" })
+            await Step($"{cmd} tool starts", () =>
+            {
+                Select(null);
+                Run(cmd, none);
+                if (_tool != cmd) throw new InvalidOperationException($"{cmd} did not start");
+                EndTool();
+            }, shot: cmd == "WALL");
+
+        // views
+        await Step("3D view", () => Run("3D", none));
+        await Step("zoom extents in 3D", () => Run("ZOOMEXT", none));
+        await Step("back to plan", () => Run("PLAN", none), shot: false);
+        await Step("level 2 plan", () =>
+        {
+            LevelBox.SelectedIndex = Math.Min(1, LevelBox.Items.Count - 1);
+            Plan.ZoomExtents();
+        });
+        LevelBox.SelectedIndex = 0;
+
+        // rooms and roofs from walls
+        await Step("ROOMS on level 1", () => Run("ROOMS", none), shot: false);
+        await Step("ROOFWALLS", () => Run("ROOFWALLS", new[] { "hip" }), shot: false);
+        await Step("3D with the new roof", () => { Run("3D", none); Run("ZOOMEXT", none); });
+        var newRoof = _doc.Project.Elements.OfType<Roof>().LastOrDefault();
+        if (newRoof != null)
+        {
+            var rf = newRoof;
+            int longest = Enumerable.Range(0, rf.Footprint.Count).OrderByDescending(i => rf.Footprint[i].DistanceTo(rf.Footprint[(i + 1) % rf.Footprint.Count])).First();
+            int shortest = Enumerable.Range(0, rf.Footprint.Count).OrderBy(i => rf.Footprint[i].DistanceTo(rf.Footprint[(i + 1) % rf.Footprint.Count])).First();
+            Vec2 Mid(int i) => (rf.Footprint[i] + rf.Footprint[(i + 1) % rf.Footprint.Count]) / 2;
+            await Step("ROOFEDGE makes a gable", () =>
+            {
+                Select(rf.Id);
+                Run("ROOFEDGE", none);
+                OnPlanClick(Mid(shortest), MouseButton.Left, ModifierKeys.None);
+                if (!((Roof)_doc.Project.Find(rf.Id)!).EdgeAt(shortest).Gable) throw new InvalidOperationException("the edge did not become a gable");
+                EndTool();
+            }, shot: false);
+            await Step("COURTYARD in the middle", () =>
+            {
+                var c = Polygon.Centroid(rf.Footprint);
+                Select(rf.Id);
+                Run("COURTYARD", none);
+                OnPlanClick(c - new Vec2(2.5, 2.5), MouseButton.Left, ModifierKeys.None);
+                OnPlanClick(c + new Vec2(2.5, 2.5), MouseButton.Left, ModifierKeys.None);
+                if (((Roof)_doc.Project.Find(rf.Id)!).Holes.Count != 1) throw new InvalidOperationException("no courtyard was cut");
+                Run("3D", none); Run("ZOOMEXT", none);
+            });
+            await Step("undo the courtyard", () => { Run("UNDO", none); Run("PLAN", none); }, shot: false);
+            await Step("DORMER on the long side", () =>
+            {
+                _doc.Edit("steeper roof", p => p.Find<Roof>(rf.Id)!.Pitch = 12);
+                var inward = Core.Editing.Modify.Outward(rf.Footprint, longest) * -1;
+                Select(rf.Id);
+                Run("DORMER", none);
+                OnPlanClick(Mid(longest) + inward * 3, MouseButton.Left, ModifierKeys.None);
+                EndTool();
+                if (((Roof)_doc.Project.Find(rf.Id)!).Dormers.Count != 1) throw new InvalidOperationException("no dormer was added");
+            }, shot: false);
+            await Step("roof properties", () => { Run("PLAN", none); Select(rf.Id); });
+            await Step("3D with a gable and a dormer", () => { Select(null); Run("3D", none); Run("ZOOMEXT", none); });
+        }
+        await Step("undo the roof", () =>
+        {
+            for (int i = 0; i < 8 && newRoof != null && _doc.Project.Find(newRoof.Id) != null; i++) Run("UNDO", none);
+            Run("PLAN", none);
+        }, shot: false);
+
+        // annotation: dimensions, notes and tags, drawn in plan and then on the sheets
+        {
+            var p = _doc.Project;
+            var horiz = p.Elements.OfType<Wall>().Where(w => w.LevelId == _levelId && Math.Abs(w.Start.Y - w.End.Y) < 1e-6 && w.Length > 10).OrderBy(w => w.Start.Y).ToList();
+            var (south, north) = (horiz.First(), horiz.Last());
+            Core.Geometry.Vec2 Mid(Wall w, int face) { var l = Core.Annotation.Annotator.WallLines(p, w); var s = face < 0 ? l.exterior : face > 0 ? l.interior : l.center; return (s.A + s.B) / 2; }
+            void Click(Core.Geometry.Vec2 m, MouseButton b = MouseButton.Left) => OnPlanClick(m, b, ModifierKeys.None);
+            int dims = p.Annotations.Dimensions.Count;
+            await Step("DIM between two walls", () =>
+            {
+                Run("DIM", none);
+                Click(Mid(south, -1)); Click(Mid(north, -1));
+                Click(default, MouseButton.Right); // on to placing the line
+                if (!_dimPlacing) throw new InvalidOperationException("right-click did not go on to placing the line");
+                _cursor = Mid(south, 0) + new Core.Geometry.Vec2(Math.Max(south.Start.X, south.End.X) - Mid(south, 0).X + 6, 0);
+                UpdateGhost();
+                Plan.InvalidateVisual();
+            });
+            await Step("place the dimension", () =>
+            {
+                Click(_cursor);
+                if (_doc.Project.Annotations.Dimensions.Count != dims + 1) throw new InvalidOperationException("no dimension was added");
+                var v = Core.Annotation.Annotator.Values(_doc.Project, _doc.Project.Annotations.Dimensions.Last()).Single();
+                if (v < 5) throw new InvalidOperationException($"the dimension measured {v}'");
+                EndTool();
+            });
+            var hosted = p.Elements.OfType<FamilyInstance>().Where(f => f.HostId == south.Id).ToList();
+            await Step("a chain along the south wall", () =>
+            {
+                Run("DIM", none);
+                var ends = new[] { south.Start, south.End }.OrderBy(q => q.X).ToList();
+                Click(ends[0]);
+                foreach (var h in hosted) Click(Core.Annotation.Annotator.InstancePoint(_doc.Project, h));
+                Click(ends[1]);
+                DimPlace();
+                Click(new Core.Geometry.Vec2(ends[0].X, ends[0].Y - 5));
+                if (_doc.Project.Annotations.Dimensions.Last().Refs.Count != hosted.Count + 2) throw new InvalidOperationException("the chain lost points");
+                EndTool();
+            });
+            await Step("TEXT note", () =>
+            {
+                Run("TEXT", new[] { "VERIFY", "IN", "FIELD" });
+                Click(Mid(north, 1) + new Core.Geometry.Vec2(-4, -3));
+                if (_doc.Project.Annotations.Notes.LastOrDefault()?.Text != "VERIFY IN FIELD") throw new InvalidOperationException("no note");
+            });
+            await Step("LEADER note", () =>
+            {
+                Run("LEADER", none);
+                Click(Mid(north, 1));
+                Click(Mid(north, 1) + new Core.Geometry.Vec2(5, -5));
+                if (_doc.Project.Annotations.Notes.Last().Leader == null) throw new InvalidOperationException("the note has no leader");
+            });
+            await Step("TAG a door", () =>
+            {
+                var d0 = hosted.FirstOrDefault(h => h.Category == Category.Doors) ?? hosted.First();
+                Run("TAG", none);
+                // the tag tool picks with the mouse; aim at the middle of the door's swing
+                var g = _doc.Geometry(d0);
+                var c = g.Plan.FirstOrDefault(x => x.Style == PlanStyle.Swing) ?? g.Plan.First();
+                Click(c.Points[c.Points.Count / 2]);
+                if (_tagElement == null) throw new InvalidOperationException("the tag tool did not pick the door");
+                Click(Core.Annotation.Annotator.InstancePoint(_doc.Project, d0) + new Core.Geometry.Vec2(2, 4));
+                if (_doc.Project.Annotations.Tags.Count == 0) throw new InvalidOperationException("no tag");
+                EndTool();
+            });
+            await Step("select a dimension", () => Select(_doc.Project.Annotations.Dimensions.First().Id));
+            await Step("delete a note and undo", () =>
+            {
+                var n = _doc.Project.Annotations.Notes.Count;
+                Select(_doc.Project.Annotations.Notes.First().Id);
+                Run("DELETE", none);
+                if (_doc.Project.Annotations.Notes.Count != n - 1) throw new InvalidOperationException("the note was not deleted");
+                Run("UNDO", none);
+                Select(null);
+            }, shot: false);
+        }
+
+        // sheets
+        await Step("empty sheet tab", () => ViewTabs.SelectedItem = SheetTab);
+        await Step("SHEETSET", () => Run("SHEETSET", none));
+        await Step("sheet properties", () =>
+        {
+            var sh = CurrentSheet ?? throw new InvalidOperationException("no sheet open after SHEETSET");
+            if (sh.Viewports.Count == 0) throw new InvalidOperationException("the sheet has no views");
+            SheetPane.Focus();
+            ShowProperties();
+        });
+        await Step("schedule sheet", () =>
+        {
+            var sch = _doc.Project.Sheets.FirstOrDefault(s => s.Number == "A-601") ?? throw new InvalidOperationException("no A-601");
+            OpenSheet(sch.Id);
+        });
+        await Step("elevation sheet", () =>
+        {
+            var el = _doc.Project.Sheets.FirstOrDefault(s => s.Number == "A-201") ?? throw new InvalidOperationException("SHEETSET made no A-201");
+            if (el.Viewports.Count(v => v.Kind == Core.Sheets.ViewportKind.Elevation) != 4) throw new InvalidOperationException("A-201 does not have four elevations");
+            OpenSheet(el.Id);
+        });
+        await Step("select an elevation", () =>
+        {
+            SheetPane.SelectedViewport = CurrentSheet!.Viewports[0].Id;
+            SheetPane.InvalidateVisual();
+            ShowProperties();
+        });
+        await Step("SECTION through the house", () =>
+        {
+            Run("PLAN", none);
+            Run("SECTION", none);
+            var walls = _doc.Project.Elements.OfType<Wall>().Where(w => w.LevelId == _levelId).ToList();
+            double x0 = walls.Min(w => Math.Min(w.Start.X, w.End.X)) - 3, x1 = walls.Max(w => Math.Max(w.Start.X, w.End.X)) + 3;
+            double ym = (walls.Min(w => Math.Min(w.Start.Y, w.End.Y)) + walls.Max(w => Math.Max(w.Start.Y, w.End.Y))) / 2;
+            OnPlanClick(new Core.Geometry.Vec2(x0, ym), MouseButton.Left, ModifierKeys.None);
+            OnPlanClick(new Core.Geometry.Vec2(x1, ym), MouseButton.Left, ModifierKeys.None);
+            if (!_doc.Project.Sheets.Any(s => s.Viewports.Any(v => v.Kind == Core.Sheets.ViewportKind.Section))) throw new InvalidOperationException("no section was made");
+            Plan.ZoomExtents();
+        });
+        await Step("the section sheet", () => OpenSheet(_doc.Project.Sheets.First(s => s.Viewports.Any(v => v.Kind == Core.Sheets.ViewportKind.Section)).Id));
+        await Step("section properties", () =>
+        {
+            SheetPane.SelectedViewport = CurrentSheet!.Viewports.First(v => v.Kind == Core.Sheets.ViewportKind.Section).Id;
+            ShowProperties();
+        }, shot: false);
+        await Step("PLACEVIEW on a new sheet", () => { Run("SHEET", new[] { "A-401" }); Run("PLACEVIEW", none); });
+        var pdf = Path.Combine(SmokeFolder!, "sheets.pdf");
+        await Step("print the sheets to PDF", () =>
+        {
+            var sheets = _doc.Project.Sheets.OrderBy(s => s.Number).ToList();
+            File.WriteAllBytes(pdf, Core.Sheets.PdfWriter.Write(sheets.Select(s => Core.Sheets.SheetRenderer.Render(_doc, s)), _doc.Project.Name));
+        }, shot: false);
+        await Step("back to plan", () => Run("PLAN", none), shot: false);
+
+        // the windows that are normally modal
+        await Dialog("door and window creator", () => DoorWindowCreatorWindow.New(this, _doc));
+        await Dialog("furniture creator", () => new FurnitureCreatorWindow(this, _doc));
+        await Dialog("render window", () => new RenderWindow(this, _doc));
+        await Step("SHOWFRAMING on level 1", () =>
+        {
+            Select(null);
+            Run("PLAN", none);
+            Run("SHOWFRAMING", none);
+            if (!_doc.Project.Elements.OfType<Wall>().Any(w => w.ShowFraming)) throw new InvalidOperationException("no wall shows its framing");
+        });
+        await Step("hide the framing", () => { Run("SHOWFRAMING", none); Run("PLAN", none); }, shot: false);
+        await Step("door schedule window", () => Run("DOORSCHEDULE", none), shot: false);
+        await Step("framing takeoff window", () => Run("FRAMING", none), shot: false);
+        foreach (var w in OwnedWindows.OfType<Window>().ToList())
+        {
+            Shot(w, "schedule " + w.Title);
+            w.Close();
+        }
+
+        // Link CAD: a Civil Survey 4D drawing of the same site, in survey coordinates
+        var site = Path.Combine(SmokeFolder!, "site.cs4d");
+        await Step("LINKCAD: link the site drawing", () =>
+        {
+            File.WriteAllText(site, SmokeSite(97));
+            File.WriteAllText(Path.ChangeExtension(site, ".dxf"), SmokeSiteDxf());
+            LinkCivil(site);
+            if (_civil.Count == 0 || _civil[0].data.Solids.Count == 0) throw new InvalidOperationException("the site drawing was not read");
+            ViewTabs.SelectedIndex = 0;
+            Plan.ZoomExtents();
+        });
+        await Step("the site plan: civil linework and architectural labels", () =>
+        {
+            var d = _civil[0].data;
+            if (d.Linework.Count == 0 || d.Labels.Count == 0) throw new InvalidOperationException("no linework read: " + string.Join("; ", d.Notes));
+            if (!d.Labels.Any(l => l.Architectural.Contains("'-"))) throw new InvalidOperationException("labels not converted: " + string.Join(", ", d.Labels.Select(l => l.Architectural)));
+            if (!d.Labels.Any(l => l.Architectural == "80'-0\"" && l.Text == "80.00'")) throw new InvalidOperationException("the civil dimension was not lettered in feet and inches");
+            Plan.ZoomExtents();
+        });
+        await Step("ALIGNCIVIL from two corners of the building pad", () =>
+        {
+            // knock the survey point off, as a project linked before it was set would be
+            _doc.Edit("survey point off", q => { q.Location.SurveyPointOfOrigin = new Core.Geometry.Vec3(5006, 9995, 100); q.Location.AngleToNorth = 2; });
+            StartAlignCivil();
+            var p = _doc.Project; var link = _civil[0].link;
+            Core.Geometry.Vec2 OnCivil(double e, double n) => Core.Interop.CivilOverlay.ToModel(p, link, new Core.Geometry.Vec3(e, n, 0)).XY;
+            AlignCivilClick(OnCivil(5000, 10000));
+            AlignCivilClick(new Core.Geometry.Vec2(0, 0));
+            AlignCivilClick(OnCivil(5040, 10000));
+            AlignCivilClick(new Core.Geometry.Vec2(40, 0));
+            var loc = _doc.Project.Location;
+            if ((loc.SurveyPointOfOrigin - new Core.Geometry.Vec3(5000, 10000, 100)).Length > 1e-6 || Math.Abs(loc.AngleToNorth) > 1e-6)
+                throw new InvalidOperationException($"aligned to {loc.SurveyPointOfOrigin} at {loc.AngleToNorth}°");
+            Plan.ZoomExtents();
+        });
+        await Step("SITEPLAN: the site plan sheet", () =>
+        {
+            Run("SITEPLAN", none);
+            var sheet = CurrentSheet ?? throw new InvalidOperationException("no sheet opened");
+            if (!sheet.Viewports.Any(v => v.Kind == Core.Sheets.ViewportKind.SitePlan)) throw new InvalidOperationException("the sheet has no site plan");
+            var drawn = Core.Sheets.SheetRenderer.Render(_doc, sheet);
+            if (!drawn.Texts.Any(t => t.Text == "80'-0\"")) throw new InvalidOperationException("the civil dimension is not on the sheet");
+            File.WriteAllBytes(Path.Combine(SmokeFolder!, "site-plan.pdf"), Core.Sheets.PdfWriter.Write(new[] { drawn }, _doc.Project.Name));
+        });
+        await Step("back to the plan", () => Run("PLAN", none), shot: false);
+        var ifcIn = Path.Combine(SmokeFolder!, "round-trip.ifc");
+        await Step("IMPORTIFC: a model from another program", () =>
+        {
+            File.WriteAllText(ifcIn, Core.Export.IfcExporter.Export(new Document(Core.Model.SampleProject.House()), "smoke"));
+            Run("IMPORTIFC", new[] { ifcIn });
+            int n = _doc.Project.Elements.OfType<ImportedElement>().Count();
+            if (n < 50) throw new InvalidOperationException($"only {n} elements imported");
+            var w = _doc.Project.Elements.OfType<ImportedElement>().First(e => e.Category == Category.Walls);
+            Select(w.Id);
+            Run("3D", none);
+        });
+        await Step("undo the import", () => { Run("UNDO", none); Run("PLAN", none); Select(null); if (_doc.Project.Elements.OfType<ImportedElement>().Any()) throw new InvalidOperationException("the import was not undone"); }, shot: false);
+        await Step("LINKCAD menu", () => Run("LINKCAD", none), shot: false);
+        await Step("the site in 3D", () => { CloseMenus(); Run("3D", none); Model3D.ZoomExtents(_doc); });
+        await Step("Civil saves the drawing: the notice", () =>
+        {
+            Run("PLAN", none);
+            File.WriteAllText(site, SmokeSite(97.5));
+            CheckLinks();
+            if (LinkNotice.Visibility != Visibility.Visible) throw new InvalidOperationException("no notice for a changed drawing");
+        });
+        await Step("reload from the notice", () =>
+        {
+            LinkNotice_Click(LinkNotice, new RoutedEventArgs());
+            if (LinkNotice.Visibility == Visibility.Visible) throw new InvalidOperationException("the notice stayed");
+        }, shot: false);
+        await Step("turn the link off", () => { Run("CIVILVIS", none); if (_doc.Project.CivilLinks[0].Visible) throw new InvalidOperationException("still on"); });
+        await Step("and on again", () => Run("CIVILVIS", none), shot: false);
+
+        // clash checks (CLASH-01..03)
+        await Step("CLASH on the sample house", () =>
+        {
+            Select(null);
+            Run("PLAN", none);
+            Run("CLASH", none);
+            if (_issuesWindow == null) throw new InvalidOperationException("CLASH did not open the issue list");
+        }, shot: false);
+        if (_issuesWindow is { } iw) { Shot(iw, "clash issues"); iw.Close(); }
+        await Step("fill the stair well: the edit is checked at once", () =>
+        {
+            _doc.Edit("fill the stair well", p => { foreach (var f in p.Elements.OfType<Floor>()) f.Holes.Clear(); });
+            if (!_liveClashes.Any(c => c.Kind == Core.Clash.ClashKind.Penetration)) throw new InvalidOperationException("the stair through the floor was not reported");
+            _levelId = _doc.Project.Levels.OrderBy(l => l.Elevation).Last(l => l.IsStorey).Id;
+            RefreshAll();
+            Plan.ZoomExtents();
+        });
+        await Step("CLASH records it; the fix cuts a well and rechecks", () =>
+        {
+            Run("CLASH", none);
+            var issue = _doc.Project.Issues.First(i => i.Kind == Core.Clash.ClashKind.Penetration && i.Status != Core.Clash.IssueStatus.Resolved);
+            var finding = Core.Clash.ClashIssues.Finding(_doc, issue, _civil) ?? throw new InvalidOperationException("issue not found again");
+            var fix = Core.Clash.ClashIssues.Alternatives(_doc, finding, _civil).FirstOrDefault() ?? throw new InvalidOperationException("no fix offered");
+            Plan.Ghost.AddRange(Preview(fix));
+            Plan.InvalidateVisual();
+            Core.Clash.ClashIssues.Apply(_doc, fix, _civil, issue: issue);
+            if (_doc.Project.Issues.First(i => i.Id == issue.Id).Status != Core.Clash.IssueStatus.Resolved) throw new InvalidOperationException("the issue stayed open");
+            ShowIssues();
+        }, shot: false);
+        if (_issuesWindow is { } iw2) { Shot(iw2, "clash issues after the fix"); iw2.Close(); }
+        await Step("back to level 1", () => { _levelId = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id; RefreshAll(); Plan.ZoomExtents(); }, shot: false);
+
+        // the command line
+        await Step("typing a command", () =>
+        {
+            CommandLine.Text = "COMMANDS";
+            CommandLine_KeyDown(CommandLine, new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(CommandLine)!, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+            if (!History.Text.Contains("SHEETSET")) throw new InvalidOperationException("COMMANDS did not list the commands");
+        });
+        await Step("the end: plan", () => { Select(null); Plan.ZoomExtents(); });
+    }
+
+    /// <summary>A small site in Civil Survey 4D's .cs4d shape around the sample house: ground shots and a water service.</summary>
+    private static string SmokeSite(double pipeZ)
+    {
+        var points = new List<object>();
+        int n = 1;
+        for (int i = 0; i <= 4; i++)
+            for (int j = 0; j <= 4; j++)
+                points.Add(new { Number = n++, North = 9970 + j * 20.0, East = 4980 + i * 20.0, Elevation = 99.5 + i * 0.1, Raw = "TOPO" });
+        // a 4" water service running north to the front wall at E 5015, in drawing space (E, -N)
+        double x0 = 5014.83, x1 = 5015.17, n0 = 9975, n1 = 10000, z0 = pipeZ, z1 = pipeZ + 0.33;
+        var c = new[] { (x0, n0, z0), (x1, n0, z0), (x1, n1, z0), (x0, n1, z0), (x0, n0, z1), (x1, n0, z1), (x1, n1, z1), (x0, n1, z1) };
+        var pos = c.SelectMany(q => new[] { q.Item1, -q.Item2, q.Item3 }).ToList();
+        var idx = new List<int> { 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7 };
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Version = 1, Application = "Civil Survey 4D", Units = "Imperial", Points = points,
+            Surfaces = new[] { new { Name = "Existing Ground", Kind = "Existing", ColorHex = "#8FBF63", Points = Enumerable.Range(1, 25).ToList(), DataPoints = new List<double>() } },
+            Solids = new[] { new { Name = "Water service 4\"", ColorHex = "#3A8FD0", MeshPositions = pos, MeshIndices = idx } },
+            PointClouds = Array.Empty<object>(),
+            // the lot frontage, dimensioned in Civil (drawing space is easting, minus northing)
+            Annotations = new[] { new { Kind = "AlignedDim", X = new[] { 4980.0, 5060.0, 5020.0 }, Y = new[] { -9965.0, -9965.0, -9961.0 }, Text = "", Rotation = 0.0, ColorHex = "#E8ECF0", Layer = "C-DIMS" } },
+        });
+    }
+
+    /// <summary>The site's linework as Civil Survey 4D writes it: survey easting and northing, in feet ($INSUNITS 2).</summary>
+    private static string SmokeSiteDxf()
+    {
+        var o = new List<string> { "0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "2", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES" };
+        void Poly(string layer, int color, bool closed, params (double e, double n)[] pts)
+        {
+            o.AddRange(new[] { "0", "LWPOLYLINE", "8", layer, "62", color.ToString(), "90", pts.Length.ToString(), "70", closed ? "1" : "0" });
+            foreach (var (e, n) in pts) o.AddRange(new[] { "10", e.ToString(System.Globalization.CultureInfo.InvariantCulture), "20", n.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+        }
+        void Text(double e, double n, double rot, string t) =>
+            o.AddRange(new[] { "0", "TEXT", "8", "C-ANNO", "10", e.ToString(System.Globalization.CultureInfo.InvariantCulture), "20", n.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                               "40", "2", "50", rot.ToString(System.Globalization.CultureInfo.InvariantCulture), "1", t });
+        Poly("C-PROP", 1, true, (4980, 9965), (5060, 9965), (5060, 10050), (4980, 10050));    // the lot
+        Poly("C-CURB", 3, false, (4970, 9958), (5070, 9958));                                  // the curb
+        Poly("A-BLDG-A4D", 6, true, (5000, 10000), (5040, 10000), (5040, 10030), (5000, 10030)); // the building pad
+        Poly("C-WALK", 8, false, (5012, 9958), (5012, 9993));                                  // the front walk
+        Text(5015, 9966.5, 0, "80.00'");
+        Text(5061.5, 10000, 90, "85.00'");
+        Text(5025, 10033, 0, "FF 100.50");
+        Text(4982, 10045, 0, "N 00°00'00\" E");
+        o.AddRange(new[] { "0", "ENDSEC", "0", "EOF" });
+        return string.Join("\n", o);
+    }
+
+    private void CloseMenus() { if (_linkMenu != null) _linkMenu.IsOpen = false; }
+
+    private void FinishSmoke()
+    {
+        var report = new List<string>
+        {
+            $"Architecture 4D smoke run, {DateTime.UtcNow:u}",
+            $"{_smokeReport.Count(l => l.StartsWith("ok"))} ok, {_smokeFailures} failed, {_smokeShot} screenshots",
+            "",
+        };
+        report.AddRange(_smokeReport);
+        report.Add("");
+        report.Add("---- command history ----");
+        report.Add(History.Text);
+        File.WriteAllLines(Path.Combine(SmokeFolder!, "report.txt"), report);
+        Application.Current.Shutdown(_smokeFailures);
+    }
+}

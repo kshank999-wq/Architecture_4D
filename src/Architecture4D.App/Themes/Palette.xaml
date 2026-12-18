@@ -1,0 +1,71 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- ============================================================
+         Architecture 4D — Dark theme palette, shared with Civil Survey 4D
+         (copied from src/VXCivilSurvey.App/Themes/Palette.xaml; keep in step)
+         Tuned to feel familiar to Civil 3D users (dark charcoal
+         chrome, near-black viewport, blue selection accent).
+         ============================================================ -->
+
+    <!-- Core surfaces -->
+    <Color x:Key="ViewportColor">#FF20242B</Color>   <!-- drawing canvas -->
+    <Color x:Key="WindowColor">#FF2B2F35</Color>     <!-- app background -->
+    <Color x:Key="ChromeColor">#FF33383F</Color>     <!-- ribbon / toolbars -->
+    <Color x:Key="ChromeHighColor">#FF3C424A</Color> <!-- raised chrome -->
+    <Color x:Key="PanelColor">#FF2C3036</Color>      <!-- docked panels -->
+    <Color x:Key="PanelHeaderColor">#FF3A4048</Color>
+    <Color x:Key="ConsoleColor">#FF1B1E22</Color>    <!-- command line -->
+
+    <!-- Lines & text -->
+    <Color x:Key="BorderColor">#FF4A5058</Color>
+    <Color x:Key="BorderSoftColor">#FF3A3F46</Color>
+    <Color x:Key="BorderStrongColor">#FF20242B</Color>   <!-- ribbon group dividers -->
+
+    <Color x:Key="TextColor">#FFE6E8EA</Color>
+    <Color x:Key="TextSubtleColor">#FFA4AAB2</Color>
+    <Color x:Key="TextDisabledColor">#FF6B7077</Color>
+
+    <!-- Accents -->
+    <Color x:Key="AccentColor">#FF4C9AFF</Color>     <!-- selection / active -->
+    <Color x:Key="AccentDimColor">#FF2E5C99</Color>
+    <Color x:Key="HoverColor">#FF454C55</Color>
+    <Color x:Key="PressColor">#FF2A6DB0</Color>
+
+    <!-- Discipline accent colors (used on ribbon group glyphs) -->
+    <Color x:Key="SurveyColor">#FF5BD1A0</Color>
+    <Color x:Key="SurfaceColor">#FFE0A458</Color>
+    <Color x:Key="CivilColor">#FF6FA8FF</Color>
+    <Color x:Key="PointCloudColor">#FFC98CFF</Color>
+    <Color x:Key="AiColor">#FFFF7A9A</Color>
+
+    <!-- Brushes -->
+    <SolidColorBrush x:Key="ViewportBrush"     Color="{StaticResource ViewportColor}"/>
+    <SolidColorBrush x:Key="WindowBrush"       Color="{StaticResource WindowColor}"/>
+    <SolidColorBrush x:Key="ChromeBrush"       Color="{StaticResource ChromeColor}"/>
+    <SolidColorBrush x:Key="ChromeHighBrush"   Color="{StaticResource ChromeHighColor}"/>
+    <SolidColorBrush x:Key="PanelBrush"        Color="{StaticResource PanelColor}"/>
+    <SolidColorBrush x:Key="PanelHeaderBrush"  Color="{StaticResource PanelHeaderColor}"/>
+    <SolidColorBrush x:Key="ConsoleBrush"      Color="{StaticResource ConsoleColor}"/>
+    <SolidColorBrush x:Key="BorderBrush"       Color="{StaticResource BorderColor}"/>
+    <SolidColorBrush x:Key="BorderSoftBrush"   Color="{StaticResource BorderSoftColor}"/>
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}"/>
+    <SolidColorBrush x:Key="TextBrush"         Color="{StaticResource TextColor}"/>
+    <SolidColorBrush x:Key="TextSubtleBrush"   Color="{StaticResource TextSubtleColor}"/>
+    <SolidColorBrush x:Key="TextDisabledBrush" Color="{StaticResource TextDisabledColor}"/>
+    <SolidColorBrush x:Key="AccentBrush"       Color="{StaticResource AccentColor}"/>
+    <SolidColorBrush x:Key="AccentDimBrush"    Color="{StaticResource AccentDimColor}"/>
+    <SolidColorBrush x:Key="HoverBrush"        Color="{StaticResource HoverColor}"/>
+    <SolidColorBrush x:Key="PressBrush"        Color="{StaticResource PressColor}"/>
+
+    <SolidColorBrush x:Key="SurveyBrush"     Color="{StaticResource SurveyColor}"/>
+    <SolidColorBrush x:Key="SurfaceBrush"    Color="{StaticResource SurfaceColor}"/>
+    <SolidColorBrush x:Key="CivilBrush"      Color="{StaticResource CivilColor}"/>
+    <SolidColorBrush x:Key="PointCloudBrush" Color="{StaticResource PointCloudColor}"/>
+    <SolidColorBrush x:Key="AiBrush"         Color="{StaticResource AiColor}"/>
+
+    <!-- Icon font: Segoe MDL2 Assets ships with Windows 10/11 -->
+    <FontFamily x:Key="IconFont">Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="UiFont">Segoe UI</FontFamily>
+
+</ResourceDictionary>

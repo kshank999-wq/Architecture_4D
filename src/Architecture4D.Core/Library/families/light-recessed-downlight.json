@@ -1,0 +1,134 @@
+{
+  "name": "Light - Recessed Downlight",
+  "category": "LightingFixtures",
+  "description": "LED recessed downlight; place with Location Z at the ceiling.",
+  "tags": [
+    "light",
+    "downlight",
+    "recessed",
+    "can",
+    "LED"
+  ],
+  "parameters": [
+    {
+      "name": "Type Mark",
+      "kind": "Text",
+      "isType": true,
+      "default": "A",
+      "group": "Identity"
+    },
+    {
+      "name": "Lumens",
+      "kind": "Number",
+      "isType": true,
+      "default": "900",
+      "group": "Photometrics",
+      "min": 0
+    },
+    {
+      "name": "Watts",
+      "kind": "Number",
+      "isType": true,
+      "default": "10",
+      "group": "Electrical",
+      "min": 0
+    },
+    {
+      "name": "CCT",
+      "kind": "Number",
+      "isType": true,
+      "default": "3000",
+      "group": "Photometrics",
+      "min": 1500,
+      "max": 10000
+    },
+    {
+      "name": "Beam Angle",
+      "kind": "Angle",
+      "isType": true,
+      "default": "60",
+      "group": "Photometrics",
+      "min": 1,
+      "max": 360
+    },
+    {
+      "name": "Efficacy",
+      "kind": "Number",
+      "formula": "Lumens / max(Watts, 0.001)",
+      "group": "Photometrics"
+    },
+    {
+      "name": "Finish",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Aperture",
+      "kind": "Length",
+      "isType": true,
+      "default": "4\""
+    }
+  ],
+  "types": {
+    "4\" 900 lm 3000K": {},
+    "6\" 1200 lm 3000K": {
+      "Aperture": "6\"",
+      "Lumens": "1200",
+      "Watts": "13",
+      "Type Mark": "A1"
+    },
+    "4\" 900 lm 2700K Wall Wash": {
+      "CCT": "2700",
+      "Beam Angle": "90",
+      "Type Mark": "A2"
+    }
+  },
+  "parts": [
+    {
+      "name": "Trim",
+      "shape": "cylinder",
+      "material": "=Finish",
+      "x": "0",
+      "y": "0",
+      "z": "-1/4\"",
+      "radius": "Aperture/2 + 3/4\"",
+      "height": "1/4\""
+    },
+    {
+      "name": "Lens",
+      "shape": "cylinder",
+      "material": "Lamp Lens",
+      "x": "0",
+      "y": "0",
+      "z": "-1/2\"",
+      "radius": "Aperture/2",
+      "height": "1/4\""
+    }
+  ],
+  "plan": [
+    {
+      "type": "circle",
+      "x": "0",
+      "y": "0",
+      "r": "Aperture/2 + 3/4\""
+    },
+    {
+      "type": "circle",
+      "x": "0",
+      "y": "0",
+      "r": "Aperture/4"
+    }
+  ],
+  "light": {
+    "lumens": "Lumens",
+    "cct": "CCT",
+    "beamAngle": "[Beam Angle]",
+    "shape": "Spot",
+    "z": "-1\""
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}
