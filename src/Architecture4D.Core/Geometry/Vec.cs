@@ -92,6 +92,9 @@ public readonly struct Mat4
     public double this[int r, int c] => _m[r * 4 + c];
 
     public static Mat4 Identity => new(new double[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 });
+    /// <summary>The matrix whose columns are the axes x, y, z and the origin t.</summary>
+    public static Mat4 FromColumns(Vec3 x, Vec3 y, Vec3 z, Vec3 t) =>
+        new(new double[] { x.X, y.X, z.X, t.X, x.Y, y.Y, z.Y, t.Y, x.Z, y.Z, z.Z, t.Z, 0, 0, 0, 1 });
     public static Mat4 Translation(Vec3 t) => new(new double[] { 1, 0, 0, t.X, 0, 1, 0, t.Y, 0, 0, 1, t.Z, 0, 0, 0, 1 });
     public static Mat4 Scale(double sx, double sy, double sz) => new(new double[] { sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1 });
     public static Mat4 RotationZ(double a) { double c = Math.Cos(a), s = Math.Sin(a); return new(new double[] { c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }); }

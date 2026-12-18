@@ -2152,6 +2152,185 @@ Section("Site plan sheet (Link CAD)");
     Check("it prints to PDF", pdfBytes.Length > 1000);
 }
 
+Section("IFC import: ArchiCAD, Revit and other models (Link CAD)");
+{
+    // round trip: this program's own IFC (metres, with its map conversion) back in
+    var srcDoc = new Document(SampleProject.House());
+    var ifcText = IfcExporter.Export(srcDoc, "test");
+    Check("the IFC export says where the model is on the survey", ifcText.Contains("IFCMAPCONVERSION(") && ifcText.Contains("IFCPROJECTEDCRS("));
+    var into = Project.CreateNew("Into");
+    var rt = Architecture4D.Core.Interop.Ifc.IfcImport.Read(ifcText, into, "house.ifc");
+    Check("every building element comes back", rt.Elements.Count == srcDoc.Project.Elements.Count(e => e is not Room && srcDoc.Geometry(e).Meshes.Values.Any(m => !m.IsEmpty)), rt.Elements.Count.ToString());
+    Check("  as walls, doors, windows, floors and roofs", rt.Elements.Count(e => e.Category == Category.Walls) == srcDoc.Project.Elements.OfType<Wall>().Count()
+          && rt.Elements.Any(e => e.Category == Category.Doors) && rt.Elements.Any(e => e.Category == Category.Windows) && rt.Elements.Any(e => e.Category == Category.Roofs));
+    Check("an empty project takes the file's survey point", rt.Adopt != null && (rt.Adopt.SurveyPointOfOrigin - srcDoc.Project.Location.SurveyPointOfOrigin).Length < 1e-6);
+    Architecture4D.Core.Interop.Ifc.IfcImport.Apply(into, rt);
+    var intoDoc = new Document(into);
+    Check("its storeys become levels at their elevations", into.Levels.Select(l => Math.Round(l.Elevation, 6)).OrderBy(x => x).SequenceEqual(srcDoc.Project.Levels.Select(l => Math.Round(l.Elevation, 6)).OrderBy(x => x)));
+    double Vol(Document d, Category c) => d.All().Where(x => x.element.Category == c).Sum(x => x.geometry.Meshes.Values.Sum(m => m.Volume()));
+    Near("the walls come back the same, openings and all", Vol(intoDoc, Category.Walls), Vol(srcDoc, Category.Walls), 0.05);
+    var wb = intoDoc.All().Where(x => x.element.Category == Category.Walls).Select(x => x.geometry.Bounds()).Aggregate((a, b) => a.Union(b));
+    var ob = srcDoc.All().Where(x => x.element is Wall).Select(x => x.geometry.Bounds()).Aggregate((a, b) => a.Union(b));
+    Near("  in the same place", (wb.Min - ob.Min).Length + (wb.Max - ob.Max).Length, 0, 1e-3);
+    var iw = into.Elements.OfType<ImportedElement>().First(e => e.Category == Category.Walls);
+    Check("an imported wall has its type, its storey and a plan cut from it", iw.TypeName.Length > 0 && into.Level(iw.LevelId)?.Name == "Level 1" && intoDoc.Geometry(iw).Plan.Any(c => c.Style == PlanStyle.Cut));
+    Check("a slab below the cut is drawn seen from above", intoDoc.All().Any(x => x.element is ImportedElement { ImportedCategory: Category.Floors } && x.geometry.Plan.Any(c => c.Style == PlanStyle.Projection)));
+    var again = Architecture4D.Core.Interop.Ifc.IfcImport.Read(ifcText, into, "house.ifc");
+    var (addedAgain, replacedAgain, _) = Architecture4D.Core.Interop.Ifc.IfcImport.Apply(into, again);
+    Check("importing the same file again replaces it", replacedAgain == addedAgain && into.Elements.OfType<ImportedElement>().Count() == addedAgain);
+    var movedDoc = new Document(into);
+    var someIds = into.Elements.OfType<ImportedElement>().Select(e => e.Id).ToList();
+    var before = movedDoc.Geometry(into.Find(someIds[0])!).Bounds();
+    movedDoc.Edit("turn", q => { Modify.Rotate(q, someIds, new Vec2(0, 0), 90); Modify.Move(q, someIds, new Vec2(100, 0)); });
+    var after = movedDoc.Geometry(movedDoc.Project.Find(someIds[0])!).Bounds();
+    Near("an import moves and turns as one (a point at x goes to (100 - y, x))", after.Min.X, 100 - before.Max.Y, 1e-6);
+
+    // an ArchiCAD-style file in millimetres: a wall with a window opening, a slab, a roof clipped by a half space, a mapped column
+    string Mm(params string[] lines) => "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC2X3'));\nENDSEC;\nDATA;\n" + string.Join("\n", lines) + "\nENDSEC;\nEND-ISO-10303-21;\n";
+    var mm = Mm(
+        "#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);",
+        "#2=IFCUNITASSIGNMENT((#1));",
+        "#3=IFCPROJECT('0proj',$,'Villa',$,$,$,$,(#10),#2);",
+        "#4=IFCCARTESIANPOINT((0.,0.,0.));",
+        "#5=IFCAXIS2PLACEMENT3D(#4,$,$);",
+        "#10=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#5,$);",
+        "#11=IFCLOCALPLACEMENT($,#5);",
+        "#12=IFCCARTESIANPOINT((0.,0.,3000.));",
+        "#13=IFCAXIS2PLACEMENT3D(#12,$,$);",
+        "#14=IFCLOCALPLACEMENT(#11,#13);",
+        "#20=IFCBUILDINGSTOREY('0st1',$,'Ground Floor',$,$,#11,$,$,.ELEMENT.,0.);",
+        "#21=IFCBUILDINGSTOREY('0st2',$,'First Floor',$,$,#14,$,$,.ELEMENT.,3000.);",
+        // a 6 m x 200 mm x 3 m wall along X
+        "#30=IFCCARTESIANPOINT((3000.,100.));",
+        "#31=IFCAXIS2PLACEMENT2D(#30,$);",
+        "#32=IFCRECTANGLEPROFILEDEF(.AREA.,$,#31,6000.,200.);",
+        "#33=IFCDIRECTION((0.,0.,1.));",
+        "#34=IFCEXTRUDEDAREASOLID(#32,#5,#33,3000.);",
+        "#35=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#34));",
+        "#36=IFCPRODUCTDEFINITIONSHAPE($,$,(#35));",
+        "#37=IFCWALLSTANDARDCASE('0wall',$,'Wall-001',$,'Basic Wall',#11,#36,'W1');",
+        "#38=IFCCOLOURRGB($,0.8,0.2,0.2);",
+        "#39=IFCSURFACESTYLESHADING(#38);",
+        "#40=IFCSURFACESTYLE($,.BOTH.,(#39));",
+        "#41=IFCPRESENTATIONSTYLEASSIGNMENT((#40));",
+        "#42=IFCSTYLEDITEM(#34,(#41),$);",
+        "#43=IFCWALLTYPE('0wt',$,'Exterior 200 Concrete',$,$,$,$,$,$,.STANDARD.);",
+        "#44=IFCRELDEFINESBYTYPE('0rdt',$,$,$,(#37),#43);",
+        // a 1.2 m x 1.2 m window opening through it, sill at 900
+        "#50=IFCCARTESIANPOINT((2000.,-100.,900.));",
+        "#51=IFCAXIS2PLACEMENT3D(#50,$,$);",
+        "#52=IFCLOCALPLACEMENT(#11,#51);",
+        "#53=IFCCARTESIANPOINT((600.,200.));",
+        "#54=IFCAXIS2PLACEMENT2D(#53,$);",
+        "#55=IFCRECTANGLEPROFILEDEF(.AREA.,$,#54,1200.,400.);",
+        "#56=IFCEXTRUDEDAREASOLID(#55,#5,#33,1200.);",
+        "#57=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#56));",
+        "#58=IFCPRODUCTDEFINITIONSHAPE($,$,(#57));",
+        "#59=IFCOPENINGELEMENT('0open',$,$,$,$,#52,#58,$);",
+        "#60=IFCRELVOIDSELEMENT('0void',$,$,$,#37,#59);",
+        // a 6 m x 4 m x 250 mm slab under it, by an arbitrary profile
+        "#70=IFCCARTESIANPOINT((0.,0.));",
+        "#71=IFCCARTESIANPOINT((6000.,0.));",
+        "#72=IFCCARTESIANPOINT((6000.,4000.));",
+        "#73=IFCCARTESIANPOINT((0.,4000.));",
+        "#74=IFCPOLYLINE((#70,#71,#72,#73,#70));",
+        "#75=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#74);",
+        "#76=IFCCARTESIANPOINT((0.,0.,-250.));",
+        "#77=IFCAXIS2PLACEMENT3D(#76,$,$);",
+        "#78=IFCEXTRUDEDAREASOLID(#75,#77,#33,250.);",
+        "#79=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#78));",
+        "#80=IFCPRODUCTDEFINITIONSHAPE($,$,(#79));",
+        "#81=IFCSLAB('0slab',$,'Floor-001',$,$,#11,#80,$,.FLOOR.);",
+        // a roof slab on the first floor, clipped flat at 1 m by a half space
+        "#90=IFCEXTRUDEDAREASOLID(#75,#5,#33,2000.);",
+        "#91=IFCCARTESIANPOINT((0.,0.,1000.));",
+        "#92=IFCAXIS2PLACEMENT3D(#91,$,$);",
+        "#93=IFCPLANE(#92);",
+        "#94=IFCHALFSPACESOLID(#93,.F.);",
+        "#95=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#90,#94);",
+        "#96=IFCSHAPEREPRESENTATION(#10,'Body','Clipping',(#95));",
+        "#97=IFCPRODUCTDEFINITIONSHAPE($,$,(#96));",
+        "#98=IFCSLAB('0roof',$,'Roof-001',$,$,#14,#97,$,.ROOF.);",
+        // a column by a mapped item, moved 1 m along X
+        "#100=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,300.,300.);",
+        "#101=IFCEXTRUDEDAREASOLID(#100,#5,#33,3000.);",
+        "#102=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#101));",
+        "#103=IFCREPRESENTATIONMAP(#5,#102);",
+        "#104=IFCDIRECTION((1.,0.,0.));",
+        "#105=IFCDIRECTION((0.,1.,0.));",
+        "#106=IFCCARTESIANPOINT((1000.,2000.,0.));",
+        "#107=IFCCARTESIANTRANSFORMATIONOPERATOR3D(#104,#105,#106,$,$);",
+        "#108=IFCMAPPEDITEM(#103,#107);",
+        "#109=IFCSHAPEREPRESENTATION(#10,'Body','MappedRepresentation',(#108));",
+        "#110=IFCPRODUCTDEFINITIONSHAPE($,$,(#109));",
+        "#111=IFCCOLUMN('0col',$,'Column-001',$,$,#11,#110,$);",
+        "#120=IFCRELCONTAINEDINSPATIALSTRUCTURE('0rc1',$,$,$,(#37,#81,#111),#20);",
+        "#121=IFCRELCONTAINEDINSPATIALSTRUCTURE('0rc2',$,$,$,(#98),#21);");
+    var villa = Project.CreateNew("Villa");
+    var vr = Architecture4D.Core.Interop.Ifc.IfcImport.Read(mm, villa, "villa.ifc");
+    Check("a millimetre file reads in millimetres", Math.Abs(vr.FeetPerUnit - 1) < 1e-12 && vr.UnitName.Contains("millimetre"), vr.UnitName);
+    Check("  four elements, none left unread", vr.Elements.Count == 4 && vr.Unread.Count == 0, string.Join("; ", vr.Notes));
+    double F(double mmv) => mmv / 304.8;
+    var vwall = vr.Elements.Single(e => e.Category == Category.Walls);
+    var vwallMesh = vwall.Mesh();
+    Near("the wall is 6 m × 200 mm × 3 m, less the 1.2 m window", vwallMesh.Volume(), F(6000) * F(200) * F(3000) - F(1200) * F(200) * F(1200), 1e-6);
+    Check("  its type, name, mark and colour come with it", vwall.TypeName == "Exterior 200 Concrete" && vwall.Name == "Wall-001" && vwall.Mark == "W1" && vwall.Color == "#CC3333", $"{vwall.TypeName} {vwall.Name} {vwall.Color}");
+    Near("the slab is under the floor, 250 mm thick", vr.Elements.Single(e => e.Category == Category.Floors).Mesh().Bounds().Min.Z, -F(250), 1e-9);
+    var roof = vr.Elements.Single(e => e.Category == Category.Roofs);
+    Check("a slab typed ROOF is a roof", roof.SourceClass == "IFCSLAB");
+    Near("  clipped by its half space to 1 m on the first floor", roof.Mesh().Bounds().Max.Z, F(3000 + 1000), 1e-6);
+    Near("  its volume is the clipped part", roof.Mesh().Volume(), F(6000) * F(4000) * F(1000), 1e-4);
+    var col = vr.Elements.Single(e => e.Category == Category.Columns);
+    Near("a mapped column is where its mapping puts it", col.Mesh().Bounds().Center.X, F(1000), 1e-9);
+    Check("storeys come in with their names and elevations", vr.Storeys.Count == 2 && vr.Storeys[1].name == "First Floor" && Math.Abs(vr.Storeys[1].elevation - F(3000)) < 1e-9);
+    Check("a file with no map conversion sits on the model origin, to be placed by two points", !vr.Georeferenced && vr.Notes.Any(n => n.Contains("two points")));
+    Architecture4D.Core.Interop.Ifc.IfcImport.Apply(villa, vr);
+    Check("  the first floor becomes a level", villa.Levels.Any(l => l.Name == "First Floor" && Math.Abs(l.Elevation - F(3000)) < 1e-9));
+    Check("  and the roof is on it", villa.Level(villa.Elements.OfType<ImportedElement>().Single(e => e.Category == Category.Roofs).LevelId)!.Name == "First Floor");
+
+    // a Revit-style file in feet, placed on the survey by its map conversion in metres
+    var ft = Mm(
+        "#1=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);",
+        "#2=IFCDIMENSIONALEXPONENTS(1,0,0,0,0,0,0);",
+        "#3=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(0.3048),#1);",
+        "#4=IFCCONVERSIONBASEDUNIT(#2,.LENGTHUNIT.,'FOOT',#3);",
+        "#5=IFCUNITASSIGNMENT((#4));",
+        "#6=IFCPROJECT('0p',$,'Shop',$,$,$,$,(#10),#5);",
+        "#7=IFCCARTESIANPOINT((0.,0.,0.));",
+        "#8=IFCAXIS2PLACEMENT3D(#7,$,$);",
+        "#10=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#8,$);",
+        "#11=IFCLOCALPLACEMENT($,#8);",
+        "#12=IFCPROJECTEDCRS('NAD83 / Colorado Central',$,$,$,$,$,#1);",
+        "#13=IFCMAPCONVERSION(#10,#12,1000.,2000.,30.,0.,1.,0.3048);",
+        "#20=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,10.,1.);",
+        "#21=IFCDIRECTION((0.,0.,1.));",
+        "#22=IFCEXTRUDEDAREASOLID(#20,#8,#21,9.);",
+        "#23=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#22));",
+        "#24=IFCPRODUCTDEFINITIONSHAPE($,$,(#23));",
+        "#25=IFCWALL('0w',$,'Basic Wall',$,$,#11,#24,$);",
+        "#30=IFCBUILDINGSTOREY('0s',$,'Level 1',$,$,#11,$,$,.ELEMENT.,0.);",
+        "#31=IFCRELCONTAINEDINSPATIALSTRUCTURE('0r',$,$,$,(#25),#30);");
+    var shop = Project.CreateNew("Shop");
+    shop.Location.SurveyPointOfOrigin = new Vec3(1000 / 0.3048, 2000 / 0.3048, 30 / 0.3048);
+    shop.Elements.Add(new Wall { LevelId = shop.Levels[0].Id, Start = new Vec2(0, 0), End = new Vec2(1, 0) }); // not empty: keeps its own survey point
+    var sr = Architecture4D.Core.Interop.Ifc.IfcImport.Read(ft, shop, "shop.ifc");
+    Check("a foot file reads in feet", Math.Abs(sr.FeetPerUnit - 1) < 1e-12 || sr.UnitName == "foot", sr.UnitName);
+    Check("  and is placed on the survey by its map conversion", sr.Georeferenced && sr.Adopt == null);
+    var sb = sr.Elements.Single().Mesh().Bounds();
+    // the file's x axis points north (abscissa 0, ordinate 1): its 10 ft wall runs north from the survey point, which is the model origin here
+    Near("  turned by its map's axis: the wall runs north", sb.Size.Y, 10, 1e-6);
+    Near("  from the shared survey point (it is centred on the file's origin)", sb.Min.Y, -5, 1e-6);
+    Near("  at full size (its scale is the foot in metres)", sb.Size.Z, 9, 1e-6);
+
+    // pieces
+    var unitBox = Csg.Box(new Vec3(0, 0, 0), new Vec3(2, 2, 2));
+    Near("CSG: a box less a box through it", Csg.Subtract(unitBox, Csg.Box(new Vec3(0.5, -1, 0.5), new Vec3(1.5, 3, 1.5))).Volume(), 8 - 2, 1e-9);
+    Near("CSG: what two boxes share", Csg.Intersect(unitBox, Csg.Box(new Vec3(1, 1, 1), new Vec3(3, 3, 3))).Volume(), 1, 1e-9);
+    var slices = MeshSlice.At(unitBox, 1);
+    Check("a mesh cut by a level plane gives its outline, closed", slices.Count == 1 && slices[0].Closed && Math.Abs(Polygon.Area(slices[0].Points) - 4) < 1e-9);
+    Check("STEP strings are decoded", Architecture4D.Core.Interop.Ifc.StepFile.Decode("Caf\\X2\\00E9\\X0\\") == "Café");
+}
+
 static Mesh BoxMesh(Vec3 min, Vec3 max)
 {
     var m = new Mesh();

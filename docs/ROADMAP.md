@@ -17,6 +17,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | PRD-03 | Coordination and delivery | Partial | IFC4, glTF, the Civil coordination package, and sheets printed to PDF. | `Export/`, `Interop/` |
 | PRD-04 | Roles and scope | Not started | | |
 | INT-01 | Separate authoritative datasets | **Done** | Link CAD: each program links the other's file like an XRef, and nothing is copied in. Civil drawings are read only and checksummed (SHA-256), and a test confirms the file is never changed. Links reload on open, and a notice reloads a drawing saved while the project is open. Links keep relative paths. Every save publishes the coordination package beside the project. | `Interop/CivilSurvey.cs`, `Interop/CivilOverlay.cs`, `App/MainWindow.Links.cs` |
+| INT-05 | IFC import | Partial | ArchiCAD, Revit and other IFC 2x3/4 models come in as categorised elements: storeys, types, names, marks and colours; the file's units; placement by IfcMapConversion or two points; swept solids, breps, face sets, mapped items, half-space clipping and openings cut. The shapes are meshes, not parametric walls; revolved solids, NURBS (advanced breps) and spaces are not read, and are reported. | `Interop/Ifc/` |
 | INT-02 | Native package | Partial | `.a4d` JSON is saved atomically, with a `.bak`. It is not yet a package holding textures and scans. | `Model/Project.cs` |
 | INT-03 | Layer and view controls | Partial | Each civil link can be turned on and off from the Link CAD menu (CIVILVIS); a link that is off is not drawn or clash checked. No per-layer control inside a link yet. | `CivilLink.Visible` |
 | INT-04 | Coordinates | Partial | Survey point and angle to north, both directions, are tested. Civil's drawing axes (E, −N) are handled. ALIGNCIVIL sets the survey point from two point pairs with a rigid fit and names wrong units instead of stretching. Linked drawings' units come from `$INSUNITS` or the link (feet read as feet, so a civil foot is 12 architectural inches; inches ÷12; metres and US survey feet converted). No geodetic coordinate system. | `ProjectLocation`, `Interop/LinkAlignment.cs`, `Interop/CivilDxf.cs` |
@@ -83,7 +84,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 813-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 849-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 

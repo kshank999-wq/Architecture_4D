@@ -107,6 +107,12 @@ public sealed class IfcExporter
         int angUnit = E("IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)");
         int units = E($"IFCUNITASSIGNMENT({List(new[] { lenUnit, areaUnit, volUnit, angUnit })})");
         int project = E($"IFCPROJECT('{GlobalId(p.Id)}',$,{Str(p.Name)},$,$,$,$,({Ref(ctx)}),{Ref(units)})");
+        // where the model is on the survey, so another program (Civil Survey 4D, Revit, ArchiCAD) places it there:
+        // E = Eastings + x·cos − y·sin, N = Northings + x·sin + y·cos, in metres like the rest of the file
+        var sp = p.Location.SurveyPointOfOrigin;
+        string crsName = string.IsNullOrWhiteSpace(p.Location.CoordinateSystem) || p.Location.CoordinateSystem == "Unspecified" ? "Project survey" : p.Location.CoordinateSystem;
+        int crs = E($"IFCPROJECTEDCRS({Str(crsName)},$,$,$,$,$,{Ref(lenUnit)})");
+        E($"IFCMAPCONVERSION({Ref(ctx)},{Ref(crs)},{R(sp.X * M)},{R(sp.Y * M)},{R(sp.Z * M)},{R(Math.Cos(a))},{R(Math.Sin(a))},1.)");
 
         int sitePl = E($"IFCLOCALPLACEMENT($,{Ref(worldAxis)})");
         int site = E($"IFCSITE('{GlobalId(Derive(p.Id, "site"))}',$,'Site',$,$,{Ref(sitePl)},$,$,.ELEMENT.,$,$,{R(p.Location.SurveyPointOfOrigin.Z * M)},$,$)");
@@ -200,7 +206,9 @@ public sealed class IfcExporter
             placements[e.Id] = pl;
             string shape = Shape(meshes);
             string gid = GlobalId(e.Id), name = Str(string.IsNullOrEmpty(e.Name) ? e.Category.ToString() : e.Name), tag = Str(e.Mark);
-            string head = $"'{gid}',$,{name},$,$,{Ref(pl)},{shape}";
+            // ObjectType carries the type, so a program reading this file knows what kind of wall or slab it is
+            string objType = Str(e switch { Wall w => w.Assembly, Floor f => f.Assembly, Roof rf => rf.Assembly, Ceiling c => c.Assembly, FamilyInstance fi => string.IsNullOrEmpty(fi.TypeName) ? fi.Family : $"{fi.Family}:{fi.TypeName}", ImportedElement ie => ie.TypeName, _ => null });
+            string head = $"'{gid}',$,{name},$,{objType},{Ref(pl)},{shape}";
             int ent = e switch
             {
                 Wall => E($"IFCWALL({head},{tag},.STANDARD.)"),

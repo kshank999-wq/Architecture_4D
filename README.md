@@ -124,6 +124,22 @@ The sample house, exported to glTF and viewed in three.js:
   the project, so a job folder can be moved. Every save also writes `<project>.a4d-civil.json`
   beside the project, with the footprint, floor elevations and utility ports. Civil Survey 4D
   links that file the same way.
+- **IFC import** from ArchiCAD, Revit, Vectorworks, Allplan or any program that writes IFC 2x3 or
+  IFC4 (IMPORTIFC, or `a4d import-ifc`):
+  - **what comes in:** walls, slabs, roofs, doors, windows, stairs, railings, columns, beams,
+    ceilings, furniture and fixtures, as elements of this model. Each keeps its category, storey,
+    type, name, mark and colour; storeys become levels;
+  - **units:** the file's own (millimetres, metres, feet, inches), converted to feet;
+  - **shapes:** swept profiles (rectangle, circle, I-beam, any outline, outlines with voids),
+    faceted and shell breps, triangulated and polygonal face sets, mapped items, roofs clipped by
+    half spaces, blocks and rails. Door and window openings are cut out of their walls;
+  - **placement:** the file's map conversion puts the model on the survey; a project without a
+    survey point takes the file's. Without one, IFCPLACE lines the model up by two points,
+    moving and turning only, and says when the distances disagree;
+  - **as elements of this model:** imported elements are cut in plan 4'-0" above their storey,
+    shown in 3D, clash checked, scheduled and exported. Importing the same file again replaces
+    them. Their shape is edited in the program they came from. This program's own IFC export
+    now writes its survey placement (IfcMapConversion), so others place it the same way.
 - **As-built from scans:**
   - load LAS or XYZ point clouds;
   - fit an existing wall to the scan with a measured thickness and a confidence score;
@@ -172,6 +188,7 @@ The command line:
 a4d sample house.a4d
 a4d info house.a4d
 a4d export house.a4d house.ifc        # or .glb, .obj
+a4d import-ifc house.a4d archicad.ifc
 a4d schedules house.a4d schedules/
 a4d sheets house.a4d house.pdf      # --size letter, --save
 a4d link-civil house.a4d site.cs4d

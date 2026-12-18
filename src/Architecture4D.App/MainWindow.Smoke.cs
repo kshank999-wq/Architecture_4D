@@ -439,6 +439,18 @@ public partial class MainWindow
             File.WriteAllBytes(Path.Combine(SmokeFolder!, "site-plan.pdf"), Core.Sheets.PdfWriter.Write(new[] { drawn }, _doc.Project.Name));
         });
         await Step("back to the plan", () => Run("PLAN", none), shot: false);
+        var ifcIn = Path.Combine(SmokeFolder!, "round-trip.ifc");
+        await Step("IMPORTIFC: a model from another program", () =>
+        {
+            File.WriteAllText(ifcIn, Core.Export.IfcExporter.Export(new Document(Core.Model.SampleProject.House()), "smoke"));
+            Run("IMPORTIFC", new[] { ifcIn });
+            int n = _doc.Project.Elements.OfType<ImportedElement>().Count();
+            if (n < 50) throw new InvalidOperationException($"only {n} elements imported");
+            var w = _doc.Project.Elements.OfType<ImportedElement>().First(e => e.Category == Category.Walls);
+            Select(w.Id);
+            Run("3D", none);
+        });
+        await Step("undo the import", () => { Run("UNDO", none); Run("PLAN", none); Select(null); if (_doc.Project.Elements.OfType<ImportedElement>().Any()) throw new InvalidOperationException("the import was not undone"); }, shot: false);
         await Step("LINKCAD menu", () => Run("LINKCAD", none), shot: false);
         await Step("the site in 3D", () => { CloseMenus(); Run("3D", none); Model3D.ZoomExtents(_doc); });
         await Step("Civil saves the drawing: the notice", () =>

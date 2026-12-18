@@ -104,6 +104,12 @@
                                     <TextBlock Text="OBJ" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="IMPORTIFC" ToolTip="Import IFC from ArchiCAD, Revit, Vectorworks, Allplan or any IFC 2x3 / 4 program: walls, slabs, roofs, doors, windows, stairs and more, in the file's units, placed on the survey" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchIfc" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Import IFC" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
                             <Button Style="{StaticResource RibbonIconButton}" Tag="EXPORTIFC" ToolTip="Export IFC4 (STEP) with spatial structure, openings and property sets" Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchIfc" Width="26" Height="26" Margin="0,2,0,4"/>

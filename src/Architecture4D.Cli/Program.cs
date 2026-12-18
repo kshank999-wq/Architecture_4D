@@ -14,6 +14,7 @@ const string Usage = """
       a4d sample <out.a4d>                         write the sample house
       a4d info <project.a4d>                       levels, element counts, warnings
       a4d export <project.a4d> <out.glb|.gltf|.obj|.ifc>
+      a4d import-ifc <project.a4d> <model.ifc>     bring in an ArchiCAD, Revit or other IFC model (saves the project)
       a4d sheets <project.a4d> <out.pdf> [--size NAME] [--save]
                                                    print the sheets to PDF; with none, a plan sheet
                                                    per storey and a schedule sheet (--save keeps them)
@@ -135,6 +136,19 @@ try
                 File.WriteAllText(Path.Combine(dir, file), s.ToCsv());
                 Console.WriteLine(s);
             }
+            return 0;
+        }
+        case "import-ifc":
+        {
+            var doc = Document.Open(Arg(1));
+            var path = Arg(2);
+            var r = Architecture4D.Core.Interop.Ifc.IfcImport.Read(File.ReadAllText(path), doc.Project, Path.GetFileName(path));
+            (int added, int replaced, int levels) done = default;
+            doc.Edit($"import {Path.GetFileName(path)}", p => done = Architecture4D.Core.Interop.Ifc.IfcImport.Apply(p, r));
+            doc.Save();
+            Console.WriteLine($"imported {done.added} elements ({done.replaced} replaced, {done.levels} new levels) into {doc.FilePath}");
+            foreach (var g in r.Elements.GroupBy(e => e.Category).OrderByDescending(g => g.Count())) Console.WriteLine($"  {g.Count(),4} {g.Key}");
+            foreach (var n in r.Notes) Console.WriteLine("  " + n);
             return 0;
         }
         case "clash":

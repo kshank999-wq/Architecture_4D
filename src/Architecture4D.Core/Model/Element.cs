@@ -72,6 +72,7 @@ public sealed record CutPart(string Part, string Material, double Length, double
 [JsonDerivedType(typeof(Stair), "stair")]
 [JsonDerivedType(typeof(Room), "room")]
 [JsonDerivedType(typeof(Cabinet), "cabinet")]
+[JsonDerivedType(typeof(ImportedElement), "imported")]
 public abstract class Element
 {
     public Guid Id { get; set; } = Guid.NewGuid();

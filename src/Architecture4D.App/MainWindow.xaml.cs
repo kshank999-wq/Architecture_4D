@@ -191,7 +191,7 @@ public partial class MainWindow : Window
     private static readonly string[] Commands =
     {
         "MOVE", "COPY", "ROTATE", "MIRROR", "ALIGN", "ARRAY", "SNAP",
-        "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "UNDO", "REDO", "DELETE",
+        "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "IMPORTIFC", "IFCPLACE", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "ROOFEDGE", "COURTYARD", "DORMER", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "PAINT",
@@ -355,6 +355,8 @@ public partial class MainWindow : Window
 
                 case "LINKCAD": ShowLinkCadMenu(); break;
                 case "ALIGNCIVIL": StartAlignCivil(); break;
+                case "IMPORTIFC": ImportIfc(args.Length > 0 ? string.Join(' ', args) : null); break;
+                case "IFCPLACE": StartIfcPlace(); break;
                 case "SITEPLAN": SitePlanSheet(); break;
                 case "CIVILUNITS": CivilUnits(args); break;
                 case "LINKCIVIL": LinkCivil(); break;
@@ -489,7 +491,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m)) return;
+        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m) || IfcPlaceClick(m)) return;
         var lvl = CurrentLevel;
         var picks = Plan.Picks;
         switch (_tool)
@@ -1346,7 +1348,7 @@ public partial class MainWindow : Window
     private static readonly HashSet<string> NotLengths = new(StringComparer.OrdinalIgnoreCase)
         { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls", "StudSpacing" };
     private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
-        { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family" };
+        { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family", "GlobalId", "ImportId", "Source", "SourceClass", "Color" };
 
     private void ShowProperties()
     {
@@ -1492,6 +1494,15 @@ public partial class MainWindow : Window
             foreach (var issue in resolved.Issues) Warn($"{issue.Parameter}: {issue.Message}");
         }
 
+        if (el is ImportedElement imported)
+        {
+            Heading("From IFC");
+            Row("File", imported.Source);
+            Row("IFC class", imported.SourceClass);
+            if (imported.GlobalId != null) Row("GlobalId", imported.GlobalId);
+            Row("Colour", imported.Color);
+            foreach (var (k, v) in imported.Properties.Take(30)) Row(k, v);
+        }
         if (el is Roof roofEl) ShowRoofDetails(roofEl);
         var geo = _doc.Geometry(el);
         if (geo.Quantities.Count > 0)

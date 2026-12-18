@@ -80,6 +80,23 @@ Each program links the other's file, like an AutoCAD XRef, and nothing is copied
   per element in survey feet, wound outward, with category, storey, type and colour, and
   `Levels` with the plan cut height. Plans on the civil side are cut from these, so no 2D is
   published. Schema 1 is unchanged in meaning and only gains members, which older readers ignore.
+- **IFC import** (`Interop/Ifc/`). It uses no outside library, so the core still builds and
+  tests on Linux (xBIM's geometry engine only runs on Windows). `StepFile` parses ISO 10303-21.
+  `IfcImport` then does the following:
+  - reads the length unit from IfcUnitAssignment;
+  - composes IfcLocalPlacement chains;
+  - builds each element's Body items into a mesh, and subtracts its IfcRelVoidsElement openings
+    with `Geometry/Csg.cs` (a BSP CSG after csg.js);
+  - assigns storeys through containment, or through an assembly's container;
+  - takes the type from IfcRelDefinesByType or ObjectType, and the colour from styled items or
+    the associated material.
+
+  IfcMapConversion maps the file's world to survey feet and then, through `ProjectLocation`,
+  into the model. An empty project with no survey point adopts the file's. Elements become
+  `ImportedElement`: a mesh relative to an origin, with a turn, so `Modify` moves and turns
+  them, plus category, type, GlobalId and source. Their plan comes from `MeshSlice` (cut at
+  4'-0", or the top outline below the cut). `IfcExporter` writes IfcProjectedCRS and
+  IfcMapConversion, and ObjectType with the element's type.
 - **Site plan.** `Document.Linked` holds the linked drawings as loaded; the app sets it, and
   `CivilSurveyReader.LoadLinks` does it for the command line. A `SitePlan` viewport draws the
   building's ground-floor outline, its roof plan and the visible links through `CivilOverlay`.

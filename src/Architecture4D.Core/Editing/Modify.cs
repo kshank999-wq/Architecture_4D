@@ -207,6 +207,13 @@ public static class Modify
                 break;
             case Stair s: s.Start = t.Apply(s.Start); s.Rotation = Norm(s.Rotation + t.Degrees); break;
             case Cabinet cb: cb.Location = t.Apply(cb.Location); cb.Rotation = Norm(cb.Rotation + t.Degrees); break;
+            case ImportedElement ie:
+            {
+                var at = t.Apply(ie.Origin.XY);
+                ie.Origin = new Vec3(at.X, at.Y, ie.Origin.Z);
+                ie.Rotation = Norm(ie.Rotation + t.Degrees);
+                break;
+            }
             case FamilyInstance fi:
                 var xy = t.Apply(fi.Location.XY);
                 fi.Location = new Vec3(xy.X, xy.Y, fi.Location.Z);
