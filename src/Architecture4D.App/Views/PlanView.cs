@@ -57,6 +57,10 @@ public sealed class PlanView : FrameworkElement
 
     public double ModelUnits(double pixels) => pixels / _scale;
 
+    /// <summary>Linked drawings (Link CAD), drawn under the building in their own colours.</summary>
+    public Func<IEnumerable<Core.Interop.CivilPlanLine>>? Underlay { get; set; }
+    private readonly Dictionary<string, Pen> _underlayPens = new();
+
     /// <summary>Clash marks for a level (CLASH-01): where, the issue number, how bad.</summary>
     public Func<Guid, IEnumerable<(Vec3 at, string label, Core.Clash.ClashSeverity severity)>>? ClashMarks { get; set; }
 
@@ -345,6 +349,17 @@ public sealed class PlanView : FrameworkElement
                 dc.DrawRectangle(CloudBrush, null, new Rect(s.X - 0.75, s.Y - 0.75, 1.5, 1.5));
             }
         }
+
+        if (Underlay?.Invoke() is { } under)
+            foreach (var l in under)
+            {
+                if (!_underlayPens.TryGetValue(l.Color, out var up))
+                {
+                    var c = (Color)ColorConverter.ConvertFromString(l.Color.Length == 7 || l.Color.Length == 9 ? l.Color : "#8FBF63");
+                    _underlayPens[l.Color] = up = FrozenPen(Color.FromArgb(0xB0, c.R, c.G, c.B), 1.0);
+                }
+                dc.DrawGeometry(null, up, Poly(l.Points, l.Closed));
+            }
 
         foreach (var (e, g) in _doc.All())
         {

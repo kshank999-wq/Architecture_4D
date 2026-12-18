@@ -79,6 +79,15 @@ public sealed class ModelView : Border
                     var mesh = s.Tin.ToMesh(v => p.Location.FromSurvey(v) + link.AdditionalOffset);
                     _scene.Children.Add(new ModelVisual3D { Content = ToModel(mesh, new Material { Name = "Terrain", Color = "#7E9B5B", Opacity = 0.85 }) });
                 }
+                // pipes, structures and walls from the drawing, in its colours
+                foreach (var (name, solid, color) in data.Solids)
+                {
+                    if (solid.IsEmpty) continue;
+                    var m = new Mesh();
+                    foreach (var q in solid.Positions) m.Positions.Add(p.Location.FromSurvey(q) + link.AdditionalOffset);
+                    m.Indices.AddRange(solid.Indices);
+                    _scene.Children.Add(new ModelVisual3D { Content = ToModel(m, new Material { Name = name, Color = color.StartsWith('#') ? color : "#3A8FD0" }) });
+                }
             }
         if (cloud is { Count: > 0 }) _scene.Children.Add(new ModelVisual3D { Content = Points(cloud) });
     }

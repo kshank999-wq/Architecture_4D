@@ -620,21 +620,21 @@
             </TabItem>
             <TabItem Header="_Collaborate" Style="{StaticResource RibbonTabItem}">
                 <StackPanel Orientation="Horizontal">
-                    <GroupBox Header="Civil Survey 4D" Style="{StaticResource RibbonGroup}">
+                    <GroupBox Header="Link CAD" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource RibbonIconButton}" Tag="LINKCIVIL" ToolTip="Link a Civil Survey 4D drawing (read only)" Click="Ribbon_Click">
+                            <Button x:Name="LinkCadButton" Style="{StaticResource RibbonIconButton}" Tag="LINKCAD" ToolTip="Link CAD: link a Civil Survey 4D drawing of the same site, turn links on and off, reload, unlink. Both programs share survey coordinates." Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchCivilLink" Width="26" Height="26" Margin="0,2,0,4"/>
-                                    <TextBlock Text="Link" TextAlignment="Center" FontSize="11"/>
+                                    <TextBlock Text="Link CAD ▾" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource RibbonIconButton}" Tag="REFRESHCIVIL" ToolTip="Re-read linked drawings that changed" Click="Ribbon_Click">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="REFRESHCIVIL" ToolTip="Reload linked drawings that were saved since they were read" Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="Regen" Width="26" Height="26" Margin="0,2,0,4"/>
-                                    <TextBlock Text="Refresh" TextAlignment="Center" FontSize="11"/>
+                                    <TextBlock Text="Reload" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource RibbonIconButton}" Tag="PUBLISHCIVIL" ToolTip="Publish footprint, floors and utility ports for Civil Survey 4D" Click="Ribbon_Click">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PUBLISHCIVIL" ToolTip="Publish footprint, floors and utility ports for Civil Survey 4D now (saving publishes them too)" Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchPublish" Width="26" Height="26" Margin="0,2,0,4"/>
                                     <TextBlock Text="Publish" TextAlignment="Center" FontSize="11"/>
@@ -762,6 +762,9 @@
         <!-- ============================ STATUS BAR ============================ -->
         <Border Grid.Row="3" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Height="24">
             <DockPanel Margin="8,0">
+                <Button x:Name="LinkNotice" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,0,12,0" Padding="8,0" FontSize="11"
+                        Background="Transparent" BorderThickness="0" Cursor="Hand" Foreground="#FFF0A020" Click="LinkNotice_Click"
+                        ToolTip="A linked drawing was saved since it was read. Click to reload it (REFRESHCIVIL)."/>
                 <TextBlock x:Name="CoordText" DockPanel.Dock="Right" Foreground="{DynamicResource TextSubtleBrush}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center"/>
                 <TextBlock x:Name="StatusText" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" VerticalAlignment="Center" Text="Ready"/>
             </DockPanel>

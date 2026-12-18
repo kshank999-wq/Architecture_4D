@@ -38,9 +38,37 @@ public sealed class Document
     public void Save(string? path = null)
     {
         path ??= FilePath ?? throw new InvalidOperationException("no file name");
+        foreach (var link in Project.CivilLinks) link.Relativize(path);
         Project.Save(path);
         FilePath = path;
         IsDirty = false;
+        Publish();
+    }
+
+    /// <summary>
+    /// Saving also publishes the coordination package beside the project (&lt;name&gt;.a4d-civil.json),
+    /// so a Civil Survey 4D drawing that links this project sees every save, the way an XRef does.
+    /// Off (<see cref="Project.PublishOnSave"/>) for a project that should not publish. A failure
+    /// here never fails the save.
+    /// </summary>
+    /// <summary>Where the last save published to, or why it could not.</summary>
+    public string? Published { get; private set; }
+    public string? PublishError { get; private set; }
+
+    private void Publish()
+    {
+        Published = PublishError = null;
+        if (!Project.PublishOnSave || FilePath == null) return;
+        try
+        {
+            var target = Interop.CoordinationPackage.PathBeside(FilePath);
+            Interop.CoordinationPackage.Build(Project).Write(target);
+            Published = target;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            PublishError = e.Message;
+        }
     }
 
     public bool CanUndo => _undo.Count > 0;

@@ -110,13 +110,9 @@ public partial class MainWindow : Window
         _liveClashes.Clear();
         _clashWatch = _doc.Project.Issues.Count > 0;
         Plan.ClashMarks = ClashMarks;
+        Plan.Underlay = CivilUnderlay;
         _levelId = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id;
-        _civil.Clear();
-        foreach (var link in _doc.Project.CivilLinks)
-        {
-            try { _civil.Add((link, CivilSurveyReader.Read(link.CompanionPath))); }
-            catch (Exception e) { Log($"civil link {link.Path}: {e.Message}"); }
-        }
+        LoadLinks();
         Plan.Selection.Clear();
         _sheetId = _doc.Project.Sheets.FirstOrDefault()?.Id;
         RefreshAll();
@@ -197,7 +193,7 @@ public partial class MainWindow : Window
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
         "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG", "ELEVATIONS", "PLACEELEVATION", "SECTION",
-        "LINKCIVIL", "REFRESHCIVIL", "PUBLISHCIVIL", "CLASH", "ISSUES", "AUDIT", "COMMANDS", "ABOUT",
+        "LINKCAD", "LINKCIVIL", "REFRESHCIVIL", "UNLINKCIVIL", "CIVILVIS", "PUBLISHCIVIL", "CLASH", "ISSUES", "AUDIT", "COMMANDS", "ABOUT",
     };
 
     private void Run(string cmd, string[] args)
@@ -352,16 +348,12 @@ public partial class MainWindow : Window
                     Log($"deleted sheet {gone.Number}");
                     break;
 
+                case "LINKCAD": ShowLinkCadMenu(); break;
                 case "LINKCIVIL": LinkCivil(); break;
+                case "UNLINKCIVIL": UnlinkCivil(args.Length > 0 ? string.Join(' ', args) : null); break;
+                case "CIVILVIS": ToggleCivil(args.Length > 0 ? string.Join(' ', args) : null); break;
                 case "REFRESHCIVIL": RefreshCivil(); break;
-                case "PUBLISHCIVIL":
-                    Export("Civil Survey 4D coordination package (*.a4d-civil.json)|*.a4d-civil.json", ".a4d-civil.json", p =>
-                    {
-                        var pkg = CoordinationPackage.Build(_doc.Project);
-                        pkg.Write(p);
-                        Log($"published {pkg.Footprints.Count} footprints, {pkg.FinishedFloors.Count} floor elevations, {pkg.UtilityPorts.Count} utility ports (revision {pkg.SourceRevision})");
-                    });
-                    break;
+                case "PUBLISHCIVIL": PublishCivil(); break;
                 case "AUDIT":
                     ShowTable("Audit Log", new[] { "Revision", "When (UTC)", "Author", "Action", "Added", "Modified", "Removed" },
                         _doc.Project.Audit.AsEnumerable().Reverse().Select(a => new[] { a.Revision.ToString(), a.Utc.ToString("u"), a.Author, a.Action, a.Added.ToString(), a.Modified.ToString(), a.Removed.ToString() }), Array.Empty<string>());
@@ -982,49 +974,6 @@ public partial class MainWindow : Window
     }
 
     // ================================================================== civil survey 4D
-    private void LinkCivil()
-    {
-        var dlg = new OpenFileDialog { Filter = "Civil Survey 4D drawing (*.dxf;*.cs4d)|*.dxf;*.cs4d" };
-        if (dlg.ShowDialog(this) != true) return;
-        var link = new CivilLink { Path = dlg.FileName };
-        var data = CivilSurveyReader.Read(link.CompanionPath);
-        link.Checksum = data.Checksum;
-        link.LastRead = DateTime.UtcNow;
-        _doc.Edit("link Civil Survey 4D drawing", p =>
-        {
-            p.CivilLinks.RemoveAll(l => string.Equals(l.Path, link.Path, StringComparison.OrdinalIgnoreCase));
-            p.CivilLinks.Add(link);
-        });
-        _civil.RemoveAll(c => c.link.Path == link.Path);
-        _civil.Add((_doc.Project.CivilLinks.Last(), data));
-        Log($"linked {Path.GetFileName(link.Path)}: {data.Points.Count} points, {data.Surfaces.Count} surfaces, {data.Solids.Count} solids. Read only.");
-        foreach (var n in data.Notes) Log("  " + n);
-        _model3DStale = true;
-        ViewTabs.SelectedIndex = 1;
-        Show3D();
-    }
-
-    private void RefreshCivil()
-    {
-        int changed = 0;
-        for (int i = 0; i < _civil.Count; i++)
-        {
-            var link = _doc.Project.CivilLinks.FirstOrDefault(l => l.Id == _civil[i].link.Id);
-            if (link == null) continue;
-            string? before = link.Checksum;
-            var copy = new CivilLink { Path = link.Path, Checksum = before };
-            if (CivilSurveyReader.Refresh(copy) is { } data)
-            {
-                _doc.Edit("refresh Civil Survey 4D link", p => { var l = p.CivilLinks.First(x => x.Id == link.Id); l.Checksum = copy.Checksum; l.LastRead = copy.LastRead; });
-                _civil[i] = (_doc.Project.CivilLinks.First(x => x.Id == link.Id), data);
-                changed++;
-            }
-        }
-        Log(changed == 0 ? "linked drawings are unchanged" : $"{changed} linked drawing(s) re-read");
-        _model3DStale = true;
-        if (ViewTabs.SelectedIndex == 1) Show3D();
-    }
-
     // ================================================================== files
     private bool ConfirmDiscard()
     {
@@ -1056,6 +1005,8 @@ public partial class MainWindow : Window
         }
         _doc.Save(path);
         Log("saved " + path);
+        if (_doc.Published is { } pub) Log($"  published {Path.GetFileName(pub)} for Civil Survey 4D drawings that link this project");
+        if (_doc.PublishError is { } err) Log($"  the Civil Survey 4D package was not written: {err}");
         RefreshAll();
         return true;
     }

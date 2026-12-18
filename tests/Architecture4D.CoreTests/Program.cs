@@ -1846,6 +1846,75 @@ Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
     Check("and not when the clearance is turned off", !ClashDetector.Check(wdoc, new List<(CivilLink, CivilData)> { (new CivilLink { Path = "gas.cs4d" }, near) }, new ClashSettings { UtilityClearance = 0 }).Any(c => c.Kind == ClashKind.Clearance));
 }
 
+Section("Live links between the two programs, like XRefs (INT-01)");
+{
+    // a job folder with the site drawing beside the project
+    var job = Path.Combine(Path.GetTempPath(), "a4d-tests", "job-" + Guid.NewGuid().ToString("N")[..8]);
+    Directory.CreateDirectory(Path.Combine(job, "civil"));
+    var site = Path.Combine(job, "civil", "site.cs4d");
+    string SiteJson(double z) => JsonSerializer.Serialize(new
+    {
+        Version = 1, Application = "Civil Survey 4D", Units = "Imperial",
+        Points = new[] { new { Number = 1, North = 100.0, East = 100.0, Elevation = z, Raw = "CP" } },
+        Surfaces = Array.Empty<object>(), Solids = Array.Empty<object>(),
+    });
+    File.WriteAllText(site, SiteJson(100));
+    var a4d = Path.Combine(job, "house.a4d");
+    var ldoc = new Document(SampleProject.House());
+    var lnk = new CivilLink { Path = site };
+    CivilSurveyReader.Refresh(lnk);
+    ldoc.Edit("link", q => q.CivilLinks.Add(lnk));
+    ldoc.Save(a4d);
+    var pkgPath = CoordinationPackage.PathBeside(a4d);
+    Check("saving publishes the package beside the project for Civil to link", ldoc.Published == pkgPath && File.Exists(pkgPath) && pkgPath.EndsWith("house.a4d-civil.json"));
+    var pkg = JsonSerializer.Deserialize<CoordinationPackage>(File.ReadAllText(pkgPath))!;
+    Check("with the project's id and the revision saved", pkg.ProjectId == ldoc.Project.Id && pkg.SourceRevision == ldoc.Project.Revision && pkg.Footprints.Count > 0);
+    Check("the link keeps a path relative to the project", Project.Load(a4d).CivilLinks[0].RelativePath == Path.Combine("civil", "site.cs4d"));
+    long rev = ldoc.Project.Revision;
+    ldoc.Edit("move a wall", q => Modify.Move(q, new[] { q.Elements.OfType<Wall>().First().Id }, new Vec2(1, 0)));
+    ldoc.Save();
+    Check("every save publishes again", JsonSerializer.Deserialize<CoordinationPackage>(File.ReadAllText(pkgPath))!.SourceRevision == rev + 1);
+    Check("no half-written package is left behind", !File.Exists(pkgPath + ".tmp"));
+
+    // the civil drawing is saved again while the project is open
+    var open = Document.Open(a4d);
+    var live = open.Project.CivilLinks[0];
+    Check("an unchanged drawing is not flagged", !live.HasChanged());
+    File.WriteAllText(site, SiteJson(101.5));
+    Check("a saved drawing is noticed by checksum", live.HasChanged());
+    var re = CivilSurveyReader.Refresh(live);
+    Check("and reloads with the new survey", re != null && Math.Abs(re.Points[0].position.Z - 101.5) < 1e-9 && !live.HasChanged());
+
+    // the job folder is moved: the relative path finds the drawing
+    var moved = job + "-moved";
+    Directory.Move(job, moved);
+    var there = Project.Load(Path.Combine(moved, "house.a4d"));
+    var mlink = there.CivilLinks[0];
+    Check("a moved job folder keeps its links", mlink.Locate(Path.Combine(moved, "house.a4d")) && mlink.Path == Path.Combine(moved, "civil", "site.cs4d"));
+    Check("a link to a drawing that is gone says so", !new CivilLink { Path = Path.Combine(moved, "nope.cs4d"), RelativePath = "nope.cs4d" }.Locate(Path.Combine(moved, "house.a4d")));
+    var quiet = new Document(SampleProject.House());
+    quiet.Project.PublishOnSave = false;
+    quiet.Save(Path.Combine(moved, "quiet.a4d"));
+    Check("publishing can be turned off", quiet.Published == null && !File.Exists(CoordinationPackage.PathBeside(Path.Combine(moved, "quiet.a4d"))));
+    // what each program sees of the other: the drawing in plan and 3D, in the same coordinates
+    var op = Project.CreateNew("Overlay");
+    op.Location.SurveyPointOfOrigin = new Vec3(5000, 8000, 100);
+    var od = new CivilData();
+    od.Solids.Add(("Water 4\"", BoxMesh(new Vec3(5010, 8000, 95), new Vec3(5010.33, 8020, 95.33)), "#3A8FD0"));
+    od.Points.Add((7, new Vec3(5003, 8004, 101), "CP"));
+    var olink = new CivilLink { Path = "site.cs4d" };
+    var plan = CivilOverlay.Plan(op, olink, od);
+    var pipe = plan.First(l => l.What.StartsWith("Water"));
+    Check("a pipe is drawn in plan as its outline, in the drawing's colour", pipe.Closed && pipe.Color == "#3A8FD0" && pipe.Points.Count == 4);
+    Check("in model coordinates through the survey point", pipe.Points.All(q => q.X >= 10 - 1e-9 && q.X <= 10.33 + 1e-9 && q.Y >= -1e-9 && q.Y <= 20 + 1e-9));
+    Check("survey points are marked where they are", plan.Any(l => l.What == "7 CP" && Math.Abs(l.Points[0].Y - 4) < 1e-9));
+    olink.Visible = false;
+    Check("a link turned off draws nothing", CivilOverlay.Plan(op, olink, od).Count == 0);
+    var odoc = new Document(op);
+    Check("and is not clash checked", ClashDetector.Items(odoc, new List<(CivilLink, CivilData)> { (olink, od) }).All(i => !i.IsExternal));
+    Check("hull of a square with a point inside", CivilOverlay.Hull(new List<Vec2> { new(0, 0), new(1, 0), new(1, 1), new(0, 1), new(0.5, 0.5) }).Count == 4);
+}
+
 static Mesh BoxMesh(Vec3 min, Vec3 max)
 {
     var m = new Mesh();

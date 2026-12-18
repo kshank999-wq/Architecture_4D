@@ -71,6 +71,8 @@ public sealed class Project
     /// <summary>Families created or overridden in this project; the shipped library is not copied in.</summary>
     public List<FamilyDefinition> Families { get; set; } = new();
     public List<CivilLink> CivilLinks { get; set; } = new();
+    /// <summary>Publish the coordination package beside the project on every save, for Civil Survey 4D drawings that link it.</summary>
+    public bool PublishOnSave { get; set; } = true;
     public List<ScanLink> Scans { get; set; } = new();
     /// <summary>What door and window captures measured from scans, linked from the instances they made (DW-02).</summary>
     public List<Openings.OpeningEvidence> Evidence { get; set; } = new();

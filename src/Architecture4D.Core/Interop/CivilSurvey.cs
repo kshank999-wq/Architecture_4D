@@ -26,8 +26,43 @@ public sealed class CivilLink
     /// <summary>Which surface the building sits on, by name ("Proposed", "Existing Ground").</summary>
     public string? SiteSurface { get; set; }
 
-    public string CompanionPath =>
-        System.IO.Path.GetExtension(Path).Equals(".cs4d", StringComparison.OrdinalIgnoreCase) ? Path : System.IO.Path.ChangeExtension(Path, ".cs4d");
+    /// <summary>
+    /// The drawing's path relative to the project file, kept like an XRef's relative path so a
+    /// project folder that is moved or shared keeps its links.
+    /// </summary>
+    public string? RelativePath { get; set; }
+
+    public string CompanionPath => CompanionOf(Path);
+
+    public static string CompanionOf(string path) =>
+        System.IO.Path.GetExtension(path).Equals(".cs4d", StringComparison.OrdinalIgnoreCase) ? path : System.IO.Path.ChangeExtension(path, ".cs4d");
+
+    /// <summary>
+    /// Finds the drawing: at its saved path, or else beside the project at its relative path (the
+    /// project folder was moved). When found elsewhere, <see cref="Path"/> is updated to where it is.
+    /// Returns false if it is in neither place.
+    /// </summary>
+    public bool Locate(string? projectFile)
+    {
+        if (File.Exists(CompanionPath)) return true;
+        if (projectFile == null || string.IsNullOrEmpty(RelativePath)) return false;
+        var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(projectFile)) ?? "";
+        var there = System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, RelativePath));
+        if (!File.Exists(CompanionOf(there))) return false;
+        Path = there;
+        return true;
+    }
+
+    /// <summary>Records the path relative to the project file, as it is saved.</summary>
+    public void Relativize(string projectFile)
+    {
+        var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(projectFile)) ?? "";
+        try { RelativePath = System.IO.Path.GetRelativePath(dir, System.IO.Path.GetFullPath(Path)); }
+        catch (ArgumentException) { RelativePath = null; }
+    }
+
+    /// <summary>True if the drawing on disk is not the one last read (cheap enough to ask on every file event).</summary>
+    public bool HasChanged() => File.Exists(CompanionPath) && CivilSurveyReader.Checksum(CompanionPath) != Checksum;
 }
 
 /// <summary>A shared point-cloud asset (SCAN-01, SCAN-03): referenced, never copied into the project.</summary>
@@ -315,5 +350,22 @@ public sealed class CoordinationPackage
         return pkg;
     }
 
-    public void Write(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, Json));
+    public const string Extension = ".a4d-civil.json";
+
+    /// <summary>Where a project publishes for Civil Survey 4D: beside it, as &lt;name&gt;.a4d-civil.json.</summary>
+    public static string PathBeside(string projectFile) =>
+        System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(projectFile)) ?? "",
+                               System.IO.Path.GetFileNameWithoutExtension(projectFile) + Extension);
+
+    /// <summary>
+    /// Writes the package whole or not at all (a temporary file swapped in), so Civil Survey 4D,
+    /// which watches the file, never reads half of one.
+    /// </summary>
+    public void Write(string path)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+        if (File.Exists(path)) File.Replace(tmp, path, null);
+        else File.Move(tmp, path);
+    }
 }

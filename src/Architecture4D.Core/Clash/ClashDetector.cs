@@ -86,7 +86,7 @@ public static class ClashDetector
         }
         if (civil != null)
             foreach (var (link, data) in civil)
-                items.AddRange(CivilItems(doc.Project, link, data));
+                if (link.Visible) items.AddRange(CivilItems(doc.Project, link, data)); // a link turned off is not checked
         return items;
     }
 

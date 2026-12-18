@@ -84,10 +84,19 @@ The sample house, exported to glTF and viewed in three.js:
   - OBJ.
 - **Photoreal rendering** through Blender Cycles, with a sun computed from the site and date. The
   glTF also opens in Twinmotion, Unreal, D5, Enscape, KeyShot and others. See `docs/RENDERING.md`.
-- **Civil Survey 4D link:**
-  - link a civil drawing (read only, checksummed);
-  - show its terrain;
-  - publish the footprint, floor elevations and utility ports for the site design.
+- **Link CAD (Civil Survey 4D).** The two programs link each other's files the way AutoCAD XRefs
+  do; they share no code. Both work in the same survey coordinates, through the project's survey
+  point. The Link CAD menu (Collaborate tab) does the following:
+  - links the civil drawing of the same site. It is read only and checksummed, and its terrain,
+    pipes, structures and survey points show in plan and 3D;
+  - turns each link on or off. A link that is off is not drawn and not clash checked;
+  - reloads and unlinks drawings, and publishes this project for Civil.
+
+  Links reload whenever the project opens. While it is open, a notice in the status bar says when
+  the civil drawing has been saved again, and a click reloads it. Links keep a path relative to
+  the project, so a job folder can be moved. Every save also writes `<project>.a4d-civil.json`
+  beside the project, with the footprint, floor elevations and utility ports. Civil Survey 4D
+  links that file the same way.
 - **As-built from scans:**
   - load LAS or XYZ point clouds;
   - fit an existing wall to the scan with a measured thickness and a confidence score;

@@ -31,8 +31,8 @@ library, for three reasons:
 - **It can be tested anywhere.** The model, exporters and civil reader run on Linux in CI. The
   WPF program only builds on Windows.
 - **The command line, the desktop program and any future service share the same code.**
-- **It is the seed of the shared kernel.** Code that both programs need should live in one library,
-  not two copies.
+- **The two programs share files, not code.** They link each other's files the way AutoCAD XRefs
+  do (see "Link CAD" below), so neither depends on the other's build.
 
 ## What came from Civil Survey 4D
 
@@ -45,9 +45,27 @@ library, for three reasons:
 | Console test harness style | `tests/Architecture4D.CoreTests` | Same approach: plain checks, non-zero exit code on failure. |
 | Windows build-output redirect (`Directory.Build.props`) | Root `Directory.Build.props` | Same fix for sources kept on Google Drive. |
 
-The copies are deliberate and temporary. The plan is to move the theme, icons, geometry, TIN and
-point-cloud readers (E57 included) into a shared `VX.Kernel` / `VX.UI` library that both
-repositories reference. Until then, a change to the shared look should be made in both places.
+The copies are deliberate. The programs share files, not libraries, so a change to the shared
+look is made in both places.
+
+## Link CAD
+
+Each program links the other's file, like an AutoCAD XRef, and nothing is copied in.
+
+- **Architecture reads Civil.** `CivilLink` holds the drawing's path, a path relative to the
+  project (`RelativePath`, so a moved job folder still resolves, through `Locate`), the SHA-256
+  of the `.cs4d` as last read, and an on/off switch (`Visible`). The app reads every link when
+  the project opens. It watches their folders with a `FileSystemWatcher` and compares checksums
+  after a one-second settle. A changed drawing raises the status bar notice, and a click
+  reloads it. Reloading is not an edit: it is not undone and does not change the project.
+  `CivilOverlay` turns a drawing into plan lines in model coordinates (surface edges, solid
+  outlines and survey points); the 3D view draws its surfaces and solids. A link that is off is
+  neither drawn nor clash checked.
+- **Civil reads Architecture.** `Document.Save` also writes `<project>.a4d-civil.json` beside
+  the project (`CoordinationPackage.PathBeside`), unless `Project.PublishOnSave` is off. It is
+  written through a temporary file, so a watcher never sees half of it.
+- **The same coordinates.** Both sides are in survey coordinates: Architecture places a drawing
+  through `ProjectLocation.FromSurvey`, and the package is published through `ToSurvey`.
 
 ## Units and axes
 

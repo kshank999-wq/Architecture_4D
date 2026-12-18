@@ -394,6 +394,33 @@ public partial class MainWindow
             w.Close();
         }
 
+        // Link CAD: a Civil Survey 4D drawing of the same site, in survey coordinates
+        var site = Path.Combine(SmokeFolder!, "site.cs4d");
+        await Step("LINKCAD: link the site drawing", () =>
+        {
+            File.WriteAllText(site, SmokeSite(97));
+            LinkCivil(site);
+            if (_civil.Count == 0 || _civil[0].data.Solids.Count == 0) throw new InvalidOperationException("the site drawing was not read");
+            ViewTabs.SelectedIndex = 0;
+            Plan.ZoomExtents();
+        });
+        await Step("LINKCAD menu", () => Run("LINKCAD", none), shot: false);
+        await Step("the site in 3D", () => { CloseMenus(); Run("3D", none); Model3D.ZoomExtents(_doc); });
+        await Step("Civil saves the drawing: the notice", () =>
+        {
+            Run("PLAN", none);
+            File.WriteAllText(site, SmokeSite(97.5));
+            CheckLinks();
+            if (LinkNotice.Visibility != Visibility.Visible) throw new InvalidOperationException("no notice for a changed drawing");
+        });
+        await Step("reload from the notice", () =>
+        {
+            LinkNotice_Click(LinkNotice, new RoutedEventArgs());
+            if (LinkNotice.Visibility == Visibility.Visible) throw new InvalidOperationException("the notice stayed");
+        }, shot: false);
+        await Step("turn the link off", () => { Run("CIVILVIS", none); if (_doc.Project.CivilLinks[0].Visible) throw new InvalidOperationException("still on"); });
+        await Step("and on again", () => Run("CIVILVIS", none), shot: false);
+
         // clash checks (CLASH-01..03)
         await Step("CLASH on the sample house", () =>
         {
@@ -435,6 +462,30 @@ public partial class MainWindow
         });
         await Step("the end: plan", () => { Select(null); Plan.ZoomExtents(); });
     }
+
+    /// <summary>A small site in Civil Survey 4D's .cs4d shape around the sample house: ground shots and a water service.</summary>
+    private static string SmokeSite(double pipeZ)
+    {
+        var points = new List<object>();
+        int n = 1;
+        for (int i = 0; i <= 4; i++)
+            for (int j = 0; j <= 4; j++)
+                points.Add(new { Number = n++, North = 9970 + j * 20.0, East = 4980 + i * 20.0, Elevation = 99.5 + i * 0.1, Raw = "TOPO" });
+        // a 4" water service running north to the front wall at E 5015, in drawing space (E, -N)
+        double x0 = 5014.83, x1 = 5015.17, n0 = 9975, n1 = 10000, z0 = pipeZ, z1 = pipeZ + 0.33;
+        var c = new[] { (x0, n0, z0), (x1, n0, z0), (x1, n1, z0), (x0, n1, z0), (x0, n0, z1), (x1, n0, z1), (x1, n1, z1), (x0, n1, z1) };
+        var pos = c.SelectMany(q => new[] { q.Item1, -q.Item2, q.Item3 }).ToList();
+        var idx = new List<int> { 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7 };
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Version = 1, Application = "Civil Survey 4D", Units = "Imperial", Points = points,
+            Surfaces = new[] { new { Name = "Existing Ground", Kind = "Existing", ColorHex = "#8FBF63", Points = Enumerable.Range(1, 25).ToList(), DataPoints = new List<double>() } },
+            Solids = new[] { new { Name = "Water service 4\"", ColorHex = "#3A8FD0", MeshPositions = pos, MeshIndices = idx } },
+            PointClouds = Array.Empty<object>(),
+        });
+    }
+
+    private void CloseMenus() { if (_linkMenu != null) _linkMenu.IsOpen = false; }
 
     private void FinishSmoke()
     {

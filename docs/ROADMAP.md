@@ -16,9 +16,9 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | PRD-02 | Architectural authoring | Partial | Walls, openings, floors, roofs, stairs, rooms, casework, furniture and lighting. See the rows below. | |
 | PRD-03 | Coordination and delivery | Partial | IFC4, glTF, the Civil coordination package, and sheets printed to PDF. | `Export/`, `Interop/` |
 | PRD-04 | Roles and scope | Not started | | |
-| INT-01 | Separate authoritative datasets | **Done** | Civil drawings are read only and checksummed (SHA-256). A test confirms the file is never changed. Architecture publishes its own package. | `Interop/CivilSurvey.cs` |
+| INT-01 | Separate authoritative datasets | **Done** | Link CAD: each program links the other's file like an XRef, and nothing is copied in. Civil drawings are read only and checksummed (SHA-256), and a test confirms the file is never changed. Links reload on open, and a notice reloads a drawing saved while the project is open. Links keep relative paths. Every save publishes the coordination package beside the project. | `Interop/CivilSurvey.cs`, `Interop/CivilOverlay.cs`, `App/MainWindow.Links.cs` |
 | INT-02 | Native package | Partial | `.a4d` JSON is saved atomically, with a `.bak`. It is not yet a package holding textures and scans. | `Model/Project.cs` |
-| INT-03 | Layer and view controls | Not started | Civil links have a visibility flag only. | |
+| INT-03 | Layer and view controls | Partial | Each civil link can be turned on and off from the Link CAD menu (CIVILVIS); a link that is off is not drawn or clash checked. No per-layer control inside a link yet. | `CivilLink.Visible` |
 | INT-04 | Coordinates | Partial | Survey point and angle to north, both directions, are tested. Civil's drawing axes (E, −N) are handled. No geodetic coordinate system. | `ProjectLocation` |
 | SYNC-01 | Revision protocol | Partial | Revisions, ChangeSets (added, modified and removed by element hash) and an audit log. Single user only. | `Model/Document.cs` |
 | SYNC-02 | Ownership and conflict policy | Not started | | |
@@ -55,7 +55,7 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | LGT-04 | Documentation | Partial | Lighting fixture schedule. | `Schedules.Lighting` |
 | CLASH-01..03 | Clash detection | Partial | CLASH-01: hard clashes by depth past a 1/2" tolerance, penetrations of walls and floors with no opening, utility clearance, door clear floor and duplicates, between elements and linked civil solids, with intended contacts filtered. CLASH-02: the elements an edit changed are checked at once. CLASH-03: issues with element ids, location, depth, severity, owner, the revision found and status, saved with the project, listed in a window and as CSV. Fixes are proven on a copy and applied in one undo step when approved, then rechecked; civil, structure and walls are never moved. No pipe slopes, bends or network connectivity (Architecture has no piping), no screenshots on issues, and no maintenance-access zones. | `Clash/`, `a4d clash` |
 | CODE-01 | Rule management | Not started | The rule values that exist carry their source and are marked "not verified". The program never claims code compliance. | |
-| SCAN-01 | Asset ingestion | Partial | LAS 1.0–1.4 and XYZ/PTS in the core library. E57 stays in Civil Survey 4D until the shared kernel exists. | `AsBuilt/AsBuilt.cs` |
+| SCAN-01 | Asset ingestion | Partial | LAS 1.0–1.4 and XYZ/PTS in the core library. E57 stays in Civil Survey 4D; its scans show here through the linked drawing. | `AsBuilt/AsBuilt.cs` |
 | SCAN-02 | Processing and viewing | Partial | Thinned display in plan and 3D. No octree and no GPU path (Civil's Direct3D renderer is the plan). | |
 | SCAN-03 | Shared access | Not started | | |
 | SCAN-04 | Measurement | Partial | Least-squares plane fitting with residuals. | `ScanFitting.FitPlane` |
@@ -83,11 +83,11 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 721-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 738-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
 1. **Use the desktop program on Windows.** CI now starts it and checks every screen for crashes and unreadable styling, and the problems it found are fixed. What it cannot judge is how it feels: mouse picking, grips, snapping, keyboard focus, and real drawing sessions.
-2. **Civil Survey 4D side of the link.** In review as kshank999-wq/civil-survey-4d#15: IMPORTARCH reads `*.a4d-civil.json`, draws the footprint and floor elevations, and gives sanitary ports to the sewer lateral. Still to do: run it on Windows, and a water service command in Civil.
-3. **Shared kernel.** Move geometry, units, TIN, the point-cloud readers (including E57), the theme and the icons into one library that both programs use (see ARCHITECTURE.md).
+2. **Civil Survey 4D side of Link CAD.** The same menu in Civil: link an `.a4d` project (through the package published beside it), turn it on and off, reload on open and when the architect saves, unlink. Its footprint, floors and service points then show in Civil.
+3. **Linework from the civil drawing.** Architecture shows Civil's surfaces, solids and points; the 2D linework (lot lines, curbs, pipes drawn as lines) is in the drawing's DXF and is not read yet.
 4. **Clash checks on real drawings.** Run CLASH against a Civil Survey 4D drawing with a water service and sewer lateral, tune the clearances, and add issue viewpoints (a saved 3D camera) and the pipe checks of CLASH-02 once there is piping.
