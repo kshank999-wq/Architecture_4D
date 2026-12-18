@@ -100,10 +100,11 @@ The sample house, exported to glTF and viewed in three.js:
   - **translates dimensions.** Civil's dimensions and courses are measured again from their
     points and lettered in feet and inches (`100.00'` → `100'-0"`; bearings are kept). Civil's
     own DXF picture of them is skipped, so they aren't drawn twice;
-  - **works the other way too.** Every save publishes the ground floor plan for Civil, layered
-    as CAD layers (A-WALL, A-DOOR, A-GLAZ...), with its dimensions, notes and room tags. Each
-    carries the architectural text, the same text in decimal feet (`12'-6"` → `12.50'`) and,
-    for a dimension, the measured length, all in survey coordinates;
+  - **works the other way too, in 3D.** Every save publishes the building for Civil as 3D
+    elements: one mesh per wall, floor, roof, door, window, stair and fixture, with its category,
+    storey, type and colour, plus the storeys with their plan cut height (4'-0"), all in survey
+    coordinates. Civil Survey 4D shows them in 3D and cuts its plans and sections from them, the
+    way Revit cuts plans from the model;
   - **makes a site plan sheet.** SITEPLAN (and SHEETSET, when a drawing is linked) puts the
     site plan on A-001. It shows the building's outline and roof plan over the civil linework,
     with Civil's dimensions and labels in feet and inches at 3/32", a north arrow true to the

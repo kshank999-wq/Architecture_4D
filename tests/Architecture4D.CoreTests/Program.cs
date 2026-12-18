@@ -2009,7 +2009,9 @@ Section("Translating both ways: units, labels and dimensions (Link CAD)");
     string F(double ft) => Architecture4D.Core.Units.Length.Format(ft, Imp);
     // architecture to civil
     Check("12'-6\" is 12.50' to civil", CivilLabels.ToCivil("12'-6\"") == "12.50'", CivilLabels.ToCivil("12'-6\""));
-    Check("6\" is 0.50'", CivilLabels.ToCivil("WALK 6\" THICK") == "WALK 0.50' THICK", CivilLabels.ToCivil("WALK 6\" THICK"));
+    Check("6\" on its own is 0.50'", CivilLabels.ToCivil("6\"") == "0.50'", CivilLabels.ToCivil("6\""));
+    Check("  but a size in a note stays inches, as Civil letters it", CivilLabels.ToCivil("6\" PVC AT 16\" O.C.") == "6\" PVC AT 16\" O.C.", CivilLabels.ToCivil("6\" PVC AT 16\" O.C."));
+    Check("  and a dimension converts it", CivilLabels.ToCivil("6\"", dimension: true) == "0.50'");
     Check("fractions count", CivilLabels.ToCivil("125'-5 3/16\"") == "125.43'", CivilLabels.ToCivil("125'-5 3/16\""));
     Check("whole feet", CivilLabels.ToCivil("SETBACK 10'") == "SETBACK 10.00'", CivilLabels.ToCivil("SETBACK 10'"));
     Check("a bearing's minutes and seconds are not feet and inches", CivilLabels.ToCivil("N 45°12'30\" E") == "N 45°12'30\" E", CivilLabels.ToCivil("N 45°12'30\" E"));
@@ -2073,20 +2075,33 @@ Section("Translating both ways: units, labels and dimensions (Link CAD)");
         q.Annotations.Notes.Add(new Architecture4D.Core.Annotation.TextNote { LevelId = l1, At = new Vec2(5, -10), Text = "SETBACK 25'-0\"" });
     });
     var pkg2 = CoordinationPackage.Build(pdoc);
-    Check("the package has the ground floor plan, layered for CAD", pkg2.PlanLines.Any(l => l.Layer == "A-WALL") && pkg2.PlanLines.Any(l => l.Layer == "A-DOOR") && pkg2.PlanLines.All(l => l.Level == "Level 1"));
-    var w0 = pkg2.PlanLines.First(l => l.Layer == "A-WALL").Points[0];
-    var back2 = pp.Location.FromSurvey(new Vec3(w0[0], w0[1], w0[2]));
-    Check("  in survey coordinates, the same space Civil draws in", Math.Abs(w0[0] - back2.X) > 1000 && pdoc.Geometry(front).Plan.Any(c => c.Points.Any(q => (q - back2.XY).Length < 1e-6) ) || pp.Elements.Any(e => pdoc.Geometry(e).Plan.Any(c => c.Points.Any(q => (q - back2.XY).Length < 1e-6))));
-    var pdim = pkg2.Notes.Single(n => n.Kind == "AlignedDim");
-    Near("a dimension goes with its measured length", pdim.Value!.Value, front.Length, 1e-9);
-    Check("  lettered both ways", pdim.Text == F(front.Length) && pdim.CivilText == front.Length.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "'", pdim.Text + " / " + pdim.CivilText);
-    Check("  with the two witness points and a point on its line", pdim.Points.Count == 3);
-    var pnote = pkg2.Notes.Single(n => n.Kind == "Text");
-    Check("a note goes with its civil text", pnote.Text == "SETBACK 25'-0\"" && pnote.CivilText == "SETBACK 25.00'", pnote.CivilText);
-    Check("rooms are tagged", pkg2.Notes.Any(n => n.Kind == "RoomTag" && n.Text.Contains("SF")));
+    Check("the package carries the building in 3D, one mesh per element", pkg2.Elements.Count == pp.Elements.Count(e => e is not Room && pdoc.Geometry(e).Meshes.Values.Any(m => !m.IsEmpty)));
+    var pw = pkg2.Elements.First(x => x.Id == front.Id);
+    Check("  a wall is a Wall, on its level, with its type and colour", pw.Category == "Wall" && pw.Level == "Level 1" && pw.Name == front.Assembly && pw.Color.StartsWith("#"));
+    var firstV = new Vec3(pw.Positions[0], pw.Positions[1], pw.Positions[2]);
+    var wallMesh = pdoc.Geometry(front).Meshes.Values.First(m => !m.IsEmpty);
+    Near("  in survey coordinates, the same frame as the footprints", (pp.Location.FromSurvey(firstV) - wallMesh.Positions[0]).Length, 0, 1e-9);
+    Check("  with its triangles", pw.Indices.Count % 3 == 0 && pw.Indices.Max() < pw.Positions.Count / 3);
+    double meshVol = 0;
+    for (int t = 0; t < pw.Indices.Count; t += 3)
+    {
+        Vec3 V(int i) => new(pw.Positions[3 * i], pw.Positions[3 * i + 1], pw.Positions[3 * i + 2]);
+        meshVol += V(pw.Indices[t]).Dot(V(pw.Indices[t + 1]).Cross(V(pw.Indices[t + 2]))) / 6;
+    }
+    Near("  wound outward (its volume is positive and the wall's)", meshVol, pdoc.Geometry(front).Meshes.Values.Sum(m => m.Volume()), 1e-3);
+    Check("doors and windows go as their own elements", pkg2.Elements.Any(x => x.Category == "Door") && pkg2.Elements.Any(x => x.Category == "Window"));
+    Check("the storeys go with a plan cut height", pkg2.Levels.Count == 2 && pkg2.Levels.All(l => l.CutHeight == 4) && Math.Abs(pkg2.Levels[0].Elevation - pp.Location.SurveyPointOfOrigin.Z) < 1e-9);
     pdoc.Save(Tmp("translate.a4d"));
     var saved = JsonSerializer.Deserialize<CoordinationPackage>(File.ReadAllText(CoordinationPackage.PathBeside(Tmp("translate.a4d"))))!;
-    Check("saving publishes the plan and notes for Civil", saved.PlanLines.Count > 0 && saved.Notes.Count(n => n.Kind == "AlignedDim") == 1);
+    Check("saving publishes the 3D model for Civil", saved.Elements.Count == pkg2.Elements.Count && saved.Levels.Count == 2);
+    var skipped = Tmp("site-own.cs4d");
+    File.WriteAllText(skipped, JsonSerializer.Serialize(new { Version = 1, Units = "Imperial", Annotations = new object[]
+    {
+        new { Kind = "Text", X = new[] { 1.0 }, Y = new[] { -1.0 }, Text = "FROM CIVIL", SourceId = (string?)null },
+        new { Kind = "Text", X = new[] { 1.0 }, Y = new[] { -1.0 }, Text = "FROM THE ARCHITECT", SourceId = (string?)"plan:abc" },
+        new { Kind = "Text", X = new[] { 1.0 }, Y = new[] { -1.0 }, Text = "ALSO THE ARCHITECT", SourceId = (string?)"a4d:def" },
+    } }));
+    Check("notes Civil made from this program's plan are not read back", CivilSurveyReader.Read(skipped).Labels.Select(l => l.Text).SequenceEqual(new[] { "FROM CIVIL" }));
 }
 
 Section("Site plan sheet (Link CAD)");

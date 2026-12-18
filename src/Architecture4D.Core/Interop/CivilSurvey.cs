@@ -226,6 +226,8 @@ public static class CivilSurveyReader
         foreach (var a in doc.Annotations)
         {
             if (a.X.Count == 0 || a.X.Count != a.Y.Count) continue;
+            // notes Civil made from this program's own plan: they would come round a second time
+            if (a.SourceId is { } src && (src.StartsWith("plan:", StringComparison.Ordinal) || src.StartsWith("a4d:", StringComparison.Ordinal))) continue;
             var pts = a.X.Zip(a.Y, (x, y) => FromDrawing(x, y, 0)).ToList();
             // Civil keeps a screen rotation (clockwise, Y down); the survey frame turns the other way
             var note = new CivilNote(a.Kind, pts, a.Text ?? "", -a.Rotation, a.Layer ?? "0", a.ColorHex ?? "#E8ECF0");
@@ -315,6 +317,7 @@ public static class CivilSurveyReader
         public double Rotation { get; set; }
         public string ColorHex { get; set; } = "#E8ECF0";
         public string Layer { get; set; } = "0";
+        public string? SourceId { get; set; }
     }
     private sealed class PointDto
     {
@@ -382,88 +385,6 @@ public sealed class CoordinationPackage
     public sealed record UtilityPortDto(Guid Id, Guid ElementId, string Service, double[] Position, double? Invert,
                                         double[]? Direction, double? Diameter, double? Slope, string Status);
 
-    /// <summary>The ground floor plan as lines, in survey coordinates, layered the way an architect's CAD file is (A-WALL, A-DOOR...).</summary>
-    public List<PlanLineDto> PlanLines { get; set; } = new();
-    /// <summary>
-    /// The plan's dimensions and notes. Each carries its points in survey coordinates, the text as
-    /// the architect reads it (feet and inches), the same text as Civil letters it (decimal feet),
-    /// and, for a dimension, the measured length in feet, so Civil can letter it in its own style.
-    /// </summary>
-    public List<NoteDto> Notes { get; set; } = new();
-
-    public sealed record PlanLineDto(string Layer, string Level, List<double[]> Points, bool Closed);
-    /// <param name="Kind">AlignedDim (points: the two witness points and a point on the dimension line), Text, or RoomTag.</param>
-    /// <param name="Rotation">Degrees counter-clockwise from east, in the survey frame.</param>
-    public sealed record NoteDto(string Kind, string Level, List<double[]> Points, string Text, string CivilText, double? Value, double Rotation);
-
-    /// <summary>The CAD layer a category's plan lines go on.</summary>
-    public static string LayerFor(Category c) => c switch
-    {
-        Category.Walls => "A-WALL",
-        Category.Doors => "A-DOOR",
-        Category.Windows => "A-GLAZ",
-        Category.Floors => "A-FLOR",
-        Category.Stairs or Category.Railings => "A-FLOR-STRS",
-        Category.Rooms => "A-AREA",
-        Category.Columns or Category.StructuralFraming => "S-COLS",
-        Category.Furniture or Category.Casework => "A-FURN",
-        Category.PlumbingFixtures => "P-FIXT",
-        Category.Roofs => "A-ROOF",
-        _ => "A-DETL",
-    };
-
-    /// <summary>
-    /// The package with the ground floor plan, its dimensions and notes: what Civil Survey 4D shows of
-    /// the building when it links this project, in survey coordinates, in Civil's units on its side.
-    /// </summary>
-    public static CoordinationPackage Build(Document doc)
-    {
-        var p = doc.Project;
-        var pkg = Build(p);
-        var site = p.Levels.Where(l => l.IsStorey).OrderBy(l => l.Elevation).FirstOrDefault();
-        if (site == null) return pkg;
-        var loc = p.Location;
-        double z = site.Elevation;
-        double[] S(Vec2 v) { var s = loc.ToSurvey(v.At(z)); return new[] { s.X, s.Y, s.Z }; }
-        foreach (var (e, g) in doc.All())
-        {
-            if (e.LevelId != site.Id || e is Roof) continue;
-            foreach (var c in g.Plan)
-                if (c.Points.Count >= 2) pkg.PlanLines.Add(new PlanLineDto(LayerFor(e.Category), site.Name, c.Points.Select(S).ToList(), c.Closed));
-            if (e is Room room && room.Boundary.Count >= 3)
-            {
-                double area = g.Quantities.GetValueOrDefault("Area");
-                string text = $"{room.Name}\n{room.Mark}  {area:0} SF";
-                pkg.Notes.Add(new NoteDto("RoomTag", site.Name, new List<double[]> { S(Polygon.Centroid(room.Boundary)) }, text, text, null, 0));
-            }
-        }
-        var units = p.Units;
-        foreach (var d in p.Annotations.Dimensions.Where(d => d.LevelId == site.Id))
-        {
-            var st = Annotation.Annotator.Stations(p, d);
-            var u = Annotation.Annotator.Direction(d);
-            var off = d.LinePoint;
-            for (int k = 0; k + 1 < st.Count; k++)
-            {
-                double v = st[k + 1].s - st[k].s;
-                if (v < 1e-9) continue;
-                // a point on the dimension line, level with the middle of this gap
-                var mid = (st[k].point + st[k + 1].point) * 0.5;
-                var onLine = mid + u.Perp * (off - mid).Dot(u.Perp);
-                string arch = Architecture4D.Core.Units.Length.Format(v, units);
-                pkg.Notes.Add(new NoteDto("AlignedDim", site.Name, new List<double[]> { S(st[k].point), S(st[k + 1].point), S(onLine) },
-                                          arch, CivilLabels.ToCivil(arch), v, d.Angle + loc.AngleToNorth));
-            }
-        }
-        foreach (var n in p.Annotations.Notes.Where(n => n.LevelId == site.Id))
-        {
-            var pts = new List<double[]> { S(n.At) };
-            if (n.Leader is { } tip) pts.Insert(0, S(tip));
-            pkg.Notes.Add(new NoteDto(n.Leader != null ? "Leader" : "Text", site.Name, pts, n.Text, CivilLabels.ToCivil(n.Text), null, n.Angle + loc.AngleToNorth));
-        }
-        return pkg;
-    }
-
     public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     /// <summary>
@@ -502,6 +423,81 @@ public sealed class CoordinationPackage
             // the port id is derived from the element, so re-publishing updates the same port in Civil Survey 4D
             pkg.UtilityPorts.Add(new UtilityPortDto(Export.IfcExporter.Derive(fi.Id, "utility:" + svc), fi.Id, svc, S(pos),
                 inv, null, null, null, "Proposed"));
+        }
+        return pkg;
+    }
+
+    /// <summary>
+    /// The building in 3D (Link CAD is 3D-first): one mesh per element, openings cut, in survey feet
+    /// (easting, northing, elevation), triangles counter-clockwise seen from outside. Civil Survey 4D
+    /// shows them in 3D, cuts them with its section planes, and makes plans by slicing them.
+    /// </summary>
+    public List<ElementDto> Elements { get; set; } = new();
+    /// <summary>The storeys, elevation in survey feet; a plan of one cuts at Elevation + CutHeight.</summary>
+    public List<LevelDto> Levels { get; set; } = new();
+
+    /// <param name="Category">Wall, Floor, Roof, Ceiling, Door, Window, Stair, Railing, Column, Beam, Furniture, Fixture or Other.</param>
+    /// <param name="Positions">E, N, Z, E, N, Z, ... in survey feet.</param>
+    public sealed record ElementDto(Guid Id, string Category, string Level, string Name, string Color, List<double> Positions, List<int> Indices);
+    public sealed record LevelDto(string Name, double Elevation, double CutHeight);
+
+    /// <summary>The plan cut height Civil uses when slicing a level, feet above the level.</summary>
+    public const double PlanCutHeight = 4.0;
+
+    /// <summary>The package's name for an element's category.</summary>
+    public static string CategoryName(Category c) => c switch
+    {
+        Category.Walls => "Wall",
+        Category.Floors => "Floor",
+        Category.Roofs => "Roof",
+        Category.Ceilings => "Ceiling",
+        Category.Doors => "Door",
+        Category.Windows => "Window",
+        Category.Stairs => "Stair",
+        Category.Railings => "Railing",
+        Category.Columns => "Column",
+        Category.StructuralFraming => "Beam",
+        Category.Furniture or Category.Casework => "Furniture",
+        Category.PlumbingFixtures or Category.LightingFixtures or Category.SpecialtyEquipment => "Fixture",
+        _ => "Other",
+    };
+
+    /// <summary>
+    /// The package with the building in 3D: every element with solid geometry as one mesh, and the
+    /// storeys, in survey coordinates (the same frame as the footprints).
+    /// </summary>
+    public static CoordinationPackage Build(Document doc)
+    {
+        var p = doc.Project;
+        var pkg = Build(p);
+        var loc = p.Location;
+        foreach (var l in p.Levels.Where(l => l.IsStorey).OrderBy(l => l.Elevation))
+            pkg.Levels.Add(new LevelDto(l.Name, loc.ToSurvey(new Vec3(0, 0, l.Elevation)).Z, PlanCutHeight));
+        foreach (var (e, g) in doc.All())
+        {
+            if (e is Room) continue;
+            var meshes = g.Meshes.Where(m => !m.Value.IsEmpty).ToList();
+            if (meshes.Count == 0) continue;
+            var pos = new List<double>();
+            var idx = new List<int>();
+            foreach (var (_, m) in meshes)
+            {
+                int start = pos.Count / 3;
+                foreach (var v in m.Positions) { var s = loc.ToSurvey(v); pos.Add(s.X); pos.Add(s.Y); pos.Add(s.Z); }
+                foreach (var i in m.Indices) idx.Add(start + i);
+            }
+            // the colour of the material with the most of the element in it
+            var main = meshes.OrderByDescending(m => m.Value.TriangleCount).First().Key;
+            string color = p.Material(main)?.Color ?? "#BFBFBF";
+            string type = e switch
+            {
+                Wall w => w.Assembly,
+                Floor f => f.Assembly,
+                FamilyInstance fi => string.IsNullOrEmpty(fi.TypeName) ? fi.Family : $"{fi.Family} {fi.TypeName}",
+                ImportedElement ie => ie.TypeName,
+                _ => string.IsNullOrEmpty(e.Name) ? e.Category.ToString() : e.Name,
+            };
+            pkg.Elements.Add(new ElementDto(e.Id, CategoryName(e.Category), p.Level(e.LevelId)?.Name ?? "", type, color, pos, idx));
         }
         return pkg;
     }

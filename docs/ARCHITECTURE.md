@@ -74,10 +74,12 @@ Each program links the other's file, like an AutoCAD XRef, and nothing is copied
   (dimensions as points, measured the way Civil measures them) and letters them in feet and
   inches; the DXF entities Civil marks VXNOTE are skipped as a second copy. `CivilLabels.ToCivil`
   is the reverse of `Architectural`: feet and inches to decimal feet, never a bearing's minutes
-  and seconds. `CoordinationPackage.Build(Document)` adds the ground floor's plan lines (by CAD
-  layer), dimensions (two witness points, a point on the line, the length in feet, both texts),
-  notes and room tags, in survey coordinates. Schema 1 is unchanged in meaning and only gains
-  members, which older readers ignore.
+  and seconds, and inches alone only in a dimension or a bare length (a "6" PVC" note stays in
+  inches). Civil's notes made from this program's plan (`SourceId` "plan:" or "a4d:") are not
+  read back. `CoordinationPackage.Build(Document)` adds the building in 3D: `Elements`, one mesh
+  per element in survey feet, wound outward, with category, storey, type and colour, and
+  `Levels` with the plan cut height. Plans on the civil side are cut from these, so no 2D is
+  published. Schema 1 is unchanged in meaning and only gains members, which older readers ignore.
 - **Site plan.** `Document.Linked` holds the linked drawings as loaded; the app sets it, and
   `CivilSurveyReader.LoadLinks` does it for the command line. A `SitePlan` viewport draws the
   building's ground-floor outline, its roof plan and the visible links through `CivilOverlay`.

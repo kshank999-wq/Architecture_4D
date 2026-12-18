@@ -306,9 +306,11 @@ public static class CivilLabels
 
     /// <summary>
     /// The other way: an architectural figure as Civil letters it, in decimal feet to two places
-    /// (12'-6" → 12.50', 6" → 0.50'), or metres for a metric drawing. Bearings are left alone.
+    /// (12'-6" → 12.50'), or metres for a metric drawing. Bearings are left alone. Inches alone
+    /// are a size or a spacing on a civil drawing ("6" PVC", "16" O.C.") and stay inches, unless
+    /// the text is a dimension or nothing but a length ("6"" → 0.50'), as Civil Survey 4D rules it.
     /// </summary>
-    public static string ToCivil(string text, bool metricDrawing = false)
+    public static string ToCivil(string text, bool metricDrawing = false, bool dimension = false)
     {
         string D(double ft) => metricDrawing
             ? (ft * 0.3048).ToString("0.000", CultureInfo.InvariantCulture) + " m"
@@ -316,7 +318,8 @@ public static class CivilLabels
         double Frac(Group n, Group d) => n.Success && double.TryParse(d.Value, out var dd) && dd > 0 ? double.Parse(n.Value, CultureInfo.InvariantCulture) / dd : 0;
         var o = FeetInches.Replace(text, m => D(int.Parse(m.Groups[1].Value) + (int.Parse(m.Groups[2].Value) + Frac(m.Groups[3], m.Groups[4])) / 12.0));
         o = FeetOnly.Replace(o, m => D(int.Parse(m.Groups[1].Value)));
-        o = InchesOnly.Replace(o, m => D((int.Parse(m.Groups[1].Value) + Frac(m.Groups[2], m.Groups[3])) / 12.0));
+        if (dimension || InchesOnly.Match(o) is { Success: true } only && only.Value.Trim() == o.Trim())
+            o = InchesOnly.Replace(o, m => D((int.Parse(m.Groups[1].Value) + Frac(m.Groups[2], m.Groups[3])) / 12.0));
         return o;
     }
 
