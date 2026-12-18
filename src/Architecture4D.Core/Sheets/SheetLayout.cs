@@ -54,6 +54,24 @@ public static class SheetLayout
         return vp;
     }
 
+    /// <summary>
+    /// Places a site plan: the building over the linked civil drawings, at the largest site scale
+    /// that fits (1/8" = 1'-0", 1/16", then the engineer's 1" = 20', 30', 40'...).
+    /// </summary>
+    public static Viewport AddSitePlan(Document doc, Sheet sheet, double? feetPerInch = null)
+    {
+        var vp = new Viewport { Kind = ViewportKind.SitePlan, LevelId = SheetRenderer.SiteLevel(doc.Project)?.Id, Number = NextViewNumber(sheet) };
+        var free = FreeSpace(doc, sheet);
+        if (feetPerInch is { } f) vp.FeetPerInch = f;
+        else vp.FeetPerInch = DrawingScale.Site.Select(x => x.FeetPerInch).FirstOrDefault(c => Fits(doc, sheet, vp, c, free), DrawingScale.Site[^1].FeetPerInch);
+        Place(doc, sheet, vp, free, top: false);
+        sheet.Viewports.Add(vp);
+        return vp;
+    }
+
+    /// <summary>True when the project links a drawing with something to show on a site plan.</summary>
+    public static bool HasSite(Document doc) => doc.Linked.Any(c => c.link.Visible && c.data.Linework.Count > 0);
+
     public static Viewport AddSchedule(Document doc, Sheet sheet, ScheduleKind kind)
     {
         var vp = new Viewport { Kind = ViewportKind.Schedule, Schedule = kind, Number = NextViewNumber(sheet) };
@@ -208,6 +226,7 @@ public static class SheetLayout
             if (!box.Inside(area)) issues.Add($"{name} runs off the drawing area");
             if (v.Kind == ViewportKind.Plan && (v.LevelId is not { } l || doc.Project.Level(l) == null)) issues.Add($"{name}: its level has been deleted");
             if (v.Kind == ViewportKind.Section && SheetRenderer.FrameOf(v) == null) issues.Add($"{name}: its section line is not set");
+            if (v.Kind == ViewportKind.SitePlan && !HasSite(doc)) issues.Add($"{name}: no civil drawing is linked and turned on, so it shows the building alone");
         }
         for (int i = 0; i < boxes.Count; i++)
             for (int j = i + 1; j < boxes.Count; j++)
@@ -221,10 +240,12 @@ public static class SheetLayout
         : v.Kind == ViewportKind.Schedule ? $"{v.Schedule} schedule"
         : v.Kind == ViewportKind.Elevation ? $"{(v.Direction ?? Views.ViewDirection.South).ToString().ToLowerInvariant()} elevation"
         : v.Kind == ViewportKind.Section ? $"section {v.Number}"
+        : v.Kind == ViewportKind.SitePlan ? "site plan"
         : v.LevelId is { } l && doc.Project.Level(l) is { } lv ? $"{lv.Name} plan" : "plan";
 
     /// <summary>
-    /// A starting set: one floor plan sheet per storey (A-101, A-102...), the exterior elevations
+    /// A starting set: a site plan (A-001) when a civil drawing is linked, one floor plan sheet per
+    /// storey (A-101, A-102...), the exterior elevations
     /// (A-201...) and a schedule sheet (A-601) with the door, window and room schedules, running on to
     /// A-602... when they do not fit. Sheets that already exist by number are left alone.
     /// </summary>
@@ -233,6 +254,13 @@ public static class SheetLayout
         var p = doc.Project;
         var made = new List<Sheet>();
         int n = 1;
+        // a site plan first, when a civil drawing of the site is linked
+        if (HasSite(doc) && p.Sheets.All(s => s.Number != "A-001"))
+        {
+            var site = AddSheet(p, "A-001", "Site Plan", size);
+            AddSitePlan(doc, site);
+            made.Add(site);
+        }
         foreach (var lvl in p.Levels.Where(l => l.IsStorey).OrderBy(l => l.Elevation))
         {
             string number = $"A-1{n++:00}";

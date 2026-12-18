@@ -106,6 +106,7 @@ public partial class MainWindow : Window
         _doc.Changed -= OnChanged;
         _doc = doc;
         _doc.Changed += OnChanged;
+        _doc.Linked = _civil; // the site plan draws the linked drawings as they are loaded
         _doc.RegenerateAll();
         _liveClashes.Clear();
         _clashWatch = _doc.Project.Issues.Count > 0;
@@ -195,7 +196,7 @@ public partial class MainWindow : Window
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
-        "SHEET", "SHEETSET", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
+        "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
         "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG", "ELEVATIONS", "PLACEELEVATION", "SECTION",
         "LINKCAD", "LINKCIVIL", "ALIGNCIVIL", "CIVILUNITS", "REFRESHCIVIL", "UNLINKCIVIL", "CIVILVIS", "PUBLISHCIVIL", "CLASH", "ISSUES", "AUDIT", "COMMANDS", "ABOUT",
     };
@@ -354,6 +355,7 @@ public partial class MainWindow : Window
 
                 case "LINKCAD": ShowLinkCadMenu(); break;
                 case "ALIGNCIVIL": StartAlignCivil(); break;
+                case "SITEPLAN": SitePlanSheet(); break;
                 case "CIVILUNITS": CivilUnits(args); break;
                 case "LINKCIVIL": LinkCivil(); break;
                 case "UNLINKCIVIL": UnlinkCivil(args.Length > 0 ? string.Join(' ', args) : null); break;
@@ -1218,6 +1220,15 @@ public partial class MainWindow : Window
                 if (!scales.Contains(current)) scales.Add(current);
                 Editor("Scale", Combo(scales, current,
                     v => SetView("set view scale", x => x.FeetPerInch = DrawingScale.Standard.First(d => d.Label == v).FeetPerInch)));
+            }
+            else if (vp.Kind == ViewportKind.SitePlan)
+            {
+                var scales = DrawingScale.Site.Select(x => x.Label).ToList();
+                var current = DrawingScale.LabelFor(vp.FeetPerInch);
+                if (!scales.Contains(current)) scales.Add(current);
+                Editor("Scale", Combo(scales, current,
+                    v => SetView("set view scale", x => x.FeetPerInch = DrawingScale.Site.First(d => d.Label == v).FeetPerInch)));
+                Row("Shows", _civil.Count(c => c.link.Visible) is var n && n > 0 ? $"the building over {n} linked drawing{(n == 1 ? "" : "s")}" : "the building (no linked drawing is on)");
             }
             else if (vp.Kind == ViewportKind.Plan)
             {

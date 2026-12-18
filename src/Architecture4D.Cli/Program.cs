@@ -88,6 +88,7 @@ try
         case "sheets":
         {
             var doc = Document.Open(Arg(1));
+            foreach (var problem in CivilSurveyReader.LoadLinks(doc)) Console.WriteLine($"  ! linked drawing {problem}");
             string outPath = Arg(2);
             string size = SheetSize.Standard[0].Name;
             bool save = false;
@@ -141,12 +142,8 @@ try
             var doc = Document.Open(Arg(1));
             bool save = args.Contains("--save");
             string? csv = args.Skip(2).FirstOrDefault(a => !a.StartsWith("--"));
-            var civil = new List<(CivilLink, CivilData)>();
-            foreach (var link in doc.Project.CivilLinks)
-            {
-                try { civil.Add((link, CivilSurveyReader.Read(link.CompanionPath))); }
-                catch (Exception e) { Console.WriteLine($"  ! civil link {link.Path}: {e.Message}"); }
-            }
+            foreach (var problem in CivilSurveyReader.LoadLinks(doc)) Console.WriteLine($"  ! linked drawing {problem}");
+            var civil = doc.Linked;
             var found = ClashDetector.Check(doc, civil);
             (int added, int resolved) r = default;
             doc.Edit("Check clashes", p => r = ClashIssues.Update(p, found));

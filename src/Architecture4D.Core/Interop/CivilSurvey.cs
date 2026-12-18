@@ -256,6 +256,24 @@ public static class CivilSurveyReader
         return data;
     }
 
+    /// <summary>
+    /// Reads every linked drawing of an opened project into <see cref="Document.Linked"/>, finding
+    /// moved ones by their relative path. Returns what could not be read.
+    /// </summary>
+    public static List<string> LoadLinks(Document doc)
+    {
+        var problems = new List<string>();
+        var loaded = new List<(CivilLink, CivilData)>();
+        foreach (var link in doc.Project.CivilLinks)
+        {
+            if (!link.Locate(doc.FilePath)) { problems.Add($"{System.IO.Path.GetFileName(link.Path)}: not found"); continue; }
+            try { loaded.Add((link, Read(link.CompanionPath, link.Units, doc.Project.Units))); }
+            catch (Exception e) when (e is IOException or InvalidDataException or JsonException) { problems.Add($"{System.IO.Path.GetFileName(link.Path)}: {e.Message}"); }
+        }
+        doc.Linked = loaded;
+        return problems;
+    }
+
     /// <summary>Re-reads a link if the civil file changed. Returns null (and leaves the link alone) when nothing changed.</summary>
     public static CivilData? Refresh(CivilLink link, Units.UnitSystem labels = Units.UnitSystem.Imperial)
     {

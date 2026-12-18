@@ -181,6 +181,30 @@ public partial class MainWindow
         foreach (var l in targets) SetLinkUnits(l.Id, u);
     }
 
+    /// <summary>
+    /// SITEPLAN: the site plan sheet, A-001: the building over the linked civil drawings, at the
+    /// largest site scale that fits. Made if it is not there, then opened.
+    /// </summary>
+    private void SitePlanSheet()
+    {
+        if (!Core.Sheets.SheetLayout.HasSite(_doc)) Log("SITEPLAN: no civil drawing with linework is linked and turned on (LINKCAD), so the site plan shows the building alone.");
+        var existing = _doc.Project.Sheets.FirstOrDefault(s => s.Viewports.Any(v => v.Kind == Core.Sheets.ViewportKind.SitePlan));
+        if (existing == null)
+        {
+            Guid id = Guid.Empty;
+            _doc.Edit("site plan sheet", q =>
+            {
+                string number = q.Sheets.Any(s => s.Number == "A-001") ? Core.Sheets.SheetLayout.NextNumber(q, "A-0") : "A-001";
+                var sheet = Core.Sheets.SheetLayout.AddSheet(q, number, "Site Plan");
+                var vp = Core.Sheets.SheetLayout.AddSitePlan(_doc, sheet);
+                id = sheet.Id;
+                Log($"{sheet.Number} Site Plan at {Core.Sheets.DrawingScale.LabelFor(vp.FeetPerInch)}");
+            });
+            existing = _doc.Project.Sheets.First(s => s.Id == id);
+        }
+        OpenSheet(existing.Id);
+    }
+
     /// <summary>The per-link part of the Link CAD menu: units, labels, linework, align.</summary>
     private MenuItem LinkOptionsMenu(CivilLink link)
     {

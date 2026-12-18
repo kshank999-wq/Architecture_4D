@@ -46,12 +46,26 @@ public sealed record DrawingScale(string Label, double FeetPerInch)
         new("1\" = 100'", 100),
     };
 
+    /// <summary>The scales a site plan is drawn at: architectural, then the engineer's scales a civil drawing uses.</summary>
+    public static readonly IReadOnlyList<DrawingScale> Site = new DrawingScale[]
+    {
+        new("1/8\" = 1'-0\"", 8),
+        new("1/16\" = 1'-0\"", 16),
+        new("1\" = 20'", 20),
+        new("1\" = 30'", 30),
+        new("1/32\" = 1'-0\"", 32),
+        new("1\" = 40'", 40),
+        new("1\" = 50'", 50),
+        new("1\" = 60'", 60),
+        new("1\" = 100'", 100),
+    };
+
     public static string LabelFor(double feetPerInch) =>
-        Standard.FirstOrDefault(s => Math.Abs(s.FeetPerInch - feetPerInch) < 1e-9)?.Label ?? $"1\" = {feetPerInch:0.##}'";
+        Standard.Concat(Site).FirstOrDefault(s => Math.Abs(s.FeetPerInch - feetPerInch) < 1e-9)?.Label ?? $"1\" = {feetPerInch:0.##}'";
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ViewportKind { Plan, Schedule, Elevation, Section }
+public enum ViewportKind { Plan, Schedule, Elevation, Section, SitePlan }
 
 /// <summary>What a schedule viewport shows.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]

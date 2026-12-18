@@ -2089,6 +2089,54 @@ Section("Translating both ways: units, labels and dimensions (Link CAD)");
     Check("saving publishes the plan and notes for Civil", saved.PlanLines.Count > 0 && saved.Notes.Count(n => n.Kind == "AlignedDim") == 1);
 }
 
+Section("Site plan sheet (Link CAD)");
+{
+    var sdocS = new Document(SampleProject.House());
+    var sp = sdocS.Project;
+    // a site around the sample house (survey point E 5000, N 10000): lot, curb, a dimension and labels, in feet
+    var siteFile = Tmp("siteplan.cs4d");
+    File.WriteAllText(siteFile, JsonSerializer.Serialize(new
+    {
+        Version = 1, Units = "Imperial", Points = Array.Empty<object>(), Surfaces = Array.Empty<object>(), Solids = Array.Empty<object>(),
+        Annotations = new[] { new { Kind = "AlignedDim", X = new[] { 4980.0, 5060.0, 5020.0 }, Y = new[] { -9965.0, -9965.0, -9961.0 }, Text = "", Rotation = 0.0, ColorHex = "#E8ECF0", Layer = "C-DIMS" } },
+    }));
+    File.WriteAllText(Path.ChangeExtension(siteFile, ".dxf"), string.Join("\n", new[]
+    {
+        "0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "2", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES",
+        "0", "LWPOLYLINE", "8", "C-PROP", "90", "4", "70", "1", "10", "4980", "20", "9965", "10", "5060", "20", "9965", "10", "5060", "20", "10050", "10", "4980", "20", "10050",
+        "0", "LINE", "8", "C-CURB", "10", "4970", "20", "9958", "11", "5070", "21", "9958",
+        "0", "TEXT", "8", "C-ANNO", "10", "5061.5", "20", "10000", "40", "2", "50", "90", "1", "85.00'",
+        "0", "ENDSEC", "0", "EOF",
+    }));
+    var slink = new CivilLink { Path = siteFile };
+    sdocS.Edit("link", q => q.CivilLinks.Add(slink));
+    CivilSurveyReader.LoadLinks(sdocS);
+    Check("an opened project's links are loaded for its views", sdocS.Linked.Count == 1 && sdocS.Linked[0].data.Linework.Count >= 2);
+    Check("a project with a linked site has one", Architecture4D.Core.Sheets.SheetLayout.HasSite(sdocS));
+    var made = Architecture4D.Core.Sheets.SheetLayout.DefaultSet(sdocS);
+    var a001 = made.FirstOrDefault(s => s.Number == "A-001");
+    Check("the starting set opens with a site plan, A-001", a001 != null && a001.Title == "Site Plan" && made[0] == a001);
+    var vpS = a001!.Viewports.Single();
+    Check("  at a site scale", Architecture4D.Core.Sheets.DrawingScale.Site.Any(x => Math.Abs(x.FeetPerInch - vpS.FeetPerInch) < 1e-9), vpS.FeetPerInch.ToString());
+    var siteExt = Architecture4D.Core.Sheets.SheetRenderer.SiteExtents(sdocS)!.Value;
+    Check("  taking in the whole lot, not just the house", siteExt.min.X <= -20 + 1e-6 && siteExt.max.Y >= 50 - 1e-6, $"{siteExt.min} {siteExt.max}");
+    var drawn = Architecture4D.Core.Sheets.SheetRenderer.Render(sdocS, a001);
+    Check("  the lot lines light and grey", drawn.Lines.Count(l => Math.Abs(l.Gray - 0.35) < 1e-9 && l.Weight < 0.5) >= 2);
+    Check("  the building outline heavy", drawn.Lines.Any(l => l.Weight >= 1.2 && l.Closed));
+    Check("  the civil dimension and labels in feet and inches", drawn.Texts.Any(t => t.Text == "80'-0\"") && drawn.Texts.Any(t => t.Text == "85'-0\"" && Math.Abs(t.Angle - 90) < 1e-9),
+          string.Join(" | ", drawn.Texts.Select(t => t.Text).Take(40)));
+    Check("  at 3/32\" (6.75 pt)", drawn.Texts.Where(t => t.Text == "80'-0\"").All(t => Math.Abs(t.Size - 6.75) < 1e-9));
+    Check("  with a north arrow and the survey point", drawn.Texts.Any(t => t.Text == "N" && t.Bold) && drawn.Texts.Any(t => t.Text.Contains("E 5000") && t.Text.Contains("N 10000")));
+    Check("  and its view title and scale", drawn.Texts.Any(t => t.Text == "SITE PLAN") && drawn.Texts.Any(t => t.Text == "SCALE: " + Architecture4D.Core.Sheets.DrawingScale.LabelFor(vpS.FeetPerInch)));
+    Check("the lot is drawn where the survey says, around the house", drawn.Viewports[vpS.Id].Width > 4 && drawn.Viewports[vpS.Id].Height > 3);
+    Check("the 1\" = 30' scale has a name", Architecture4D.Core.Sheets.DrawingScale.LabelFor(30) == "1\" = 30'");
+    sdocS.Edit("hide", q => q.CivilLinks[0].Visible = false);
+    Check("with the link off, the site plan says it shows the building alone", Architecture4D.Core.Sheets.SheetLayout.Issues(sdocS, a001).Any(i => i.Contains("building alone")));
+    var pdfBytes = Architecture4D.Core.Sheets.PdfWriter.Write(new[] { drawn }, "Site");
+    File.WriteAllBytes(Tmp("siteplan.pdf"), pdfBytes);
+    Check("it prints to PDF", pdfBytes.Length > 1000);
+}
+
 static Mesh BoxMesh(Vec3 min, Vec3 max)
 {
     var m = new Mesh();

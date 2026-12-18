@@ -104,6 +104,11 @@ The sample house, exported to glTF and viewed in three.js:
     as CAD layers (A-WALL, A-DOOR, A-GLAZ...), with its dimensions, notes and room tags. Each
     carries the architectural text, the same text in decimal feet (`12'-6"` → `12.50'`) and,
     for a dimension, the measured length, all in survey coordinates;
+  - **makes a site plan sheet.** SITEPLAN (and SHEETSET, when a drawing is linked) puts the
+    site plan on A-001. It shows the building's outline and roof plan over the civil linework,
+    with Civil's dimensions and labels in feet and inches at 3/32", a north arrow true to the
+    survey, and the survey point. The scale is the largest that fits: 1/8" or 1/16" = 1'-0", or
+    an engineer's scale (1" = 20', 30', 40'...). It prints to PDF with the rest of the set;
   - **aligns the site.** ALIGNCIVIL takes two corners on the civil drawing and the model points
     that belong there, and sets the project's survey point and angle to north. Civil Survey 4D
     reads the same survey point. The fit only moves and turns. If the distances disagree, it

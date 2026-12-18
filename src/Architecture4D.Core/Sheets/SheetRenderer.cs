@@ -89,6 +89,7 @@ public static class SheetRenderer
             switch (vp.Kind)
             {
                 case ViewportKind.Plan: DrawPlan(doc, sheet, vp, paper, d); break;
+                case ViewportKind.SitePlan: DrawSitePlan(doc, vp, paper, d); break;
                 case ViewportKind.Elevation: case ViewportKind.Section: DrawProjected(doc, vp, d); break;
                 default: DrawSchedule(doc, vp, paper, d); break;
             }
@@ -174,6 +175,11 @@ public static class SheetRenderer
             if (Projected(doc, vp) is not { } pv) return (1, 1);
             return ((pv.max.X - pv.min.X) / vp.FeetPerInch, (pv.max.Y - pv.min.Y) / vp.FeetPerInch);
         }
+        if (vp.Kind == ViewportKind.SitePlan)
+        {
+            if (SiteExtents(doc) is not { } se) return (1, 1);
+            return ((se.max.X - se.min.X) / vp.FeetPerInch + 1.2, (se.max.Y - se.min.Y) / vp.FeetPerInch + 1.0);
+        }
         if (vp.LevelId is not { } lid || PlanExtents(doc, lid) is not { } e) return (1, 1);
         double margin = 0.5; // grid bubbles and tags past the linework
         return ((e.max.X - e.min.X) / vp.FeetPerInch + 2 * margin, (e.max.Y - e.min.Y) / vp.FeetPerInch + 2 * margin);
@@ -256,6 +262,100 @@ public static class SheetRenderer
         }
 
         ViewTitle(d, vp, box, string.IsNullOrWhiteSpace(vp.Title) ? level.Name.ToUpperInvariant() + " PLAN" : vp.Title, DrawingScale.LabelFor(vp.FeetPerInch));
+    }
+
+    // ------------------------------------------------------------------ site plan
+    /// <summary>The storey the building stands on: the site plan shows it.</summary>
+    public static Level? SiteLevel(Project p) => p.Levels.Where(l => l.IsStorey).OrderBy(l => l.Elevation).FirstOrDefault();
+
+    /// <summary>The building's outline on the site: its ground floor slabs, or its walls if it has none.</summary>
+    public static List<IReadOnlyList<Vec2>> BuildingOutline(Document doc)
+    {
+        var o = new List<IReadOnlyList<Vec2>>();
+        if (SiteLevel(doc.Project) is not { } site) return o;
+        var floors = doc.Project.Elements.OfType<Floor>().Where(f => f.LevelId == site.Id && f.Boundary.Count >= 3 && f.Offset > -0.25).ToList();
+        foreach (var f in floors) o.Add(f.Boundary);
+        if (o.Count == 0)
+            foreach (var w in doc.Project.Elements.OfType<Wall>().Where(w => w.LevelId == site.Id))
+                o.Add(new[] { w.Start, w.End });
+        return o;
+    }
+
+    /// <summary>What a site plan takes in: the building, and every linked drawing that is turned on.</summary>
+    public static (Vec2 min, Vec2 max)? SiteExtents(Document doc)
+    {
+        var p = doc.Project;
+        var pts = BuildingOutline(doc).SelectMany(x => x)
+            .Concat(p.Elements.OfType<Roof>().SelectMany(r => doc.Geometry(r).Plan.SelectMany(c => c.Points)))
+            .Concat(doc.Linked.Where(c => c.link.Visible).SelectMany(c => c.data.Linework.SelectMany(l => l.Points)
+                .Select(v => Interop.CivilOverlay.ToModel(p, c.link, v).XY)))
+            .ToList();
+        if (pts.Count == 0) return null;
+        return (new Vec2(pts.Min(q => q.X), pts.Min(q => q.Y)), new Vec2(pts.Max(q => q.X), pts.Max(q => q.Y)));
+    }
+
+    /// <summary>
+    /// A site plan: the building's outline heavy, its roof dashed, over the linked civil drawings (their
+    /// linework light, their labels and dimensions lettered in feet and inches at 3/32"), with a north
+    /// arrow and the survey point. Everything is placed through the same survey point both programs use.
+    /// </summary>
+    private static void DrawSitePlan(Document doc, Viewport vp, SheetSize paper, SheetDrawing d)
+    {
+        var p = doc.Project;
+        var box = Bounds(doc, vp, paper);
+        d.Viewports[vp.Id] = box;
+        if (SiteExtents(doc) is not { } ext)
+        {
+            d.Texts.Add(new SheetText(box.Center, "(no building and no linked drawing)", 8, TextAlign.Center, Gray: 0.5));
+            return;
+        }
+        var mid = (ext.min + ext.max) / 2;
+        Vec2 S(Vec2 m) => vp.Center + (m - mid) / vp.FeetPerInch;
+
+        foreach (var (link, data) in doc.Linked.Where(c => c.link.Visible && c.link.ShowLinework))
+        {
+            foreach (var l in data.Linework)
+                if (l.Points.Count >= 2)
+                    d.Lines.Add(new SheetLine(l.Points.Select(v => S(Interop.CivilOverlay.ToModel(p, link, v).XY)).ToList(), l.Closed, 0.3, Gray: 0.35));
+            foreach (var t in Interop.CivilOverlay.Labels(p, link, data, vp.FeetPerInch))
+                foreach (var (line, k) in t.Text.Split('\n').Select((x, i) => (x, i)))
+                {
+                    double a = t.Rotation * Math.PI / 180;
+                    var down = new Vec2(Math.Sin(a), -Math.Cos(a)) * (k * Interop.CivilOverlay.LabelPaperInches * 1.4);
+                    d.Texts.Add(new SheetText(S(t.At) + down, line, Interop.CivilOverlay.LabelPaperInches * 72, Gray: 0.2, Angle: t.Rotation));
+                }
+        }
+
+        foreach (var outline in BuildingOutline(doc))
+            d.Lines.Add(new SheetLine(outline.Select(S).ToList(), outline.Count > 2, 1.2));
+        // the roof plan over it: eaves, ridges, hips and valleys, as a site plan shows a building
+        foreach (var r in p.Elements.OfType<Roof>())
+            foreach (var c in doc.Geometry(r).Plan)
+                d.Lines.Add(new SheetLine(c.Points.Select(S).ToList(), c.Closed, 0.4, Dashed: c.Style == PlanStyle.Hidden));
+        if (SiteLevel(p) is { } site)
+        {
+            var outline = BuildingOutline(doc).SelectMany(x => x).ToList();
+            if (outline.Count > 0)
+            {
+                var c = S(new Vec2(outline.Average(q => q.X), outline.Average(q => q.Y)));
+                d.Texts.Add(new SheetText(c, p.Name.ToUpperInvariant(), 7, TextAlign.Center, Bold: true));
+                d.Texts.Add(new SheetText(c + new Vec2(0, -0.14), $"FF {Units.Length.Format(p.Location.ToSurvey(new Vec3(0, 0, site.Elevation)).Z, p.Units)}", 6, TextAlign.Center));
+            }
+        }
+
+        // north arrow, true to the survey: model north is turned back by the angle to north
+        double an = -p.Location.AngleToNorth * Math.PI / 180;
+        var north = new Vec2(-Math.Sin(an), Math.Cos(an));
+        var arrowAt = new Vec2(box.X1 - 0.45, box.Y1 - 0.55);
+        var side = north.Perp;
+        d.Lines.Add(new SheetLine(Circle(arrowAt, 0.3), true, 0.5));
+        d.Lines.Add(new SheetLine(new[] { arrowAt + north * 0.28, arrowAt - north * 0.2 + side * 0.12, arrowAt - north * 0.1, arrowAt - north * 0.2 - side * 0.12 }, true, 0.5, Filled: true));
+        d.Texts.Add(new SheetText(arrowAt + north * 0.42 + new Vec2(0, -0.04), "N", 9, TextAlign.Center, Bold: true));
+
+        var sp = p.Location.SurveyPointOfOrigin;
+        d.Texts.Add(new SheetText(new Vec2(box.X0 + 0.1, box.Y0 + 0.12),
+            $"Survey point of the model origin: E {sp.X:0.###}, N {sp.Y:0.###}, angle to north {p.Location.AngleToNorth:0.####}°", 5.5, Gray: 0.4));
+        ViewTitle(d, vp, box, string.IsNullOrWhiteSpace(vp.Title) ? "SITE PLAN" : vp.Title, DrawingScale.LabelFor(vp.FeetPerInch));
     }
 
     // ------------------------------------------------------------------ elevations and sections

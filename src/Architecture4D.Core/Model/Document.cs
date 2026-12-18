@@ -31,6 +31,12 @@ public sealed class Document
 
     public event Action<ChangeSet>? Changed;
 
+    /// <summary>
+    /// The linked civil drawings as last read (Link CAD), for views that draw them: the site plan.
+    /// Not part of the project; whoever opens the project reads them and sets this.
+    /// </summary>
+    public IReadOnlyList<(Interop.CivilLink link, Interop.CivilData data)> Linked { get; set; } = Array.Empty<(Interop.CivilLink, Interop.CivilData)>();
+
     public Document(Project project) { Project = project; }
 
     public static Document Open(string path) => new(Project.Load(path)) { FilePath = path };

@@ -429,6 +429,16 @@ public partial class MainWindow
                 throw new InvalidOperationException($"aligned to {loc.SurveyPointOfOrigin} at {loc.AngleToNorth}°");
             Plan.ZoomExtents();
         });
+        await Step("SITEPLAN: the site plan sheet", () =>
+        {
+            Run("SITEPLAN", none);
+            var sheet = CurrentSheet ?? throw new InvalidOperationException("no sheet opened");
+            if (!sheet.Viewports.Any(v => v.Kind == Core.Sheets.ViewportKind.SitePlan)) throw new InvalidOperationException("the sheet has no site plan");
+            var drawn = Core.Sheets.SheetRenderer.Render(_doc, sheet);
+            if (!drawn.Texts.Any(t => t.Text == "80'-0\"")) throw new InvalidOperationException("the civil dimension is not on the sheet");
+            File.WriteAllBytes(Path.Combine(SmokeFolder!, "site-plan.pdf"), Core.Sheets.PdfWriter.Write(new[] { drawn }, _doc.Project.Name));
+        });
+        await Step("back to the plan", () => Run("PLAN", none), shot: false);
         await Step("LINKCAD menu", () => Run("LINKCAD", none), shot: false);
         await Step("the site in 3D", () => { CloseMenus(); Run("3D", none); Model3D.ZoomExtents(_doc); });
         await Step("Civil saves the drawing: the notice", () =>

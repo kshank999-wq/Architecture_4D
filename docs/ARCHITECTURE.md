@@ -78,6 +78,11 @@ Each program links the other's file, like an AutoCAD XRef, and nothing is copied
   layer), dimensions (two witness points, a point on the line, the length in feet, both texts),
   notes and room tags, in survey coordinates. Schema 1 is unchanged in meaning and only gains
   members, which older readers ignore.
+- **Site plan.** `Document.Linked` holds the linked drawings as loaded; the app sets it, and
+  `CivilSurveyReader.LoadLinks` does it for the command line. A `SitePlan` viewport draws the
+  building's ground-floor outline, its roof plan and the visible links through `CivilOverlay`.
+  Labels are 3/32" on paper, and a north arrow is turned by the angle to north. Its extents
+  include the linework, and its scale comes from `DrawingScale.Site`.
 - **Civil reads Architecture.** `Document.Save` also writes `<project>.a4d-civil.json` beside
   the project (`CoordinationPackage.PathBeside`), unless `Project.PublishOnSave` is off. It is
   written through a temporary file, so a watcher never sees half of it.

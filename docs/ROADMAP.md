@@ -83,11 +83,11 @@ code does the work and a test checks it. A screen or a stub doesn't count.
 | NFR-01 | Performance | Not measured | Regeneration is incremental. Nothing has been benchmarked. | |
 | NFR-02 | Data integrity and security | Partial | Transactions, atomic save with backup, SHA-256 checksums. | |
 | NFR-03 | AI assistance | Not started | | |
-| QA-01 | Verification | Partial | The 798-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
+| QA-01 | Verification | Partial | The 813-check harness, a CLI smoke test, and CI on Linux and Windows. On Windows, CI also starts the desktop program (`--smoke`) and drives it through the ribbon, tools, views, sheets and dialogs, failing on any exception and keeping a screenshot of each step. | `tests/`, `.github/workflows/build.yml` |
 
 ## Next, in order
 
 1. **Use the desktop program on Windows.** CI now starts it and checks every screen for crashes and unreadable styling, and the problems it found are fixed. What it cannot judge is how it feels: mouse picking, grips, snapping, keyboard focus, and real drawing sessions.
 2. **Civil Survey 4D side of Link CAD** (in the Civil project): draw the published plan lines, dimensions and notes, lettered in Civil's units from the length and civil text the package carries. Linking, on/off, reload and unlink are in review as kshank999-wq/civil-survey-4d#15.
-3. **Civil linework on sheets.** The civil linework and labels show on the site plan in the program; the next step is the site plan sheet (SHEETSET), at the plan's scale.
+3. **Site work on the site plan.** The site plan shows the civil drawing under the building; next are the architect's own site elements (walks, drives, setbacks drawn as model lines) and spot grades taken from the civil surface.
 4. **Clash checks on real drawings.** Run CLASH against a Civil Survey 4D drawing with a water service and sewer lateral, tune the clearances, and add issue viewpoints (a saved 3D camera) and the pipe checks of CLASH-02 once there is piping.
