@@ -22,6 +22,20 @@ public partial class App : Application
             MessageBox.Show(ev.Exception.Message, "Architecture 4D", MessageBoxButton.OK, MessageBoxImage.Warning);
             ev.Handled = true;
         };
+        // The licence check, before the main window exists (Licensing/LicenceGate.cs). It may show a
+        // window of its own, and closing that must not end the application before the main window is
+        // made, so the application is held open explicitly while it runs. Debug builds, builds without
+        // the public key and the smoke run skip it (Core/Licensing/LicenceConfig.cs).
+        if (Architecture4D.App.MainWindow.SmokeFolder != null) Core.Licensing.LicenceConfig.Suspended = true;
+        var shutdownMode = ShutdownMode;
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        if (!Licensing.LicenceGate.Check())
+        {
+            Shutdown();
+            return;
+        }
+        ShutdownMode = shutdownMode;
+
         base.OnStartup(e);
     }
 }

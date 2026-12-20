@@ -11,6 +11,13 @@
     <RootNamespace>Architecture4D.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!--
+      Ed25519, to check the website's signature on an activation pass (Licensing/ActivationPass.cs).
+      .NET 8 has none of its own; BouncyCastle's is fully managed. Pinned, as Civil Survey 4D pins it.
+    -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="Library\families\*.json" LogicalName="families/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

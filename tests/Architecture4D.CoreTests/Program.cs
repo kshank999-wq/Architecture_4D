@@ -2331,6 +2331,26 @@ Section("IFC import: ArchiCAD, Revit and other models (Link CAD)");
     Check("STEP strings are decoded", Architecture4D.Core.Interop.Ifc.StepFile.Decode("Caf\\X2\\00E9\\X0\\") == "Café");
 }
 
+Section("Licence check (activation passes and keys)");
+{
+    // keys the website made (web/src/lib/license-key.ts) read as keys here, and a typo does not
+    var webKeys = new[] { "AR4D-JYK52-DDJ8C-4QRTW-MRBF5", "AR4D-BGVET-Y98ZE-KDZ5E-THHNX", "AR4D-88F3R-33NTK-X3CRZ-59E8P", "AR4D-YXPDR-QKMKQ-GTC6C-PAA5J", "AR4D-92WYY-3ZEF3-M39NM-EJWAD" };
+    Check("keys the website makes are well formed here", webKeys.All(Architecture4D.Core.Licensing.LicenseKey.IsWellFormed));
+    var typo = webKeys[0][..^1] + (webKeys[0][^1] == '2' ? '3' : '2');
+    Check("  and one wrong character is caught", !Architecture4D.Core.Licensing.LicenseKey.IsWellFormed(typo));
+    // a pass the live site issued on 20 Dec 2026, signed with LICENCE_SIGNING_KEY
+    const string livePass = "eyJ2IjoxLCJzZWF0X2lkIjoiMjE4OGM1NDYtNzgxNC00OGU0LWJjZGMtZjU2NzIzODBjNWUxIiwibGljZW5zZV9rZXkiOiJBUjRELUtHQTQ0LUhCSEoyLU44NlFBLUZUWTdGIiwibWFjaGluZV9pZCI6InNpZ25pbmcta2V5LWNoZWNrLTAwMDEiLCJvcmdfbmFtZSI6IlpaIHNpZ25pbmcta2V5IGNoZWNrIChkZWxldGUgbWUpIiwibWFqb3JfdmVyc2lvbiI6MSwibWFpbnRlbmFuY2VfdW50aWwiOm51bGwsImlzc3VlZF9hdCI6IjIwMjYtMTItMjBUMjM6MjI6MTEuNTM2WiIsInJlZnJlc2hfYWZ0ZXIiOiIyMDI3LTAxLTAzVDIzOjIyOjExLjUzNloiLCJ2YWxpZF91bnRpbCI6IjIwMjctMDItMDNUMjM6MjI6MTEuNTM2WiJ9.JmkK2gUw6pOqb5lejmXISCCN3N_rjokvux6jyPjcNBF_SojH-tSrYR85diteUv2x8efUuSvkA80NfZLs9An3Dg";
+    var cfgKey = Architecture4D.Core.Licensing.LicenceConfig.PublicKey;
+    Check("the public key is 32 bytes", cfgKey.Length == 32);
+    var lp = Architecture4D.Core.Licensing.ActivationPass.Verify(livePass, cfgKey);
+    Check("a pass from architecture-4d.com verifies with the built-in key", lp != null && lp.LicenseKey.StartsWith("AR4D-") && lp.MachineId == "signing-key-check-0001");
+    var tampered = livePass[..10] + (livePass[10] == 'A' ? 'B' : 'A') + livePass[11..];
+    Check("  and an edited pass does not", Architecture4D.Core.Licensing.ActivationPass.Verify(tampered, cfgKey) == null);
+    Check("  nor on another computer", lp!.Evaluate("some-other-machine", DateTimeOffset.UtcNow) == Architecture4D.Core.Licensing.PassStatus.OtherComputer);
+    Check("  and it expires when it says", lp.Evaluate(lp.MachineId, lp.ValidUntil.AddSeconds(1)) == Architecture4D.Core.Licensing.PassStatus.Expired
+          && lp.Evaluate(lp.MachineId, lp.IssuedAt.AddMinutes(1)) == Architecture4D.Core.Licensing.PassStatus.Valid);
+}
+
 static Mesh BoxMesh(Vec3 min, Vec3 max)
 {
     var m = new Mesh();
