@@ -17,8 +17,8 @@
 import Stripe from "stripe";
 import { CURRENCY, MAINTENANCE, SEAT_TIERS } from "../src/config/pricing.ts";
 
-const LOOKUP_KEY = "cs4d_maintenance_yearly"; // the same key src/lib/stripe.ts looks up
-const PRODUCT_ID = "cs4d_maintenance";
+const LOOKUP_KEY = "ar4d_maintenance_yearly"; // the same key src/lib/stripe.ts looks up
+const PRODUCT_ID = "ar4d_maintenance";
 
 const key = process.env.STRIPE_SECRET_KEY;
 if (!key) {

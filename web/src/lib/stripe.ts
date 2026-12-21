@@ -24,7 +24,7 @@ export function stripe(): Stripe {
  * moves this key onto it, and from then on new subscriptions use the new price without anybody
  * pasting an id into Vercel. Existing subscriptions keep the price they were sold at.
  */
-export const MAINTENANCE_LOOKUP_KEY = "cs4d_maintenance_yearly";
+export const MAINTENANCE_LOOKUP_KEY = "ar4d_maintenance_yearly";
 
 export async function maintenancePriceId(): Promise<string> {
   const prices = await stripe().prices.list({ lookup_keys: [MAINTENANCE_LOOKUP_KEY], active: true, limit: 1 });
