@@ -1,0 +1,318 @@
+# Builds the Architecture 4D installer, signed with Azure Artifact Signing.
+#
+#   A release:   merge a change to main that raises <Version> in src/Architecture4D.App/Architecture4D.App.csproj
+#                ->  a signed Architecture4D-Setup-<version>.exe, published to architecture-4d.com (the account
+#                page offers it as a download straight away), and a GitHub release v<version> made with the installer
+#                attached. A version that already has its tag is not released again, so merges that don't
+#                raise the version build nothing.
+#                Pushing a tag like v1.2.3 (or publishing a release on GitHub's website, which makes the tag)
+#                still works too.
+#   A try-out:   Actions -> Release -> Run workflow  ->  an installer as a build artifact, signed if the Azure
+#                settings are in place and unsigned otherwise. No release is made - unless "publish" is ticked,
+#                which releases main's version the same way a merge would (for when a release run failed).
+#
+# Release notes: docs/release-notes/<version>.md if there is one, else the description of the pull request
+# that was merged (or a GitHub release's description / an annotated tag's message, for a tag).
+#
+# Azure settings (see docs/RELEASING.md):
+#   Secrets:    AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, RELEASE_PUBLISH_TOKEN
+#   Variables:  AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE (or as secrets)
+# all in the repository's "release" environment.
+# Login is OpenID Connect: GitHub proves to Azure which repository and environment is asking, so there is no
+# Azure password stored anywhere.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    # Only a change to the project file can raise the version, so nothing else on main starts this.
+    paths: ["src/Architecture4D.App/Architecture4D.App.csproj"]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version for a try-out build (no release is made)"
+        default: "0.0.0"
+        required: true
+      publish:
+        description: "Instead: release main's version, if it hasn't been released yet"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # to create the release and its tag
+  id-token: write   # to log in to Azure with OpenID Connect
+  pull-requests: read   # to read the merged pull request's description for the release notes
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # What this run is: a release (and of which version), a try-out, or nothing at all. On a Linux machine,
+  # because it takes seconds and most pushes to main stop here.
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.what.outputs.build }}
+      release: ${{ steps.what.outputs.release }}
+      version: ${{ steps.what.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: what
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          project=src/Architecture4D.App/Architecture4D.App.csproj
+          main_version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$project" | head -n1 | tr -d '[:space:]')
+
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            version="${{ github.ref_name }}"; version="${version#v}"; release=true
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.publish }}" != "true" ]; then
+            version="${{ inputs.version }}"; release=false
+          else
+            # A push to main, or Run workflow with publish ticked: main's version, if it is new.
+            # main, or the repository's default branch until a main branch exists.
+            if [ "${{ github.ref }}" != "refs/heads/main" ] && [ "${{ github.ref }}" != "refs/heads/${{ github.event.repository.default_branch }}" ]; then
+              echo "::error::Publishing releases the default branch's version, so run it on main (or the default branch)."; exit 1
+            fi
+            version="$main_version"; release=true
+            if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
+              echo "v$version is already released, so there is nothing to do. Raise <Version> in $project to release."
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version '$version' is not MAJOR.MINOR.PATCH"; exit 1
+          fi
+
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version, release: $release"
+
+  installer:
+    needs: decide
+    if: needs.decide.outputs.build == 'true'
+    runs-on: windows-2025
+    # Azure trusts this workflow by the name of this environment (the federated credential's subject
+    # is repo:kshank999-wq/Architecture_4D:environment:release), not by tag, because tags change with
+    # every release and Azure matches the subject exactly. The environment can also require your
+    # approval before anything is signed.
+    environment: release
+    env:
+      # The three signing names may be kept as variables or as secrets; either is read.
+      SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT || secrets.AZURE_SIGNING_ENDPOINT }}
+      SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT || secrets.AZURE_SIGNING_ACCOUNT }}
+      SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE || secrets.AZURE_SIGNING_PROFILE }}
+      SIGNING: ${{ (vars.AZURE_SIGNING_ACCOUNT || secrets.AZURE_SIGNING_ACCOUNT) != '' }}
+      # Shared with Vercel; lets this workflow publish to architecture-4d.com (/api/releases).
+      RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+      SITE: https://architecture-4d.com
+      VERSION: ${{ needs.decide.outputs.version }}
+      RELEASE: ${{ needs.decide.outputs.release }}
+      TAG: v${{ needs.decide.outputs.version }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Say what is being built
+        shell: pwsh
+        run: |
+          Write-Host "Building $env:VERSION (release: $env:RELEASE, signed: $env:SIGNING)"
+
+      - name: A release must be signed
+        if: env.RELEASE == 'true' && env.SIGNING != 'true'
+        shell: pwsh
+        run: throw "The Azure signing variables are not set (docs/RELEASING.md). A customer must never get an unsigned installer, so releases stop here."
+
+      # The core tests include the licence checks (keys, activation passes against the built-in
+      # public key), so a release can't ship with licensing broken.
+      - name: Core tests
+        run: dotnet run --project tests/Architecture4D.CoreTests -c Release
+
+      - name: Publish the program (self-contained, win-x64)
+        run: dotnet publish src/Architecture4D.App -c Release -r win-x64 --self-contained true -p:Version=${{ env.VERSION }} -o out/publish
+
+      - name: The program is in place
+        shell: pwsh
+        run: |
+          foreach ($f in 'Architecture4D.exe', 'Architecture4D.dll', 'Architecture4D.Core.dll') {
+            if (-not (Test-Path "out\publish\$f")) { throw "out\publish\$f is missing" }
+          }
+
+      - name: Log in to Azure
+        if: env.SIGNING == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # The program's own files. Third-party DLLs (the .NET runtime, BouncyCastle) arrive already
+      # signed by their publishers and are left as they are.
+      - name: Sign the program
+        if: env.SIGNING == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ env.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ env.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ env.SIGNING_PROFILE }}
+          files: |
+            ${{ github.workspace }}\out\publish\Architecture4D.exe
+            ${{ github.workspace }}\out\publish\Architecture4D.dll
+            ${{ github.workspace }}\out\publish\Architecture4D.Core.dll
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Architecture 4D
+          description-url: https://architecture-4d.com
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$env:VERSION" "/DPublishDir=$env:GITHUB_WORKSPACE\out\publish" "/DOutputDir=$env:GITHUB_WORKSPACE\out\installer" installer\Architecture4D.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - name: Sign the installer
+        if: env.SIGNING == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ env.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ env.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ env.SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\out\installer
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Architecture 4D Setup
+          description-url: https://architecture-4d.com
+
+      # Signing that "succeeded" is not the same as a signature Windows accepts; read it back.
+      - name: Check the signatures
+        if: env.SIGNING == 'true'
+        shell: pwsh
+        run: |
+          $files = @("out\publish\Architecture4D.exe") + (Get-ChildItem out\installer\*.exe).FullName
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f
+            Write-Host "$f : $($s.Status) — $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne "Valid") { throw "$f is not validly signed ($($s.Status))" }
+          }
+
+      - name: Record the installer's hash
+        shell: pwsh
+        run: |
+          Get-ChildItem out\installer\*.exe | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)" | Tee-Object -FilePath "out\installer\$($_.Name).sha256"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Architecture4D-Setup-${{ env.VERSION }}${{ env.SIGNING != 'true' && '-UNSIGNED' || '' }}
+          path: out/installer/
+          if-no-files-found: error
+
+      # The installer goes straight to the website's private storage through a one-time upload URL,
+      # then the website reads it back, checks its SHA-256 against this build's, and only then
+      # records the release. From that moment the account page offers it as a download to every
+      # licence whose maintenance covers it.
+      #
+      # The release notes, the first of: docs/release-notes/<version>.md; the description of a GitHub
+      # release made on the website (Releases -> Draft a new release, which also makes the tag); the
+      # message of an annotated tag; the description of the pull request whose merge started this.
+      - name: Work out the release notes
+        if: env.RELEASE == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = ""
+          $file = "docs/release-notes/$env:VERSION.md"
+          if (Test-Path $file) { $notes = (Get-Content $file -Raw).Trim() }
+
+          if (-not $notes -and "${{ github.ref_type }}" -eq "tag") {
+            $existing = gh release view $env:TAG --json body --jq .body 2>$null
+            if ($LASTEXITCODE -eq 0 -and $existing) { $notes = ($existing | Out-String).Trim() }
+            if (-not $notes) {
+              git fetch --force origin "refs/tags/${env:TAG}:refs/tags/${env:TAG}" 2>$null
+              if ((git cat-file -t $env:TAG) -eq "tag") {
+                $notes = (git tag -l --format='%(contents)' $env:TAG | Out-String).Trim()
+              }
+            }
+          }
+
+          if (-not $notes -and "${{ github.ref_type }}" -ne "tag") {
+            $body = gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" --jq '.[0].body // ""' 2>$null
+            if ($LASTEXITCODE -eq 0 -and $body) { $notes = ($body | Out-String).Trim() }
+          }
+
+          $global:LASTEXITCODE = 0
+          if (-not $notes) { $notes = "Architecture 4D $env:VERSION." }
+          Set-Content -Path "$env:RUNNER_TEMP\notes.md" -Value $notes -Encoding utf8
+          Write-Host "Release notes:`n$notes"
+
+      - name: Publish to architecture-4d.com
+        if: env.RELEASE == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (-not $env:RELEASE_PUBLISH_TOKEN) { throw "RELEASE_PUBLISH_TOKEN is not set (docs/RELEASING.md), so this release can't reach the website's update check." }
+          $file = Get-ChildItem out\installer\*.exe | Select-Object -First 1
+          $sha = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+
+          $notes = (Get-Content "$env:RUNNER_TEMP\notes.md" -Raw).Trim()
+          $headers = @{ Authorization = "Bearer $env:RELEASE_PUBLISH_TOKEN" }
+
+          $up = Invoke-RestMethod -Method Post -Uri "$env:SITE/api/releases" -Headers $headers -ContentType "application/json" `
+                  -Body (@{ action = "upload"; version = $env:VERSION } | ConvertTo-Json)
+          Invoke-WebRequest -Method Put -Uri $up.upload_url -InFile $file.FullName -ContentType "application/octet-stream" | Out-Null
+
+          $done = Invoke-RestMethod -Method Post -Uri "$env:SITE/api/releases" -Headers $headers -ContentType "application/json" `
+                    -Body (@{ action = "publish"; version = $env:VERSION; sha256 = $sha; file_bytes = $file.Length; notes = $notes } | ConvertTo-Json)
+          Write-Host "architecture-4d.com: $($done.status) $($done.version)"
+          if ($done.status -ne "published") { throw "The website did not publish the release." }
+
+      # A record on GitHub too, and the version's tag. If the release was made on GitHub's website (which
+      # is what made the tag), the installer is attached to it. Otherwise the release is made here, on the
+      # commit that was built, which makes the tag - with this workflow's own token, so making it doesn't
+      # start this workflow a second time.
+      - name: Make the GitHub release
+        if: env.RELEASE == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem out\installer\*).FullName
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $files --clobber
+          } else {
+            gh release create $env:TAG $files --target "${{ github.sha }}" --title "Architecture 4D $env:VERSION" `
+              --notes-file "$env:RUNNER_TEMP\notes.md"
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not make the GitHub release." }
