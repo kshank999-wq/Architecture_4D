@@ -1862,6 +1862,44 @@ Section("Help (every command, guides, search)");
     Check("an empty search lists everything", Architecture4D.Core.Help.HelpCatalog.Search("").Count() == topics.Count);
 }
 
+Section("Selecting by box and lasso; layer colours; the wall cutaway");
+{
+    var sp = Project.CreateNew("Select");
+    var lv = sp.Levels[0].Id;
+    var w1 = new Wall { LevelId = lv, Start = new(0, 0), End = new(10, 0), Assembly = "Interior - 2x4 Partition" };
+    var w2 = new Wall { LevelId = lv, Start = new(20, 0), End = new(30, 0), Assembly = "Interior - 2x4 Partition" };
+    sp.Elements.Add(w1); sp.Elements.Add(w2);
+    var sdoc = new Document(sp);
+    List<Vec2> Box(double x0, double y0, double x1, double y1) => new() { new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1) };
+    var inside = Architecture4D.Core.Editing.AreaSelection.Select(sdoc, lv, Box(-1, -1, 11, 1), crossing: false);
+    Check("a window takes what is wholly inside", inside.SequenceEqual(new[] { w1.Id }));
+    Check("  and not what it only crosses", !Architecture4D.Core.Editing.AreaSelection.Select(sdoc, lv, Box(5, -1, 25, 1), crossing: false).Any());
+    var crossing = Architecture4D.Core.Editing.AreaSelection.Select(sdoc, lv, Box(5, -1, 25, 1), crossing: true);
+    Check("a crossing box takes what it touches", crossing.Count == 2);
+    var lasso = new List<Vec2> { new(18, -2), new(32, -2), new(32, 2), new(25, 5), new(18, 2) };
+    Check("a lasso takes what it surrounds", Architecture4D.Core.Editing.AreaSelection.Select(sdoc, lv, lasso, crossing: false).SequenceEqual(new[] { w2.Id }));
+    Check("a box inside a wall's outline touches it", Architecture4D.Core.Editing.AreaSelection.Select(sdoc, lv, Box(4.9, -0.01, 5.1, 0.01), crossing: true).Contains(w1.Id));
+
+    var stuccoAsm = WallBuilder.Presets[0].make().Build();
+    var kinds = stuccoAsm.Layers.Select(LayerColors.Kind).ToList();
+    Check("layers are told apart by kind", kinds.SequenceEqual(new[] { LayerKind.Stucco, LayerKind.Lath, LayerKind.Waterproofing, LayerKind.Sheathing, LayerKind.CavityInsulation, LayerKind.Drywall, LayerKind.Paint, LayerKind.Paint }), string.Join(",", kinds));
+    Check("rigid foam outside the frame is insulation, not cavity", LayerColors.Kind(new AssemblyLayer("Insulation - Rigid", 0.1, LayerFunction.Insulation)) == LayerKind.Insulation);
+    var colorsPath = Tmp("layer-colors.json");
+    var lc = new LayerColors(); lc.Colors[LayerKind.Paint] = "#123456"; lc.Save(colorsPath);
+    Check("layer colours are saved and read back", LayerColors.Load(colorsPath).Colors[LayerKind.Paint] == "#123456" && LayerColors.Load(colorsPath).Colors.Count == Enum.GetValues<LayerKind>().Length);
+    Check("a missing colours file gives the defaults", LayerColors.Load(Tmp("nope.json")).Colors[LayerKind.Waterproofing] == LayerColors.Defaults()[LayerKind.Waterproofing]);
+
+    var cut = Architecture4D.Core.Views.WallCutaway.Build(stuccoAsm, new LayerColors());
+    Check("the cutaway has every layer (and the frame)", Enumerable.Range(0, stuccoAsm.Layers.Count).All(i => cut.Any(c => c.Layer == i)) && cut.Any(c => c.Layer == -1));
+    var all = cut.Select(c => c.Mesh.Bounds()).Aggregate((a, b) => a.Union(b));
+    Check("it stands upright: taller than it is thick", all.Size.Z > 3 && all.Size.Y < 1);
+    double Start(int i) => cut.Where(c => c.Layer == i).Min(c => c.Mesh.Bounds().Min.X);
+    Check("each layer steps back from the one inside it", Enumerable.Range(0, stuccoAsm.Layers.Count - 1).All(i => Start(i) > Start(i + 1)));
+    var hiddenCut = Architecture4D.Core.Views.WallCutaway.Build(stuccoAsm, new LayerColors(), new[] { 0, 1 });
+    Check("hidden layers are left out", !hiddenCut.Any(c => c.Layer is 0 or 1));
+    Check("in each kind's colour", cut.First(c => c.Layer == 0).Color == new LayerColors().Colors[LayerKind.Stucco]);
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

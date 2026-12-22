@@ -113,6 +113,27 @@ public sealed class DoorWindowCreatorWindow : Window
         return w;
     }
 
+    /// <summary>
+    /// The Door Creator or the Window Creator: the same designer, with only that kind's presets and
+    /// its own title, so doors and windows each have their own panel.
+    /// </summary>
+    public static DoorWindowCreatorWindow NewOf(MainWindow owner, Document doc, OpeningKind kind)
+    {
+        var preset = OpeningPresets.All.First(x => x.Kind == kind);
+        var w = New(owner, doc, preset.Id);
+        w.LockTo(kind);
+        return w;
+    }
+
+    /// <summary>Shows only doors or only windows, and says so in the title.</summary>
+    public void LockTo(OpeningKind kind)
+    {
+        _kindFilter.SelectedIndex = kind == OpeningKind.Door ? 1 : 2;
+        _kindFilter.Visibility = Visibility.Collapsed;
+        Title = (kind == OpeningKind.Door ? "Door Creator" : "Window Creator") + " — Architecture 4D";
+        FilterCatalog();
+    }
+
     /// <summary>Opens a saved creator family; with an instance, its capture (if any) is shown under it.</summary>
     public static DoorWindowCreatorWindow Edit(MainWindow owner, Document doc, FamilyDefinition family, FamilyInstance? instance = null)
     {
@@ -120,6 +141,7 @@ public sealed class DoorWindowCreatorWindow : Window
         var w = new DoorWindowCreatorWindow(owner, doc, wall);
         if (instance?.EvidenceId is { } eid) w._evidence = doc.Project.Evidence.FirstOrDefault(e => e.Id == eid);
         w.Begin(OpeningCreator.Edit(family, instance?.TypeName), family.Version);
+        if (family.Category is Category.Doors or Category.Windows) w.LockTo(family.Category == Category.Doors ? OpeningKind.Door : OpeningKind.Window);
         return w;
     }
 

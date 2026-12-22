@@ -25,8 +25,9 @@ public sealed class WallSectionWindow : Window
         var subtle = (Brush)owner.FindResource("TextSubtleBrush");
 
         string Color(string m) => project.Material(m)?.Color ?? StandardMaterials.All().FirstOrDefault(x => x.Name == m)?.Color ?? "#BFBFBF";
-        var section = WallSection.Section(asm, Color);
-        var profile = WallSection.Profile(asm, Color);
+        var kinds = LayerColors.Current;
+        var section = WallSection.Section(asm, Color, kinds.For);
+        var profile = WallSection.Profile(asm, Color, layerColor: kinds.For);
 
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 8, 12, 4) };
         bar.Children.Add(new TextBlock

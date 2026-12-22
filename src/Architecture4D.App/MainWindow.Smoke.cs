@@ -427,8 +427,29 @@ public partial class MainWindow
             builtWall = w.Id;
             _doc.Edit("apply wall type", p => { var x = p.Find<Wall>(w.Id)!; x.Assembly = builtType; x.HiddenLayers.Clear(); });
             Select(w.Id);
-            if (!PropertiesPanel.Children.OfType<SectionCanvas>().Any()) throw new InvalidOperationException("no wall profile in Properties");
+            if (!PropertiesPanel.Children.OfType<MiniModelView>().Any()) throw new InvalidOperationException("no 3D wall in Properties");
             if (PropertiesPanel.Children.OfType<CheckBox>().Count() < 8) throw new InvalidOperationException("no layer check boxes in Properties");
+        });
+        await Dialog("layer colours (wall builder preferences)", () => new LayerColorsWindow(this, () => { }));
+        await Step("a door: its 3D view in Properties", () =>
+        {
+            Run("PLAN", none);
+            var door = _doc.Project.Elements.OfType<FamilyInstance>().First(f => _doc.Project.Library.Find(f.Family)?.Category == Category.Doors);
+            Select(door.Id);
+            if (!PropertiesPanel.Children.OfType<MiniModelView>().Any()) throw new InvalidOperationException("no 3D door in Properties");
+        });
+        await Dialog("door creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Door));
+        await Dialog("window creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Window));
+        await Step("A starts the selection arrow; a crossing box selects the walls it touches", () =>
+        {
+            Run("WALL", none);
+            RunSelect("SELECT");
+            if (_tool != null) throw new InvalidOperationException("SELECT did not end the wall tool");
+            var lv1 = _doc.Project.Levels.OrderBy(l => l.Elevation).First();
+            var b = _doc.Project.Elements.OfType<Wall>().Where(w => w.LevelId == lv1.Id).Select(w => w.Start).ToList();
+            double x0 = b.Min(p => p.X) + 2, x1 = x0 + 6, y = b.Min(p => p.Y);
+            OnAreaSelected(new List<Vec2> { new(x0, y - 2), new(x1, y - 2), new(x1, y + 2), new(x0, y + 2) }, true, System.Windows.Input.ModifierKeys.None);
+            if (Plan.Selection.Count == 0) throw new InvalidOperationException("the crossing box selected nothing");
         });
         await Dialog("wall section view", () => new WallSectionWindow(this, _doc.Project, _doc.Project.Assembly(builtType)!, null));
         await Step("frame and waterproofing only, in 3D", () =>

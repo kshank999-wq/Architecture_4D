@@ -91,8 +91,9 @@ public static class WallSection
     /// The wall cut across, as in plan: a length of wall with the exterior face at the top, every
     /// layer a band, the studs at their spacing in the stud layer, and each layer named at the side.
     /// </summary>
-    public static SectionDrawing Profile(AssemblyType a, Func<string, string> color, double lengthInches = 40)
+    public static SectionDrawing Profile(AssemblyType a, Func<string, string> color, double lengthInches = 40, Func<AssemblyLayer, string>? layerColor = null)
     {
+        _layerColor = layerColor;
         var d = new SectionDrawing();
         var (bands, width) = Bands(a);
         var spec = a.Framing;
@@ -143,8 +144,9 @@ public static class WallSection
     /// (slab and footing with an anchored sill; a raised floor on a stem wall; or the floor below),
     /// a break, and the top 16" at its plates. Layers are labelled on the right.
     /// </summary>
-    public static SectionDrawing Section(AssemblyType a, Func<string, string> color)
+    public static SectionDrawing Section(AssemblyType a, Func<string, string> color, Func<AssemblyLayer, string>? layerColor = null)
     {
+        _layerColor = layerColor;
         var d = new SectionDrawing();
         var (bands, width) = Bands(a);
         var spec = a.Framing;
@@ -321,8 +323,11 @@ public static class WallSection
         }
     }
 
+    /// <summary>When set, layers are filled by kind (the colours set in the wall builder) rather than by material.</summary>
+    [ThreadStatic] private static Func<AssemblyLayer, string>? _layerColor;
+
     private static string Fill(AssemblyLayer l, Func<string, string> color) =>
-        l.Function == LayerFunction.AirSpace ? "#FFFFFF" : color(l.Material);
+        _layerColor?.Invoke(l) ?? (l.Function == LayerFunction.AirSpace ? "#FFFFFF" : color(l.Material));
 
     private static string Fade(string hex)
     {

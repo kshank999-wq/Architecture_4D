@@ -61,6 +61,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Plan.ModelClick += OnPlanClick;
+        BuildSelectBar();
         Plan.GripMoved += (id, grip, to) =>
         {
             try
@@ -185,7 +186,7 @@ public partial class MainWindow : Window
     {
         ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
         ["DI"] = "DIM", ["DLI"] = "DIM", ["DAL"] = "DIMALIGNED", ["TX"] = "TEXT", ["LE"] = "LEADER", ["TG"] = "TAG",
-        ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["WB"] = "WALLBUILDER", ["DR"] = "DOOR", ["WN"] = "WINDOW",
+        ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["WB"] = "WALLBUILDER", ["A"] = "SELECT", ["LA"] = "LASSO", ["SA"] = "SELECTALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
     };
 
     private static readonly string[] Commands =
@@ -193,13 +194,14 @@ public partial class MainWindow : Window
         "MOVE", "COPY", "ROTATE", "MIRROR", "ALIGN", "ARRAY", "SNAP",
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "IMPORTIFC", "IFCPLACE", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "ROOFEDGE", "COURTYARD", "DORMER", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
-        "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
+        "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "DOORCREATOR", "WINDOWCREATOR", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
         "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG", "ELEVATIONS", "PLACEELEVATION", "SECTION",
         "LINKCAD", "LINKCIVIL", "ALIGNCIVIL", "CIVILUNITS", "REFRESHCIVIL", "UNLINKCIVIL", "CIVILVIS", "PUBLISHCIVIL", "CLASH", "ISSUES", "AUDIT", "COMMANDS", "ABOUT",
         "HELP", "SUGGEST", "REPORTPROBLEM", "CHECKUPDATES", "LICENCE", "WHATSNEW",
+        "SELECT", "SELECTBOX", "LASSO", "SELECTSIMILAR", "SELECTALL", "SELECTNONE",
     };
 
     private void Run(string cmd, string[] args)
@@ -327,6 +329,8 @@ public partial class MainWindow : Window
                 case "PAINT": ShowSchedule(Schedules.WallsAndPaint(_doc)); break;
                 case "CREATOR": new FurnitureCreatorWindow(this, _doc).ShowDialog(); break;
                 case "OPENINGCREATOR": OpenOpeningCreator(); break;
+                case "DOORCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Door); break;
+                case "WINDOWCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Window); break;
                 case "CAPTURE":
                     if (_scanPoints.Count == 0) { Log("Load a scan first (CLOUD). Without one, use the door and window creator to model it by hand."); break; }
                     StartTool(cmd, "Click the wall the door or window is in.", null);
@@ -379,6 +383,7 @@ public partial class MainWindow : Window
                 case "CHECKUPDATES": ShowUpdates(checkNow: true); break;
                 case "LICENCE": ShowUpdates(checkNow: false); break;
                 case "WHATSNEW": ShowWhatsNew(); break;
+                case "SELECT": case "SELECTBOX": case "LASSO": case "SELECTSIMILAR": case "SELECTALL": case "SELECTNONE": RunSelect(cmd); break;
                 default: Log($"Unknown command '{cmd}'. Type COMMANDS for the list."); break;
             }
         }
@@ -430,9 +435,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The creator: on the selected creator-made door or window if there is one, else a new design.</summary>
-    private void OpenOpeningCreator()
+    /// <summary>The creator for the selected door or window, or a new one (of the kind asked for).</summary>
+    private void OpenOpeningCreator(Core.Openings.OpeningKind? kind = null)
     {
         var selected = Plan.Selection.Count == 1 ? _doc.Project.Find(Plan.Selection.First()) as FamilyInstance : null;
+        if (kind != null && selected != null && _doc.Project.Library.Find(selected.Family)?.Category != (kind == Core.Openings.OpeningKind.Door ? Category.Doors : Category.Windows))
+            selected = null;
+        if (kind != null && selected == null) { DoorWindowCreatorWindow.NewOf(this, _doc, kind.Value).ShowDialog(); return; }
         var fam = selected != null ? _doc.Project.Library.Find(selected.Family) : null;
         if (fam?.Assembly != null)
         {
@@ -1426,6 +1435,15 @@ public partial class MainWindow : Window
         else TypeSelector.ItemsSource = null;
 
         if (el is Wall wallEl) ShowWallLayers(wallEl);
+        if (el is FamilyInstance opening && _doc.Project.Library.Find(opening.Family) is { Category: Category.Doors or Category.Windows } openingFam)
+        {
+            bool isDoor = openingFam.Category == Category.Doors;
+            var view = new MiniModelView { Height = 220, ToolTip = $"Drag to turn it; double-click to open the {(isDoor ? "Door" : "Window")} Creator." };
+            var g = _doc.Geometry(opening);
+            view.Show(g.Meshes.Select(m => (m.Value, _doc.Project.Material(m.Key)?.Color ?? "#BFBFBF")));
+            view.Opened += () => OpenOpeningCreator(isDoor ? OpeningKind.Door : OpeningKind.Window);
+            PropertiesPanel.Children.Add(view);
+        }
 
         foreach (var prop in el.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
@@ -1609,7 +1627,8 @@ public partial class MainWindow : Window
             case Key.Y when ctrl: Run("REDO", Array.Empty<string>()); e.Handled = true; break;
             case Key.S when ctrl: Run("SAVE", Array.Empty<string>()); e.Handled = true; break;
             default:
-                // typing a letter starts a command, as in Civil Survey 4D
+                // A is the selection arrow at once; any letter (A too) also starts a command, as in Civil Survey 4D
+                if (!ctrl && e.Key == Key.A && CommandLine.Text.Length == 0) RunSelect("SELECT");
                 if (!ctrl && e.Key >= Key.A && e.Key <= Key.Z) CommandLine.Focus();
                 break;
         }

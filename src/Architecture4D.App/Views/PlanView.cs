@@ -144,6 +144,22 @@ public sealed class PlanView : FrameworkElement
     }
 
     public event Action<Vec2, MouseButton, ModifierKeys>? ModelClick;
+
+    /// <summary>How a drag in empty space selects: a box (left to right: wholly inside; right to left: touching) or a freehand lasso.</summary>
+    public enum SelectShape { Box, Lasso }
+    public SelectShape SelectMode { get; set; } = SelectShape.Box;
+    /// <summary>True while no tool is running: a click selects, a drag draws a selection box or lasso.</summary>
+    public bool Picking { get; set; } = true;
+    /// <summary>A box or lasso was drawn: its outline in model coordinates, whether it selects what it touches, and the keys held.</summary>
+    public event Action<List<Vec2>, bool, ModifierKeys>? AreaSelected;
+    private Point? _selDown;
+    private readonly List<Point> _selPath = new();
+    private bool _selDragging;
+    private static readonly Pen WindowPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xF0)), 1.2));
+    private static readonly Pen CrossingPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x4C, 0xC3, 0x8A)), 1.2) { DashStyle = DashStyles.Dash });
+    private static readonly Brush WindowFill = Frozen(new SolidColorBrush(Color.FromArgb(0x26, 0x4C, 0x8D, 0xF0)));
+    private static readonly Brush CrossingFill = Frozen(new SolidColorBrush(Color.FromArgb(0x26, 0x4C, 0xC3, 0x8A)));
+    private static T Frozen<T>(T f) where T : Freezable { f.Freeze(); return f; }
     public event Action<Vec2>? ModelMouseMove;
 
     public PlanView()
@@ -218,7 +234,16 @@ public sealed class PlanView : FrameworkElement
                 }
             }
         }
-        return best;
+        if (best != null) return best;
+        // nothing near an edge: anything whose closed outline the point is inside (the middle of a thick wall)
+        var mp = ToModel(screen);
+        foreach (var (e, g) in _doc.All())
+        {
+            if (e.LevelId != _levelId || e is Room) continue;
+            foreach (var c in g.Plan)
+                if (c.Closed && c.Points.Count >= 3 && Core.Editing.AreaSelection.Inside(c.Points, mp)) return e.Id;
+        }
+        return null;
     }
 
     private static double SegmentDistance(Point p, Point a, Point b)
@@ -249,6 +274,13 @@ public sealed class PlanView : FrameworkElement
             if (!Snapping && StartGrip(p)) return;
         }
         if (_grip != null) { CancelGrip(); return; }
+        if (Picking && !Snapping && e.ChangedButton == MouseButton.Left)
+        {
+            // a click selects when the button comes up; a drag draws a box or lasso
+            _selDown = p; _selPath.Clear(); _selPath.Add(p); _selDragging = false;
+            CaptureMouse();
+            return;
+        }
         var m = ToModel(p);
         if (Snapping && e.ChangedButton == MouseButton.Left) m = SnapAt(m).Point;
         ModelClick?.Invoke(m, e.ChangedButton, Keyboard.Modifiers);
@@ -257,6 +289,33 @@ public sealed class PlanView : FrameworkElement
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         if (_panFrom != null) { _panFrom = null; ReleaseMouseCapture(); return; }
+        if (_selDown is { } down && e.ChangedButton == MouseButton.Left)
+        {
+            _selDown = null;
+            if (IsMouseCaptured) ReleaseMouseCapture();
+            var up = e.GetPosition(this);
+            if (_selDragging)
+            {
+                List<Vec2> outline;
+                bool crossing;
+                if (SelectMode == SelectShape.Lasso && _selPath.Count >= 3)
+                {
+                    outline = _selPath.Select(ToModel).ToList();
+                    crossing = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+                }
+                else
+                {
+                    var a = ToModel(down); var b = ToModel(up);
+                    outline = new() { new(a.X, a.Y), new(b.X, a.Y), new(b.X, b.Y), new(a.X, b.Y) };
+                    crossing = up.X < down.X;
+                }
+                _selDragging = false;
+                InvalidateVisual();
+                AreaSelected?.Invoke(outline, crossing, Keyboard.Modifiers);
+            }
+            else ModelClick?.Invoke(ToModel(down), MouseButton.Left, Keyboard.Modifiers);
+            return;
+        }
         if (_grip != null && e.ChangedButton == MouseButton.Left)
         {
             if (_gripDragged) DropGrip(e.GetPosition(this));
@@ -274,6 +333,11 @@ public sealed class PlanView : FrameworkElement
         }
         _mouse = p;
         if (_grip != null && (p - _gripDown).Length > 3) _gripDragged = true;
+        if (_selDown is { } sd)
+        {
+            if ((p - sd).Length > 4) _selDragging = true;
+            if ((p - _selPath[^1]).Length > 3) _selPath.Add(p);
+        }
         var m = ToModel(p);
         CurrentSnap = Snapping ? SnapAt(m) : null;
         ModelMouseMove?.Invoke(CurrentSnap?.Point ?? m);
@@ -489,6 +553,26 @@ public sealed class PlanView : FrameworkElement
             else dc.DrawRectangle(GripFill, GripPen, new Rect(c.X - 4, c.Y - 4, 8, 8));
         }
         if (CurrentSnap is { Kind: not SnapKind.None } snap) DrawSnap(dc, snap);
+        if (_selDown is { } selFrom && _selDragging)
+        {
+            if (SelectMode == SelectShape.Lasso && _selPath.Count > 1)
+            {
+                bool crossingLasso = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+                var geo = new StreamGeometry();
+                using (var ctx = geo.Open())
+                {
+                    ctx.BeginFigure(_selPath[0], true, true);
+                    ctx.PolyLineTo(_selPath.Skip(1).Append(_mouse).ToList(), true, false);
+                }
+                geo.Freeze();
+                dc.DrawGeometry(crossingLasso ? CrossingFill : WindowFill, crossingLasso ? CrossingPen : WindowPen, geo);
+            }
+            else
+            {
+                bool crossingBox = _mouse.X < selFrom.X;
+                dc.DrawRectangle(crossingBox ? CrossingFill : WindowFill, crossingBox ? CrossingPen : WindowPen, new Rect(selFrom, _mouse));
+            }
+        }
         var cursor = CurrentSnap is { } cs ? ToScreen(cs.Point) : _mouse;
 
         if (RubberBand && Picks.Count > 0)

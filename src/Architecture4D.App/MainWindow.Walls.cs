@@ -22,6 +22,8 @@ public partial class MainWindow
     {
         OptionsPanel.Children.Clear();
         if (_optionsTypeChanged != null) { TypeSelector.SelectionChanged -= _optionsTypeChanged; _optionsTypeChanged = null; }
+        Plan.Picking = tool == null;
+        ShowSelectMode();
         if (tool != "WALL") { OptionsBar.Visibility = Visibility.Collapsed; return; }
 
         var subtle = (Brush)FindResource("TextSubtleBrush");
@@ -103,12 +105,13 @@ public partial class MainWindow
         var p = _doc.Project;
         var asm = p.Assembly(w.Assembly);
         if (asm == null) return;
-        string Color(string m) => p.Material(m)?.Color ?? StandardMaterials.All().FirstOrDefault(x => x.Name == m)?.Color ?? "#BFBFBF";
 
-        Heading($"Wall profile · {WallSection.Inches(asm.Thickness * 12)}");
-        var profile = new SectionCanvas { Drawing = WallSection.Profile(asm, Color, 24), Height = 150, MaxScale = 8, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Click for the wall section" };
-        profile.MouseLeftButtonUp += (_, _) => OpenWallSection();
-        PropertiesPanel.Children.Add(profile);
+        Heading($"Wall · {WallSection.Inches(asm.Thickness * 12)} thick");
+        var colors = LayerColors.Current;
+        var cutaway = new MiniModelView { Height = 240, ToolTip = "The wall's layers, stepped back so each shows. Drag to turn it; double-click to open the Wall Builder." };
+        cutaway.Show(WallCutaway.Build(asm, colors, w.HiddenLayers, showFrame: true).Select(x => (x.Mesh, x.Color)));
+        cutaway.Opened += () => OpenWallBuilder(asm);
+        PropertiesPanel.Children.Add(cutaway);
         var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         var builder = new Button { Content = "Wall Builder…", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 0, 6, 0), FontSize = 11 };
         builder.Click += (_, _) => OpenWallBuilder(asm);
@@ -137,7 +140,7 @@ public partial class MainWindow
         var id = w.Id;
         if (framed)
         {
-            var frame = new CheckBox { Content = asm.Framing?.IsSteel == true ? "Framing (steel studs, track, headers)" : "Framing (studs, plates, headers)", IsChecked = w.ShowFraming, FontSize = 11, Margin = new Thickness(0, 1, 0, 1), Foreground = (Brush)FindResource("TextBrush") };
+            var frame = new CheckBox { Content = Swatched(colors.Colors[LayerKind.Framing], asm.Framing?.IsSteel == true ? "Framing (steel studs, track, headers)" : "Framing (studs, plates, headers)"), IsChecked = w.ShowFraming, FontSize = 11, Margin = new Thickness(0, 1, 0, 1), Foreground = (Brush)FindResource("TextBrush") };
             frame.Click += (_, _) =>
             {
                 bool on = frame.IsChecked == true;
@@ -154,7 +157,7 @@ public partial class MainWindow
             var cb = new CheckBox
             {
                 IsChecked = !w.HiddenLayers.Contains(i), FontSize = 11, Margin = new Thickness(0, 1, 0, 1), Foreground = (Brush)FindResource("TextBrush"),
-                Content = new TextBlock { Text = $"{name} — {WallSection.Inches(l.Thickness * 12)}", TextWrapping = TextWrapping.Wrap },
+                Content = Swatched(colors.For(l), $"{name} — {WallSection.Inches(l.Thickness * 12)}"),
             };
             cb.Click += (_, _) =>
             {
@@ -187,9 +190,22 @@ public partial class MainWindow
         PropertiesPanel.Children.Add(quick);
     }
 
+    /// <summary>A colour swatch and a label, for a layer check box.</summary>
+    private static FrameworkElement Swatched(string color, string text)
+    {
+        var row = new DockPanel();
+        Brush fill;
+        try { fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); } catch (FormatException) { fill = Brushes.LightGray; }
+        var chip = new Border { Width = 14, Height = 14, Background = fill, BorderBrush = Brushes.Black, BorderThickness = new Thickness(0.5), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Top };
+        DockPanel.SetDock(chip, Dock.Left);
+        row.Children.Add(chip);
+        row.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
+        return row;
+    }
+
     /// <summary>Layer switches are about the 3D view: bring it up if the plan is showing.</summary>
     private void Show3DIfHidden()
     {
-        if (ViewTabs.SelectedIndex == 0) ViewTabs.SelectedIndex = 1;
+        // the cutaway in Properties shows the change where the person is looking; the 3D view follows on its own
     }
 }

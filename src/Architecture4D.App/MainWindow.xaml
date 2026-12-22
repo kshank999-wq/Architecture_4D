@@ -158,10 +158,16 @@
                     </GroupBox>
                     <GroupBox Header="Openings" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource RibbonIconButton}" Tag="OPENINGCREATOR" ToolTip="Door and window creator: design a parametric door or window from presets, or edit the selected one" Click="Ribbon_Click">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DOORCREATOR" ToolTip="Door Creator: design a parametric door from presets — panels, glazing, sidelites, transoms — or edit the selected door." Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
-                                    <icons:VxIcon Kind="ArchOpeningCreator" Width="26" Height="26" Margin="0,2,0,4"/>
-                                    <TextBlock Text="Creator" TextAlignment="Center" FontSize="11"/>
+                                    <icons:VxIcon Kind="ArchDoor" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Door Creator" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WINDOWCREATOR" ToolTip="Window Creator: design a parametric window from presets — hung, casement, slider, fixed, arched — or edit the selected window." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchWindow" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Window Creator" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
                             <Button Style="{StaticResource RibbonIconButton}" Tag="CAPTURE" ToolTip="Capture a door or window from the scan: click its wall, then two corners on the scan" Click="Ribbon_Click">
@@ -787,6 +793,9 @@
             <Border x:Name="OptionsBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource ChromeBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
                 <StackPanel x:Name="OptionsPanel" Orientation="Horizontal" Margin="8,3"/>
+            </Border>
+            <Border DockPanel.Dock="Left" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+                <StackPanel x:Name="SelectBar" Margin="0,30,0,0"/>
             </Border>
             <TabControl x:Name="ViewTabs" Background="{DynamicResource ViewportBrush}" BorderThickness="0" Padding="0"
                         SelectionChanged="ViewTabs_SelectionChanged">

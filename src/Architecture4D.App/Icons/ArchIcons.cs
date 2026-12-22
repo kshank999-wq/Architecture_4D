@@ -122,6 +122,31 @@ public partial class VxIcon
                 P("M3.5,7.5 L5,7.5 L5,19 L3.5,19 Z M9,7.5 L10.5,7.5 L10.5,19 L9,19 Z M14.5,7.5 L16,7.5 L16,19 L14.5,19 Z M19.5,7.5 L21,7.5 L21,19 L19.5,19 Z", WoodFil, Wood, 0.8);
                 P("M10.5,9.5 L14.5,9.5 L14.5,11.5 L10.5,11.5 Z", AccentSoft, Accent, 0.8);
                 return true;
+            case "ArchSelect":
+                P("M6,3 L6,19 L10,15 L13,21.5 L15.5,20.4 L12.6,14 L18,14 Z", White, Ink, 1.2);
+                return true;
+            case "ArchSelectBox":
+                P("M3.5,4 L16,4 L16,14 L3.5,14 Z", AccentSoft, Accent, 1.2);
+                P("M13,11 L13,21 L15.6,18.4 L17.6,22.5 L19.2,21.7 L17.2,17.7 L20.8,17.7 Z", White, Ink, 1.0);
+                return true;
+            case "ArchLasso":
+                P("M4,10 C4,5 11,3 15,4.5 C19.5,6 20.5,10.5 17,13 C14,15 8,15 6,13.5 C5,12.8 4.5,12 6,11", null, Accent, 1.5);
+                P("M6,11 C7.5,14 6,17 7.5,20.5", null, Ink, 1.3);
+                return true;
+            case "ArchSelectSimilar":
+                P("M3,6 L10,6 L10,12 L3,12 Z", AccentSoft, Accent, 1.1);
+                P("M14,6 L21,6 L21,12 L14,12 Z", AccentSoft, Accent, 1.1);
+                P("M8.5,14 L15.5,14 L15.5,20 L8.5,20 Z", AccentSoft, Accent, 1.1);
+                P("M10,9 L14,9", null, Ink, 1.0);
+                return true;
+            case "ArchSelectAll":
+                P("M3.5,3.5 L20.5,3.5 L20.5,20.5 L3.5,20.5 Z", null, Accent, 1.2);
+                P("M6,6 L11,6 L11,11 L6,11 Z M13,6 L18,6 L18,11 L13,11 Z M6,13 L11,13 L11,18 L6,18 Z M13,13 L18,13 L18,18 L13,18 Z", AccentSoft, Accent, 0.9);
+                return true;
+            case "ArchSelectNone":
+                P("M4,4 L20,4 L20,20 L4,20 Z", null, Wall, 1.1);
+                P("M8,8 L16,16 M16,8 L8,16", null, F("#FFE5484D"), 1.8);
+                return true;
             case "ArchHelp":
                 AddDot(new Point(12, 12), AccentSoft, 9.5);
                 P("M12,3 A9,9 0 1 1 11.99,3 Z", null, Accent, 1.4);

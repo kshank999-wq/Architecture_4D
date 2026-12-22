@@ -96,6 +96,9 @@ public sealed class WallBuilderWindow : Window
         B("Save wall type", Then.Nothing);
         B("Save and apply to selected walls", Then.ApplyToSelection);
         B("Save and draw walls", Then.DrawWalls, primary: true);
+        var prefs = new Button { Content = "Layer colours…", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Preferences: the colour each kind of layer is shown in" };
+        prefs.Click += (_, _) => new LayerColorsWindow(this, () => Refresh(rename: false)).ShowDialog();
+        buttons.Children.Add(prefs);
         form.Children.Add(buttons);
         form.Children.Add(_message);
 
@@ -194,8 +197,9 @@ public sealed class WallBuilderWindow : Window
         }
         var asm = _spec.Build();
         string Color(string m) => _doc.Project.Material(m)?.Color ?? StandardMaterials.All().FirstOrDefault(x => x.Name == m)?.Color ?? "#BFBFBF";
-        _section.Drawing = WallSection.Section(asm, Color);
-        _profile.Drawing = WallSection.Profile(asm, Color);
+        var kinds = LayerColors.Current;
+        _section.Drawing = WallSection.Section(asm, Color, kinds.For);
+        _profile.Drawing = WallSection.Profile(asm, Color, layerColor: kinds.For);
         double r = asm.NominalR(m => _doc.Project.Material(m) ?? StandardMaterials.All().FirstOrDefault(x => x.Name == m));
         _total.Text = $"Overall {WallSection.Inches(asm.Thickness * 12)} thick · {asm.Layers.Count} layers · nominal R-{r:0.#}" +
                       (_spec.Framing.IsStud ? $" · {_spec.Framing.Size} at {WallSection.Spacing(_spec.Framing.Spacing)} o.c." : "");
