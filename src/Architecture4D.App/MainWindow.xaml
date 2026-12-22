@@ -368,6 +368,18 @@
                     </GroupBox>
                     <GroupBox Header="Framing" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WALLBUILDER" ToolTip="Wall Builder: pick the framing, what the wall sits on, and every layer — sheathing, waterproofing, insulation, stucco, brick, drywall, coats of paint — at its real thickness." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchWallBuilder" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Wall Builder" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WALLSECTION" ToolTip="Wall section of the selected wall's type: every layer named at its thickness, on its foundation." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchWallSection" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Wall Section" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
                             <Button Style="{StaticResource RibbonIconButton}" Tag="SHOWFRAMING" ToolTip="Show or hide the stud framing of the selected walls (or of every stud wall on this level) in 3D." Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchFraming" Width="26" Height="26" Margin="0,2,0,4"/>
@@ -723,7 +735,12 @@
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{DynamicResource BorderStrongBrush}"/>
 
             <!-- Views -->
-            <TabControl Grid.Column="2" x:Name="ViewTabs" Background="{DynamicResource ViewportBrush}" BorderThickness="0" Padding="0"
+            <DockPanel Grid.Column="2">
+            <Border x:Name="OptionsBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource ChromeBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+                <StackPanel x:Name="OptionsPanel" Orientation="Horizontal" Margin="8,3"/>
+            </Border>
+            <TabControl x:Name="ViewTabs" Background="{DynamicResource ViewportBrush}" BorderThickness="0" Padding="0"
                         SelectionChanged="ViewTabs_SelectionChanged">
                 <TabItem Header="Plan">
                     <views:PlanView x:Name="Plan"/>
@@ -735,6 +752,7 @@
                     <views:SheetView x:Name="SheetPane"/>
                 </TabItem>
             </TabControl>
+            </DockPanel>
             <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="{DynamicResource BorderStrongBrush}"/>
 
             <!-- Properties, with the type selector on top as in other BIM tools -->

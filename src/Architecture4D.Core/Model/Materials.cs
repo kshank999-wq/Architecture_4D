@@ -97,7 +97,42 @@ public static class StandardMaterials
         M("Lamp Lens", "Lighting", "#FFF8E8", 0.2, opacity: 0.9, emissive: 1),
         M("Grass", "Site", "#6E8B4B", 1.0),
         M("Terrain", "Site", "#8C7F68", 1.0),
+        // wall builder: framing, sheathing, water and vapour control, cladding and coatings
+        M("Steel Stud", "Metal", "#B9BEC3", 0.35, metallic: 0.8, density: 490),
+        M("Wood - Pressure Treated", "Wood", "#A8A068", 0.75, density: 36),
+        M("Sheathing - Plywood", "Wood", "#D2B07A", 0.8, density: 36),
+        M("Sheathing - Gypsum", "Finish", "#E9D98A", 0.85, density: 45),
+        M("Building Paper", "Membrane", "#5B4A3A", 0.9),
+        M("House Wrap", "Membrane", "#E8EEF2", 0.6),
+        M("Membrane - Self-Adhered", "Membrane", "#2F3A44", 0.6),
+        M("Membrane - Fluid-Applied", "Membrane", "#3F6E8C", 0.5),
+        M("Vapor Retarder - Poly", "Membrane", "#DCE8EE", 0.3, opacity: 0.7),
+        M("Metal Lath", "Metal", "#8E9398", 0.5, metallic: 0.7),
+        M("Stucco - Scratch Coat", "Finish", "#B9B4A8", 0.95),
+        M("Stucco - Brown Coat", "Finish", "#A99F8E", 0.95),
+        M("Stucco - Finish Coat", "Finish", "#ECE9E1", 0.9),
+        M("Stone Veneer", "Masonry", "#B3A891", 0.9, density: 110, tile: (1.5, 1)),
+        M("Brick - Thin", "Masonry", "#9A4B36", 0.9, density: 120, tile: (8.0 / 12, 2.67 / 12)),
+        M("Siding - Wood Lap", "Finish", "#9C7A55", 0.7),
+        M("Siding - Vinyl", "Finish", "#E3E1DA", 0.5),
+        M("Cement Board", "Finish", "#C9C6BE", 0.9, density: 72),
+        M("Gypsum Board - Type X", "Finish", "#F1EFE9", 0.9, density: 45),
+        M("Gypsum Board - Moisture Resistant", "Finish", "#BFD9B5", 0.9, density: 43),
+        M("Insulation - Mineral Wool", "Insulation", "#C9B98B", 1.0, density: 4, rPerInch: 4.2),
+        M("Insulation - Spray Foam Open Cell", "Insulation", "#F3E9C6", 1.0, density: 0.5, rPerInch: 3.7),
+        M("Insulation - Spray Foam Closed Cell", "Insulation", "#E9D27A", 1.0, density: 2, rPerInch: 6.5),
+        M("Air Space", "Generic", "#FFFFFF", 1.0, opacity: 0.05),
+        M("Primer", "Finish", "#F7F6F2", 0.85),
+        M("Paint - Elastomeric", "Finish", "#EDEAE3", 0.85),
     };
+
+    /// <summary>Adds any of these standard materials the project does not have yet (projects saved before they existed).</summary>
+    public static void EnsureIn(Project p, IEnumerable<string> names)
+    {
+        foreach (var name in names.Distinct(StringComparer.OrdinalIgnoreCase))
+            if (p.Material(name) == null && All().FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } m)
+                p.Materials.Add(m);
+    }
 
     private static Material M(string name, string cat, string color, double rough, double metallic = 0,
                               double opacity = 1, double transmission = 0, double density = 0, double rPerInch = 0,

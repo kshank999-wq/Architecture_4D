@@ -386,6 +386,54 @@ public partial class MainWindow
             if (!_doc.Project.Elements.OfType<Wall>().Any(w => w.ShowFraming)) throw new InvalidOperationException("no wall shows its framing");
         });
         await Step("hide the framing", () => { Run("SHOWFRAMING", none); Run("PLAN", none); }, shot: false);
+
+        // the wall builder: a new type, the section, a wall built with it and its layers switched off in 3D
+        await Dialog("wall builder (new wall)", () => new WallBuilderWindow(this, _doc, null, (_, _) => { }));
+        await Dialog("wall builder (raised floor, siding)", () => new WallBuilderWindow(this, _doc, WallBuilder.Presets[1].make().Build(), (_, _) => { }));
+        await Dialog("wall builder (steel stud, stucco)", () => new WallBuilderWindow(this, _doc, WallBuilder.Presets[5].make().Build(), (_, _) => { }));
+        Guid builtWall = Guid.Empty;
+        string builtType = "";
+        await Step("a built wall type on an exterior wall: profile and layer switches in Properties", () =>
+        {
+            Run("PLAN", none);
+            var spec = WallBuilder.Presets[0].make();
+            builtType = spec.Name;
+            _doc.Edit("new wall type", p => WallBuilder.SaveTo(p, spec));
+            var lv1 = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id;
+            var w = _doc.Project.Elements.OfType<Wall>().First(x => x.LevelId == lv1 && x.Assembly.StartsWith("Exterior"));
+            builtWall = w.Id;
+            _doc.Edit("apply wall type", p => { var x = p.Find<Wall>(w.Id)!; x.Assembly = builtType; x.HiddenLayers.Clear(); });
+            Select(w.Id);
+            if (!PropertiesPanel.Children.OfType<SectionCanvas>().Any()) throw new InvalidOperationException("no wall profile in Properties");
+            if (PropertiesPanel.Children.OfType<CheckBox>().Count() < 8) throw new InvalidOperationException("no layer check boxes in Properties");
+        });
+        await Dialog("wall section view", () => new WallSectionWindow(this, _doc.Project, _doc.Project.Assembly(builtType)!, null));
+        await Step("frame and waterproofing only, in 3D", () =>
+        {
+            var asm = _doc.Project.Assembly(builtType)!;
+            _doc.Edit("frame and waterproofing", p =>
+            {
+                var x = p.Find<Wall>(builtWall)!;
+                x.ShowFraming = true;
+                x.HiddenLayers = Enumerable.Range(0, asm.Layers.Count).Where(i => asm.Layers[i].Function is not (LayerFunction.Membrane or LayerFunction.Substrate)).ToList();
+            });
+            Run("3D", none);
+            Model3D.ZoomExtents(_doc);
+            var g = _doc.Geometry(_doc.Project.Find(builtWall)!);
+            if (!g.Meshes.ContainsKey("Wood Stud") || g.Meshes.ContainsKey("Stucco - White")) throw new InvalidOperationException("layers did not switch");
+        });
+        await Step("all layers back", () =>
+        {
+            _doc.Edit("all layers", p => { var x = p.Find<Wall>(builtWall)!; x.ShowFraming = false; x.HiddenLayers.Clear(); });
+            Run("PLAN", none);
+        }, shot: false);
+        await Step("the wall tool's options bar: place from centre line or a face", () =>
+        {
+            Select(null);
+            Run("WALL", none);
+            if (OptionsBar.Visibility != Visibility.Visible) throw new InvalidOperationException("no options bar for the wall tool");
+        });
+        await Step("end the wall tool", () => { EndTool(); if (OptionsBar.Visibility == Visibility.Visible) throw new InvalidOperationException("the options bar stayed"); }, shot: false);
         await Step("door schedule window", () => Run("DOORSCHEDULE", none), shot: false);
         await Step("framing takeoff window", () => Run("FRAMING", none), shot: false);
         foreach (var w in OwnedWindows.OfType<Window>().ToList())

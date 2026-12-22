@@ -122,6 +122,23 @@ public partial class VxIcon
                 P("M3.5,7.5 L5,7.5 L5,19 L3.5,19 Z M9,7.5 L10.5,7.5 L10.5,19 L9,19 Z M14.5,7.5 L16,7.5 L16,19 L14.5,19 Z M19.5,7.5 L21,7.5 L21,19 L19.5,19 Z", WoodFil, Wood, 0.8);
                 P("M10.5,9.5 L14.5,9.5 L14.5,11.5 L10.5,11.5 Z", AccentSoft, Accent, 0.8);
                 return true;
+            case "ArchWallBuilder":
+                // layers side by side: cladding, membrane, studs with batts, drywall
+                P("M3,4 L6,4 L6,20 L3,20 Z", F("#FFECE9E1"), Wall, 0.9);
+                P("M6.8,4 L7.8,4 L7.8,20 L6.8,20 Z", F("#FF2F3A44"), F("#FF2F3A44"), 0.6);
+                P("M8.5,4 L15.5,4 L15.5,20 L8.5,20 Z", F("#FFF2D6C9"), Wood, 0.9);
+                P("M9,7 L15,9 L9,11 L15,13 L9,15 L15,17", null, F("#FFB06A50"), 0.8);
+                P("M16.2,4 L18,4 L18,20 L16.2,20 Z", PaperFil, EdgeDeep, 0.9);
+                P("M19.5,3 L21.5,3 M20.5,3 L20.5,21 M19.5,21 L21.5,21", null, Accent, 1.1);
+                return true;
+            case "ArchWallSection":
+                P("M8,3 L14,3 L14,15 L8,15 Z", F("#FFF2D6C9"), Wall, 1.0);
+                P("M8,15 L14,15 L14,16.5 L8,16.5 Z", WoodFil, Wood, 0.8);
+                P("M8,16.5 L21,16.5 L21,19 L8,19 Z", F("#FFA7A49D"), EdgeDeep, 1.0);
+                P("M8,19 L13,19 L13,22 L8,22 Z", F("#FFA7A49D"), EdgeDeep, 1.0);
+                P("M2.5,20 L8,20", null, F("#FF5A4A30"), 1.4);
+                P("M15.5,6 L20.5,6 M15.5,9 L20.5,9 M15.5,12 L19,12", null, Ink, 1.0);
+                return true;
             case "ArchFramingList":
                 P("M4,3.5 L16,3.5 L20,7.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
                 P("M7,9 L17,9 M7,12.5 L17,12.5 M7,16 L14,16", null, Ink, 1.1);

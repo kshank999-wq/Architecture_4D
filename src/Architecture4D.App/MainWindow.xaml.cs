@@ -185,7 +185,7 @@ public partial class MainWindow : Window
     {
         ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
         ["DI"] = "DIM", ["DLI"] = "DIM", ["DAL"] = "DIMALIGNED", ["TX"] = "TEXT", ["LE"] = "LEADER", ["TG"] = "TAG",
-        ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
+        ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["WB"] = "WALLBUILDER", ["DR"] = "DOOR", ["WN"] = "WINDOW",
     };
 
     private static readonly string[] Commands =
@@ -194,7 +194,7 @@ public partial class MainWindow : Window
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "IMPORTIFC", "IFCPLACE", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "ROOFEDGE", "COURTYARD", "DORMER", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "CAPTURE",
-        "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "PAINT",
+        "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
         "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG", "ELEVATIONS", "PLACEELEVATION", "SECTION",
@@ -319,6 +319,8 @@ public partial class MainWindow : Window
                 case "CUTLIST": ShowSchedule(Schedules.CaseworkCutList(_doc)); break;
                 case "FRAMING": ShowSchedule(Schedules.FramingTakeoff(_doc)); break;
                 case "SHOWFRAMING": ToggleFraming(); break;
+                case "WALLBUILDER": OpenWallBuilder(); break;
+                case "WALLSECTION": OpenWallSection(); break;
                 case "CLASH": CheckClashes(); break;
                 case "ISSUES": ShowIssues(); break;
                 case "PAINT": ShowSchedule(Schedules.WallsAndPaint(_doc)); break;
@@ -402,6 +404,7 @@ public partial class MainWindow : Window
         TypeLabel.Text = types == null ? "Type" : $"Type — {tool.ToLowerInvariant()}";
         TypeSelector.ItemsSource = types;
         if (types is { Count: > 0 } && TypeSelector.SelectedIndex < 0) TypeSelector.SelectedIndex = 0;
+        ShowToolOptions(tool);
         Status(prompt);
         Log(tool + ": " + prompt);
         Plan.Focus();
@@ -445,6 +448,7 @@ public partial class MainWindow : Window
     private void EndTool()
     {
         _tool = null;
+        ShowToolOptions(null);
         Plan.Picks.Clear();
         Plan.RubberBand = false;
         Plan.Snapping = false;
@@ -500,7 +504,8 @@ public partial class MainWindow : Window
                 if (picks.Count > 0 && Chosen?.Assembly is { } asm && picks[^1].DistanceTo(m) > 1.0 / 48)
                 {
                     var start = picks[^1];
-                    _doc.Edit("draw wall", p => p.Elements.Add(new Wall { Name = "Wall", LevelId = lvl.Id, Start = start, End = m, Assembly = asm, TopLevelId = p.LevelAbove(lvl.Id)?.Id }));
+                    var line = _wallLocation;
+                    _doc.Edit("draw wall", p => p.Elements.Add(new Wall { Name = "Wall", LevelId = lvl.Id, Start = start, End = m, Assembly = asm, LocationLine = line, TopLevelId = p.LevelAbove(lvl.Id)?.Id }));
                 }
                 picks.Add(m);
                 break;
@@ -1348,7 +1353,7 @@ public partial class MainWindow : Window
     private static readonly HashSet<string> NotLengths = new(StringComparer.OrdinalIgnoreCase)
         { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls", "StudSpacing" };
     private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
-        { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family", "GlobalId", "ImportId", "Source", "SourceClass", "Color" };
+        { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family", "GlobalId", "ImportId", "Source", "SourceClass", "Color", "ShowFraming", "HiddenLayers" };
 
     private void ShowProperties()
     {
@@ -1417,6 +1422,8 @@ public partial class MainWindow : Window
             TypeSelector.SelectionChanged += TypeSelector_Changed;
         }
         else TypeSelector.ItemsSource = null;
+
+        if (el is Wall wallEl) ShowWallLayers(wallEl);
 
         foreach (var prop in el.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
@@ -1532,7 +1539,7 @@ public partial class MainWindow : Window
             switch (p.Elements.First(x => x.Id == id))
             {
                 case FamilyInstance fi when choice.Type != null: fi.TypeName = choice.Type; break;
-                case Wall w when choice.Assembly != null: w.Assembly = choice.Assembly; break;
+                case Wall w when choice.Assembly != null: w.Assembly = choice.Assembly; w.HiddenLayers.Clear(); break;
                 case Floor f when choice.Assembly != null: f.Assembly = choice.Assembly; break;
                 case Roof r when choice.Assembly != null: r.Assembly = choice.Assembly; break;
             }

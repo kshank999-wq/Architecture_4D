@@ -1728,8 +1728,13 @@ Section("Wall framing and the framing takeoff (WALL-03, QTO-03)");
     Check("its members are on its cut list", eg.CutList.Any(c => c.Part == "Stud" && c.Material == "2x6"));
     Check("its layers still show in 3D", eg.Meshes.ContainsKey("Gypsum Board") && !eg.Meshes.ContainsKey("Wood Stud"));
     hdoc.Edit("show framing", q => q.Find<Wall>(extW.Id)!.ShowFraming = true);
+    var framedG = hdoc.Geometry(hp.Find(extW.Id)!);
+    Check("Show Framing draws the frame in place of the stud layer, the other layers around it", framedG.Meshes.ContainsKey("Wood Stud") && framedG.Meshes.ContainsKey("Gypsum Board") && framedG.Plan.Count == eg.Plan.Count);
+    Check("  with the batts between the studs", framedG.Meshes.ContainsKey("Insulation - Batt"));
+    int layerCount = hp.Assembly(extW.Assembly)!.Layers.Count;
+    hdoc.Edit("bare frame", q => q.Find<Wall>(extW.Id)!.HiddenLayers = Enumerable.Range(0, layerCount).ToList());
     var bare = hdoc.Geometry(hp.Find(extW.Id)!);
-    Check("Show Framing draws the bare frame instead", bare.Meshes.ContainsKey("Wood Stud") && !bare.Meshes.ContainsKey("Gypsum Board") && bare.Plan.Count == eg.Plan.Count);
+    Check("with every layer hidden it is the bare frame", bare.Meshes.ContainsKey("Wood Stud") && !bare.Meshes.ContainsKey("Gypsum Board") && !bare.Meshes.ContainsKey("Insulation - Batt") && bare.Plan.Count == eg.Plan.Count);
     Check("and keeps the quantities", Math.Abs(bare.Quantities["Net Area"] - eg.Quantities["Net Area"]) < 1e-9);
     var withOpenings = hp.Elements.OfType<Wall>().First(w => w.LevelId == lv1 && hp.Elements.OfType<FamilyInstance>().Any(f => f.HostId == w.Id && f.Family.Contains("Window")));
     Check("a wall with a window has a header and a sill", hdoc.Geometry(withOpenings).CutList.Any(c => c.Part == "Header") && hdoc.Geometry(withOpenings).CutList.Any(c => c.Part == "Rough sill"));
@@ -1740,6 +1745,108 @@ Section("Wall framing and the framing takeoff (WALL-03, QTO-03)");
     var cmu = Project.CreateNew("Block");
     cmu.Elements.Add(new Wall { LevelId = cmu.Levels[0].Id, Start = new(0, 0), End = new(20, 0), Assembly = "Exterior - 8\" CMU, Stucco" });
     Check("a project with no stud walls says so", Schedules.FramingTakeoff(new Document(cmu)).Totals.Any(x => x.Contains("No framed walls")));
+}
+
+Section("Wall builder: framing systems, layers, coats, sections (WALL-01, WALL-03)");
+{
+    Near("a 2x6 is 5-1/2\" deep", FramingSpec.DepthInches(FramingSystem.WoodStud, "2x6") ?? 0, 5.5);
+    Near("a 362S162-33 steel stud is 3-5/8\" deep", FramingSpec.DepthInches(FramingSystem.SteelStud, "362S162-33") ?? 0, 3.62);
+    Check("a steel stud's designation from its depth", WallFraming.SteelSize(6.0 / 12) == "600S162-43" && WallFraming.SteelSize(3.625 / 12) == "362S162-33");
+
+    // every preset builds, adds up, and comes back through the builder unchanged
+    foreach (var (name, make) in WallBuilder.Presets)
+    {
+        var spec = make();
+        var asm = spec.Build();
+        Near($"{name}: thickness is the sum of its layers", asm.Thickness * 12, spec.ThicknessInches, 1e-9);
+        var again = WallBuilder.FromAssembly(asm).Build();
+        Check($"{name}: survives a round trip through the builder", again.Layers.Count == asm.Layers.Count &&
+              again.Layers.Zip(asm.Layers).All(x => x.First.Material == x.Second.Material && Math.Abs(x.First.Thickness - x.Second.Thickness) < 1e-12 && x.First.Coats == x.Second.Coats) &&
+              again.Framing?.System == asm.Framing?.System && again.Framing?.Base == asm.Framing?.Base);
+    }
+    var stucco = WallBuilder.Presets[0].make();
+    Check("the stucco preset is a 2x6 on a slab with batts", stucco.Framing.Size == "2x6" && stucco.Framing.Base == BaseConnection.SlabOnGrade && stucco.Cavity == "Insulation - Batt");
+    var paint = stucco.Interior.Last();
+    Check("paint is laid in coats", paint.Coats == 2 && paint.DisplayName.Contains("2 coats"));
+    double twoCoats = paint.Thickness;
+    WallBuilder.SetCoats(paint, 3);
+    Near("three coats are half as thick again as two", paint.Thickness, twoCoats * 1.5, 1e-12);
+    Near("a coat of paint is about 2 mils", WallBuilder.Option("Primer").ToLayer().Thickness * 12, 0.002, 1e-12);
+    Check("a label drops the size shown beside it", WallBuilder.WithoutSize("Stucco, 3-coat 7/8\"") == "Stucco, 3-coat" && WallBuilder.WithoutSize("Drywall 5/8\" Type X") == "Drywall Type X");
+    Check("names say what the wall is", WallBuilder.SuggestName(stucco).StartsWith("Exterior - 2x6 Wood Stud, Stucco") && WallBuilder.SuggestName(WallBuilder.Presets[3].make()).StartsWith("Interior - 2x4"));
+    var steelSpec = WallBuilder.Presets[4].make();
+    Check("a steel partition frames with steel", steelSpec.Build().Framing!.IsSteel && WallFraming.StudDepth(steelSpec.Build()) is { } sd && Math.Abs(sd * 12 - 3.62) < 1e-9);
+    var cmuSpec = WallBuilder.Presets[6].make();
+    Check("block is not framed", WallFraming.StudDepth(cmuSpec.Build()) == null && cmuSpec.Build().Layers.Any(l => l.Material == "CMU"));
+
+    // the frame: steel, plates, anchors
+    var none = Array.Empty<FrameOpening>();
+    var noTees = Array.Empty<(double, double)>();
+    var wood = WallFraming.Layout(0, 10, 9, 5.5 / 12, 16.0 / 12, none, false, false, noTees, new FrameOptions(OnConcrete: true));
+    Check("on a slab the sill is pressure treated", wood.Members.Where(m => m.Kind == MemberKind.BottomPlate).All(m => m.Size == "PT 2x6"));
+    Check("anchored 12\" from each end and at most 6' apart", wood.Anchors.Count == 3 && Math.Abs(wood.Anchors[0] - 1) < 1e-9 && Math.Abs(wood.Anchors[^1] - 9) < 1e-9, string.Join(",", wood.Anchors));
+    var doorRun = WallFraming.Layout(0, 10, 9, 5.5 / 12, 16.0 / 12, new[] { new FrameOpening(4, 7, 0, 6 + 8.0 / 12) }, false, false, noTees, new FrameOptions(OnConcrete: true));
+    Check("a door splits the sill and each piece is anchored", doorRun.Anchors.Count(a => a < 4) >= 1 && doorRun.Anchors.Count(a => a > 7) >= 1 && !doorRun.Anchors.Any(a => a > 4 && a < 7));
+    var single = WallFraming.Layout(0, 10, 9, 5.5 / 12, 16.0 / 12, none, false, false, noTees, new FrameOptions(TopPlates: 1));
+    Check("one top plate when asked", single.Members.Count(m => m.Kind == MemberKind.TopPlate) == 1);
+    Near("  and the studs are a plate longer", single.Members.First(m => m.Kind == MemberKind.Stud).Length, 9 - 2 * WallFraming.Ply, 1e-9);
+    var steel = WallFraming.Layout(0, 10, 9, 3.625 / 12, 16.0 / 12, new[] { new FrameOpening(3, 6, 3, 6.5) }, false, false, noTees, new FrameOptions(Steel: true, TopPlates: 1, Size: "362S162-33"));
+    Check("steel: a bottom track and a single top track", steel.Members.Count(m => m.Kind == MemberKind.TopPlate) == 1 && steel.Members.First(m => m.Kind == MemberKind.TopPlate).Size == "362T125-33");
+    Near("steel studs are 1-5/8\" wide", steel.Members.First(m => m.Kind == MemberKind.Stud).U1 - steel.Members.First(m => m.Kind == MemberKind.Stud).U0, 1.625 / 12, 1e-9);
+    Check("a steel opening gets a box header", steel.Members.Single(m => m.Kind == MemberKind.Header).Size.StartsWith("box header (2) "));
+
+    // in a wall: saved into a project, drawn, layers switched off, cavities filled
+    var bp = Project.CreateNew("Builder");
+    var built = WallBuilder.SaveTo(bp, stucco);
+    Check("saving adds the assembly and the materials it needs", bp.Assembly(built.Name) != null && bp.Material("Metal Lath") != null && bp.Material("Wood - Pressure Treated") != null);
+    var bw = new Wall { LevelId = bp.Levels[0].Id, Start = new(0, 0), End = new(12, 0), Assembly = built.Name, Height = 9, ShowFraming = true };
+    bp.Elements.Add(bw);
+    var bdoc = new Document(bp);
+    var bg = bdoc.Geometry(bw);
+    Check("the frame of a built wall: PT sill, studs, anchors", bg.Meshes.ContainsKey("Wood - Pressure Treated") && bg.Meshes.ContainsKey("Wood Stud") && bg.Quantities.GetValueOrDefault("Anchor bolts") >= 3);
+    Check("  inside its stucco, lath, paper and drywall", new[] { "Stucco - White", "Metal Lath", "Building Paper", "Sheathing - OSB", "Gypsum Board", "Paint - Warm White" }.All(bg.Meshes.ContainsKey));
+    int lath = built.Layers.FindIndex(l => l.Material == "Metal Lath"), studIdx = built.Layers.FindIndex(l => l.Function == LayerFunction.Structure);
+    bdoc.Edit("hide lath", q => q.Find<Wall>(bw.Id)!.HiddenLayers.Add(lath));
+    var hid = bdoc.Geometry(bp.Find(bw.Id)!);
+    Check("a hidden layer leaves the 3D view", !hid.Meshes.ContainsKey("Metal Lath") && hid.Meshes.ContainsKey("Stucco - White"));
+    Check("  but not the plan or the quantities", hid.Plan.Count == bg.Plan.Count && hid.Quantities.ContainsKey("Volume: Metal Lath"));
+    bdoc.Edit("hide cavity", q => q.Find<Wall>(bw.Id)!.HiddenLayers.Add(studIdx));
+    Check("hiding the stud layer hides the cavity insulation, not the frame", !bdoc.Geometry(bp.Find(bw.Id)!).Meshes.ContainsKey("Insulation - Batt") && bdoc.Geometry(bp.Find(bw.Id)!).Meshes.ContainsKey("Wood Stud"));
+    var frame = WallFraming.Layout(0, 12, 9, 5.5 / 12, 16.0 / 12, none, false, false, noTees, new FrameOptions(OnConcrete: true));
+    var cav = Wall.Cavities(frame, new(), 9).ToList();
+    Check("cavities fill the bays between studs", cav.Count >= 8 && cav.All(c => c.z0 >= WallFraming.Ply - 1e-9 && c.z1 <= 9 - 2 * WallFraming.Ply + 1e-9));
+    Check("  and never run into a member", !cav.Any(c => frame.Members.Any(m => c.u0 < m.U1 - 1e-9 && m.U0 < c.u1 - 1e-9 && c.z0 < m.Z1 - 1e-9 && m.Z0 < c.z1 - 1e-9)));
+    double cavArea = cav.Sum(c => (c.u1 - c.u0) * (c.z1 - c.z0)), memberArea = frame.Members.Sum(m => (m.U1 - m.U0) * (m.Z1 - m.Z0));
+    Near("  and with the members fill the wall", cavArea + memberArea, 12 * 9, 1e-6);
+
+    var steelAsm = WallBuilder.SaveTo(bp, steelSpec);
+    var sw = new Wall { LevelId = bp.Levels[0].Id, Start = new(0, 20), End = new(10, 20), Assembly = steelAsm.Name, Height = 9, ShowFraming = true };
+    bp.Elements.Add(sw);
+    var stg = new Document(bp).Geometry(sw);
+    Check("a steel wall shows steel studs and counts no board feet", stg.Meshes.ContainsKey("Steel Stud") && !stg.Quantities.ContainsKey("Framing (BF)") && stg.Quantities.GetValueOrDefault("Track pins") >= 2);
+
+    // saved and read back
+    bw.LocationLine = WallLocationLine.ExteriorFace;
+    var rt = Project.FromJson(bp.ToJson());
+    var rtw = rt.Find<Wall>(bw.Id)!;
+    Check("framing, coats, hidden layers and the location line are saved", rt.Assembly(built.Name)!.Framing!.Base == BaseConnection.SlabOnGrade &&
+          rt.Assembly(built.Name)!.Layers.Any(l => l.Coats == 3) && rtw.HiddenLayers.SequenceEqual(new[] { lath, studIdx }) && rtw.LocationLine == WallLocationLine.ExteriorFace);
+    Near("placed by its exterior face, the drawn line is that face", rtw.ExteriorFaceOffset(rt), 0, 1e-12);
+
+    // the drawings
+    string Color(string m) => bp.Material(m)?.Color ?? "#BFBFBF";
+    var prof = Architecture4D.Core.Views.WallSection.Profile(built, Color);
+    Check("the profile has a band for every layer, exterior first", prof.Bands.Count == built.Layers.Count && prof.Bands[0].layer.Material == built.Layers[0].Material);
+    Check("  each at least visible, and in order", prof.Bands.All(b => b.x1 - b.x0 >= Architecture4D.Core.Views.WallSection.MinBand - 1e-12) && prof.Bands.Zip(prof.Bands.Skip(1)).All(x => Math.Abs(x.First.x1 - x.Second.x0) < 1e-12));
+    var sec = Architecture4D.Core.Views.WallSection.Section(built, Color);
+    var texts = sec.Items.OfType<Architecture4D.Core.Views.SectionText>().Select(t => t.Text).ToList();
+    Check("the section labels every layer with its thickness", built.Layers.All(l => texts.Any(t => t.StartsWith(l.DisplayName + " — "))));
+    Check("  and what it sits on", texts.Any(t => t.Contains("anchor bolts")) && texts.Any(t => t.Contains("slab")) && texts.Any(t => t.Contains("top plate")));
+    var raised = stucco.Clone(); raised.Framing.Base = BaseConnection.RaisedFloor;
+    var rtexts = Architecture4D.Core.Views.WallSection.Section(raised.Build(), Color).Items.OfType<Architecture4D.Core.Views.SectionText>().Select(t => t.Text).ToList();
+    Check("a raised floor shows the stem wall, mudsill, joists and crawl space", rtexts.Any(t => t.Contains("stem wall")) && rtexts.Any(t => t.Contains("mudsill")) && rtexts.Any(t => t.Contains("joists")) && rtexts.Contains("CRAWL SPACE"));
+    Check("thicknesses read as a builder says them", Architecture4D.Core.Views.WallSection.Inches(7.0 / 8) == "7/8\"" && Architecture4D.Core.Views.WallSection.Inches(5.5) == "5-1/2\"" && Architecture4D.Core.Views.WallSection.Inches(0.004) == "0.004\"" && Architecture4D.Core.Views.WallSection.Inches(18) == "1'-6\"");
+    Check("the SVG carries every label", Architecture4D.Core.Views.SectionSvg.Write(sec).Contains("Metal lath"));
 }
 
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");

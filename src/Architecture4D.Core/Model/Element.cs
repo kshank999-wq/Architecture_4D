@@ -123,6 +123,11 @@ public sealed class AssemblyLayer
     public string Material { get; set; } = "Default";
     public double Thickness { get; set; }
     public LayerFunction Function { get; set; } = LayerFunction.Structure;
+    /// <summary>Coats of a paint or coating, 0 for a layer that is not coated; the thickness is the coats' dry film together.</summary>
+    public int Coats { get; set; }
+    /// <summary>What the layer is called in the wall builder and on sections, when it differs from its material.</summary>
+    public string? Label { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string DisplayName => Label ?? (Coats > 0 ? $"{Material} ({Coats} coat{(Coats == 1 ? "" : "s")})" : Material);
     public AssemblyLayer() { }
     public AssemblyLayer(string material, double thickness, LayerFunction function)
     { Material = material; Thickness = thickness; Function = function; }
@@ -141,6 +146,8 @@ public sealed class AssemblyType
     public string? FireRating { get; set; }
     /// <summary>Where the rule or detail came from (WALL-04), shown with the assembly.</summary>
     public string? Source { get; set; }
+    /// <summary>How walls of this type are framed and what they sit on; null for a solid or legacy assembly.</summary>
+    public FramingSpec? Framing { get; set; }
     public double Thickness => Layers.Sum(l => l.Thickness);
     /// <summary>Thermal resistance from layer R-values only (no film coefficients or framing factor).</summary>
     public double NominalR(Func<string, Material?> mat) =>

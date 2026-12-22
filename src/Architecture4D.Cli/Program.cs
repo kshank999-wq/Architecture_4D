@@ -26,6 +26,8 @@ const string Usage = """
                                                    --save records the issues in the project
       a4d render <project.a4d> <out.png> [--samples N] [--size WxH] [--camera NAME] [--blender PATH]
       a4d fit-wall <cloud.las|.xyz> x1,y1,z1 x2,y2,z2 x3,y3,z3   propose an as-built wall from three picks
+      a4d wall-section <project.a4d | preset N> <out.svg> [assembly] [--profile]
+                                                   draw a wall assembly's section (or profile) as SVG
 
     Lengths are feet. Survey files are never written.
     """;
@@ -233,6 +235,32 @@ try
             var w = ScanFitting.WallFromPicks(picks[0], picks[1], picks[2], cloud);
             Console.WriteLine($"face {w.Start} -> {w.End}, height {w.Height:0.###}', thickness {(w.Thickness is { } t ? $"{t * 12:0.##}\"" : "unknown")}, confidence {w.Confidence:P0}");
             foreach (var n in w.Notes) Console.WriteLine("  " + n);
+            return 0;
+        }
+        case "wall-section":
+        {
+            AssemblyType asm; Project wp;
+            int rest = 3;
+            if (Arg(1) == "preset")
+            {
+                var presets = WallBuilder.Presets;
+                int n = int.Parse(Arg(2));
+                if (n < 0 || n >= presets.Count) throw new ArgumentException($"presets are 0..{presets.Count - 1}: " + string.Join("; ", presets.Select((x, i) => $"{i} {x.name}")));
+                wp = Project.CreateNew("Wall");
+                asm = WallBuilder.SaveTo(wp, presets[n].make());
+                rest = 4;
+            }
+            else
+            {
+                wp = Project.Load(Arg(1));
+                string name = args.Length > 3 && !args[3].StartsWith("--") ? args[3] : wp.Assemblies.First(a => a.Category == Category.Walls).Name;
+                asm = wp.Assembly(name) ?? throw new ArgumentException($"no assembly '{name}'");
+            }
+            string outPath = Arg(rest - 1);
+            string Color(string m) => wp.Material(m)?.Color ?? "#BFBFBF";
+            var drawing = args.Contains("--profile") ? Architecture4D.Core.Views.WallSection.Profile(asm, Color) : Architecture4D.Core.Views.WallSection.Section(asm, Color);
+            File.WriteAllText(outPath, Architecture4D.Core.Views.SectionSvg.Write(drawing));
+            Console.WriteLine($"{asm.Name}: {Architecture4D.Core.Views.WallSection.Inches(asm.Thickness * 12)} thick, {asm.Layers.Count} layers -> {outPath}");
             return 0;
         }
         default:

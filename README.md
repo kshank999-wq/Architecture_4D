@@ -45,6 +45,20 @@ The sample house, exported to glTF and viewed in three.js:
   corners, backing where walls tee in, and king and jack studs, a header, a sill and cripples at
   each opening. SHOWFRAMING shows the bare frame in 3D; FRAMING lists the takeoff with board feet
   and the stock lengths to order.
+- **Wall Builder (WALLBUILDER, WB).** Build a wall type from the frame out:
+  - framing: wood studs (2x4 to 2x12) or steel studs (SSMA sizes), spacing, one or two top
+    plates; or a concrete block or concrete core;
+  - what it sits on: a slab (pressure-treated sill and anchor bolts), a raised floor on a stem
+    wall over a crawl space, or the floor below;
+  - every layer at its real thickness: sheathing, building paper, house wrap and membranes,
+    rigid insulation, lath and stucco coats, brick, stone, siding, drywall, tile, primer and coats
+    of paint (each coat adds its dry film);
+  - a live wall section and profile as it is built.
+
+  Draw walls from their center line, exterior face or interior face (the options bar above the
+  view). In Properties a selected wall shows its profile, opens its section view (WALLSECTION, with
+  SVG export) and has a check box for every layer and the frame, so the frame, the waterproofing
+  or any layer can be seen alone in 3D. `a4d wall-section` draws a section as SVG.
 - **Clash checks.** CLASH tests the model against itself and against the pipes and structures of
   linked Civil Survey 4D drawings. Only solids that run into each other by more than 1/2" count,
   so faces that touch do not; doors in their own walls, walls with their floors and roofs, and
