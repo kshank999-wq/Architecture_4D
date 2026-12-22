@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { ButtonLink, Container, PageHeading } from "@/components/ui";
 import { EMAIL } from "@/config/site";
@@ -24,6 +25,9 @@ export default function SuccessPage({ searchParams }: PageProps<"/checkout/succe
 }
 
 async function Keys({ searchParams }: { searchParams: PageProps<"/checkout/success">["searchParams"] }) {
+  // Request time only: fulfilling the order calls Stripe and Supabase and reads the clock, none of
+  // which Next.js allows in a prefetch prerender (it aborted the first attempt on every visit).
+  await connection();
   const raw = (await searchParams).session_id;
   const sessionId = typeof raw === "string" && raw.startsWith("cs_") ? raw : null;
   if (!sessionId) return <Problem>This page needs the link Stripe sent you here with.</Problem>;
