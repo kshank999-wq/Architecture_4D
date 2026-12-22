@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { AddSeats } from "@/components/AddSeats";
 import { SignIn } from "@/components/SignIn";
@@ -49,6 +50,9 @@ const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 
 async function Account() {
+  // Request time only, never a prefetch prerender: the Supabase session check reads the clock
+  // (Date.now), which Next.js refuses while prerendering and logs as an error on every visit.
+  await connection();
   const supabase = await supabaseServer();
   const {
     data: { user },

@@ -66,6 +66,14 @@ export function renewalNotice(seats: number, from: Date): string {
 }
 
 /**
+ * The business sells the licence itself; Stripe only takes the payment. New Stripe accounts turn
+ * Managed Payments (Stripe as the merchant of record) on by default, which refuses `custom_text`
+ * (the renewal notice beside the Pay button) and would change who invoices the customer, so every
+ * session here turns it off explicitly rather than depending on the account's dashboard setting.
+ */
+const SELLER_OF_RECORD = { managed_payments: { enabled: false } } satisfies Partial<Stripe.Checkout.SessionCreateParams>;
+
+/**
  * The Checkout Session request, exactly as `/api/checkout` sends it.
  *
  * The card is saved for later use (`setup_future_usage`) because the included year of maintenance
@@ -87,6 +95,7 @@ export function checkoutSessionParams(seats: number, siteUrl: string, now: Date)
       },
     ],
     custom_text: { submit: { message: renewalNotice(seats, now) } },
+    ...SELLER_OF_RECORD,
     metadata: { seats: String(seats) },
     success_url: `${siteUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${siteUrl}/pricing`,
@@ -186,6 +195,7 @@ export function addSeatsSessionParams(args: {
       quantity: l.seats,
     })),
     custom_text: { submit: { message: addSeatsNotice(args.existing, args.adding, args.renewsOn) } },
+    ...SELLER_OF_RECORD,
     metadata: {
       kind: "add_seats",
       org_id: args.orgId,

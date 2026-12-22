@@ -10,6 +10,7 @@ import {
   addSeatsNotice,
   addSeatsQuote,
   addSeatsSessionParams,
+  checkoutSessionParams,
   lineItems,
   maintenanceEndsAt,
   MAX_ONLINE_SEATS,
@@ -113,6 +114,10 @@ check(
   (addParams.line_items ?? []).reduce((s, l) => s + (l.price_data?.unit_amount ?? 0) * (l.quantity ?? 0), 0),
   198_500,
 );
+check("  with Managed Payments off (it refuses custom_text)", addParams.managed_payments?.enabled, false);
+const buyParams = checkoutSessionParams(3, "https://architecture-4d.com", new Date("2026-12-22T00:00:00Z"));
+check("new-licence checkout has Managed Payments off", buyParams.managed_payments?.enabled, false);
+check("  and still shows the renewal notice", typeof buyParams.custom_text?.submit?.message, "string");
 let refusedZero = false;
 try { addedSeatLines(3, 0); } catch { refusedZero = true; }
 check("adding no seats is refused", refusedZero, true);
