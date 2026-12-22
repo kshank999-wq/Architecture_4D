@@ -400,7 +400,8 @@ public partial class MainWindow
             builtType = spec.Name;
             _doc.Edit("new wall type", p => WallBuilder.SaveTo(p, spec));
             var lv1 = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id;
-            var w = _doc.Project.Elements.OfType<Wall>().First(x => x.LevelId == lv1 && x.Assembly.StartsWith("Exterior"));
+            // the south wall, which the 3D view's default camera faces
+            var w = _doc.Project.Elements.OfType<Wall>().Where(x => x.LevelId == lv1 && x.Assembly.StartsWith("Exterior")).OrderBy(x => x.ExteriorNormal.Y).First();
             builtWall = w.Id;
             _doc.Edit("apply wall type", p => { var x = p.Find<Wall>(w.Id)!; x.Assembly = builtType; x.HiddenLayers.Clear(); });
             Select(w.Id);
