@@ -1438,7 +1438,7 @@ public partial class MainWindow : Window
         if (el is FamilyInstance opening && _doc.Project.Library.Find(opening.Family) is { Category: Category.Doors or Category.Windows } openingFam)
         {
             bool isDoor = openingFam.Category == Category.Doors;
-            var view = new MiniModelView { Height = 220, ToolTip = $"Drag to turn it; double-click to open the {(isDoor ? "Door" : "Window")} Creator." };
+            var view = new MiniModelView { Height = 220, Fit = 2.6, ToolTip = $"Drag to turn it; double-click to open the {(isDoor ? "Door" : "Window")} Creator." };
             var g = _doc.Geometry(opening);
             view.Show(g.Meshes.Select(m => (m.Value, _doc.Project.Material(m.Key)?.Color ?? "#BFBFBF")));
             view.Opened += () => OpenOpeningCreator(isDoor ? OpeningKind.Door : OpeningKind.Window);

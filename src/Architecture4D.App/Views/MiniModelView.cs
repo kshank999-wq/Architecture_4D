@@ -21,6 +21,9 @@ public sealed class MiniModelView : Border
     private double _dist = 10, _yaw = -125, _pitch = 24;
     private Point? _drag;
 
+    /// <summary>How far back the camera sits, in multiples of the model's size.</summary>
+    public double Fit { get; set; } = 1.55;
+
     /// <summary>Double-click.</summary>
     public event Action? Opened;
 
@@ -64,7 +67,7 @@ public sealed class MiniModelView : Border
         if (bounds.IsEmpty) return;
         var ctr = bounds.Center;
         _target = new Point3D(ctr.X, ctr.Y, ctr.Z);
-        _dist = Math.Max(bounds.Size.Length * 1.55, 1);
+        _dist = Math.Max(bounds.Size.Length * Fit, 1);
         Place();
     }
 
