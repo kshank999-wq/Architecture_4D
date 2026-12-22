@@ -45,6 +45,12 @@ The sample house, exported to glTF and viewed in three.js:
   corners, backing where walls tee in, and king and jack studs, a header, a sill and cripples at
   each opening. SHOWFRAMING shows the bare frame in 3D; FRAMING lists the takeoff with board feet
   and the stock lengths to order.
+- **Help tab.** Help (F1) has a topic for every command — where it is, what it does, the steps,
+  and a Run button — and guides to the main tasks, all searchable. What's New shows the release
+  notes. Suggest a Feature and Report a Problem send a note straight to us (website `/api/feedback`,
+  kept in Supabase against the seat). Check for Updates, and a quiet check once a day, offer a new
+  version in the status bar; Install downloads it, checks its signature, closes, installs and
+  restarts. Every command must have a help topic: the smoke run fails without one.
 - **Wall Builder (WALLBUILDER, WB).** Build a wall type from the frame out:
   - framing: wood studs (2x4 to 2x12) or steel studs (SSMA sizes), spacing, one or two top
     plates; or a concrete block or concrete core;

@@ -1849,6 +1849,19 @@ Section("Wall builder: framing systems, layers, coats, sections (WALL-01, WALL-0
     Check("the SVG carries every label", Architecture4D.Core.Views.SectionSvg.Write(sec).Contains("Metal lath"));
 }
 
+Section("Help (every command, guides, search)");
+{
+    var topics = Architecture4D.Core.Help.HelpCatalog.Topics;
+    Check("topics have unique ids", topics.Select(t => t.Id).Distinct().Count() == topics.Count);
+    Check("every topic says something", topics.All(t => !string.IsNullOrWhiteSpace(t.Summary)));
+    Check("there are guides", topics.Count(t => t.IsGuide) >= 5);
+    Check("the wall builder has a topic with steps", Architecture4D.Core.Help.HelpCatalog.ForCommand("wallbuilder") is { Steps.Length: >= 3 });
+    Check("a command typed exactly comes first", Architecture4D.Core.Help.HelpCatalog.Search("WALL").First().Command == "WALL");
+    Check("a word finds its topics", Architecture4D.Core.Help.HelpCatalog.Search("stucco").Any(t => t.Command == "WALLBUILDER"));
+    Check("every word must match", !Architecture4D.Core.Help.HelpCatalog.Search("stucco xyzzy").Any());
+    Check("an empty search lists everything", Architecture4D.Core.Help.HelpCatalog.Search("").Count() == topics.Count);
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

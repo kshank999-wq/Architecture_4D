@@ -96,7 +96,7 @@ public partial class MainWindow : Window
             _doc.Edit("move view", p => p.Sheets.First(s => s.Id == sid).Viewports.First(v => v.Id == vid).Center = to);
             foreach (var i in CurrentSheet is { } sh ? SheetLayout.Issues(_doc, sh) : new()) Status(i);
         };
-        Loaded += (_, _) => { Attach(new Document(SampleProject.House())); Plan.ZoomExtents(); StartSmoke(); };
+        Loaded += (_, _) => { Attach(new Document(SampleProject.House())); Plan.ZoomExtents(); StartSmoke(); QuietUpdateCheck(); };
         Log("Architecture 4D. Type a command (COMMANDS lists them) or use the ribbon.");
     }
 
@@ -199,6 +199,7 @@ public partial class MainWindow : Window
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
         "DIM", "DIMALIGNED", "TEXT", "LEADER", "TAG", "ELEVATIONS", "PLACEELEVATION", "SECTION",
         "LINKCAD", "LINKCIVIL", "ALIGNCIVIL", "CIVILUNITS", "REFRESHCIVIL", "UNLINKCIVIL", "CIVILVIS", "PUBLISHCIVIL", "CLASH", "ISSUES", "AUDIT", "COMMANDS", "ABOUT",
+        "HELP", "SUGGEST", "REPORTPROBLEM", "CHECKUPDATES", "LICENCE", "WHATSNEW",
     };
 
     private void Run(string cmd, string[] args)
@@ -371,12 +372,13 @@ public partial class MainWindow : Window
                         _doc.Project.Audit.AsEnumerable().Reverse().Select(a => new[] { a.Revision.ToString(), a.Utc.ToString("u"), a.Author, a.Action, a.Added.ToString(), a.Modified.ToString(), a.Removed.ToString() }), Array.Empty<string>());
                     break;
                 case "COMMANDS": Log(string.Join("  ", Commands)); break;
-                case "ABOUT":
-                    MessageBox.Show(this, "Architecture 4D 0.1 — building design and BIM, companion to Civil Survey 4D.\n\n" +
-                        "Families and formulas are checked when loaded; quantities come from the model. " +
-                        "Stair and other rule checks use sample limits and are not code compliance.",
-                        "About Architecture 4D", MessageBoxButton.OK, MessageBoxImage.Information);
-                    break;
+                case "ABOUT": MessageBox.Show(this, AboutText(), "About Architecture 4D", MessageBoxButton.OK, MessageBoxImage.Information); break;
+                case "HELP": ShowHelp(args.Length > 0 ? args[0].ToUpperInvariant() : null); break;
+                case "SUGGEST": ShowFeedback(Core.Licensing.FeedbackKind.Suggestion); break;
+                case "REPORTPROBLEM": ShowFeedback(Core.Licensing.FeedbackKind.Problem); break;
+                case "CHECKUPDATES": ShowUpdates(checkNow: true); break;
+                case "LICENCE": ShowUpdates(checkNow: false); break;
+                case "WHATSNEW": ShowWhatsNew(); break;
                 default: Log($"Unknown command '{cmd}'. Type COMMANDS for the list."); break;
             }
         }
@@ -1587,6 +1589,7 @@ public partial class MainWindow : Window
     // ================================================================== keys and messages
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F1) { ShowHelp(); e.Handled = true; return; }
         if (CommandLine.IsKeyboardFocused && e.Key != Key.Escape) return;
         if (Keyboard.FocusedElement is TextBox && !CommandLine.IsKeyboardFocused) return;
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;

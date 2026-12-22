@@ -84,6 +84,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; An update from Help ▸ Check for Updates runs this installer with /SILENT after the program has
+; closed itself; start the new version again so the update feels like a restart, not a reinstall.
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 ; Uninstalling removes the program and nothing of the customer's: drawings, settings and the
 ; activation pass in %LOCALAPPDATA%\Architecture4D\Licence all stay. Reinstalling on the same

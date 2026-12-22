@@ -24,6 +24,10 @@
     <Resource Include="Assets\Architecture4D.ico" />
   </ItemGroup>
   <ItemGroup>
+    <!-- What's New reads the release notes from inside the program -->
+    <EmbeddedResource Include="..\..\docs\release-notes\*.md" LogicalName="ReleaseNotes.%(Filename).md" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Architecture4D.Core\Architecture4D.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -692,15 +692,63 @@
                 <StackPanel Orientation="Horizontal">
                     <GroupBox Header="Help" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource RibbonIconButton}" Tag="COMMANDS" ToolTip="List every command" Click="Ribbon_Click">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="HELP" ToolTip="Help for every command and guides to the main tasks (F1). Search, read, and run a command from there." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchHelp" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Help" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WHATSNEW" ToolTip="What changed in this version." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchNews" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="What's New" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="COMMANDS" ToolTip="List every command on the command line." Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="Recent" Width="26" Height="26" Margin="0,2,0,4"/>
                                     <TextBlock Text="Commands" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Feedback" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SUGGEST" ToolTip="Send an idea or a feature request straight to the people who build Architecture 4D." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSuggest" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Suggest a Feature" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="REPORTPROBLEM" ToolTip="Tell us about something that went wrong." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchProblem" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Report a Problem" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Updates" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CHECKUPDATES" ToolTip="Look for a newer version; Install downloads it, closes, installs and restarts." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchUpdate" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Check for Updates" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="LICENCE" ToolTip="Your licence key, who it's licensed to, until when updates are included, and moving the licence to another computer." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchLicence" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Licence" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="About" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="ABOUT" ToolTip="About Architecture 4D" Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
-                                    <icons:VxIcon Kind="ArchRoof" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <icons:VxIcon Kind="ArchAbout" Width="26" Height="26" Margin="0,2,0,4"/>
                                     <TextBlock Text="About" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
@@ -786,6 +834,9 @@
         <!-- ============================ STATUS BAR ============================ -->
         <Border Grid.Row="3" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Height="24">
             <DockPanel Margin="8,0">
+                <Button x:Name="UpdateNotice" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,0,12,0" Padding="8,0" FontSize="11" FontWeight="SemiBold"
+                        Background="Transparent" BorderThickness="0" Cursor="Hand" Foreground="#FF4CC38A" Click="UpdateNotice_Click"
+                        ToolTip="A new version is available. Click to install it: Architecture 4D closes, installs and reopens."/>
                 <Button x:Name="LinkNotice" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,0,12,0" Padding="8,0" FontSize="11"
                         Background="Transparent" BorderThickness="0" Cursor="Hand" Foreground="#FFF0A020" Click="LinkNotice_Click"
                         ToolTip="A linked drawing was saved since it was read. Click to reload it (REFRESHCIVIL)."/>

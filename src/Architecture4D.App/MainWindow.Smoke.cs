@@ -387,6 +387,28 @@ public partial class MainWindow
         });
         await Step("hide the framing", () => { Run("SHOWFRAMING", none); Run("PLAN", none); }, shot: false);
 
+        // help: every command has a topic, and the help, feedback, update and what's-new windows open
+        await Step("every command has a help topic", () =>
+        {
+            var missing = Commands.Where(c => Core.Help.HelpCatalog.ForCommand(c) == null).ToList();
+            if (missing.Count > 0) throw new InvalidOperationException("no help topic for " + string.Join(", ", missing));
+            var empty = Core.Help.HelpCatalog.Topics.Where(t => string.IsNullOrWhiteSpace(t.Summary)).Select(t => t.Id).ToList();
+            if (empty.Count > 0) throw new InvalidOperationException("help topics with no text: " + string.Join(", ", empty));
+        }, shot: false);
+        await Dialog("help (wall builder topic)", () => new HelpWindow(this, _ => { }, "WALLBUILDER"));
+        await Dialog("help (start page)", () => new HelpWindow(this, _ => { }));
+        await Dialog("suggest a feature", () => new FeedbackWindow(this, Core.Licensing.FeedbackKind.Suggestion));
+        await Dialog("updates and licence", () => new Updates.UpdateWindow(this, checkNow: false));
+        await Step("help tab", () => { Ribbon.SelectedIndex = Ribbon.Items.Count - 1; });
+        await Step("what's new", () =>
+        {
+            Run("WHATSNEW", none);
+            var w = OwnedWindows.OfType<Window>().Last();
+            if (w.Content is not TextBox tb || !tb.Text.Contains("Version 1.0.1")) throw new InvalidOperationException("the release notes are not in the program");
+            Shot(w, "what's new");
+            w.Close();
+        }, shot: false);
+
         // the wall builder: a new type, the section, a wall built with it and its layers switched off in 3D
         await Dialog("wall builder (new wall)", () => new WallBuilderWindow(this, _doc, null, (_, _) => { }));
         await Dialog("wall builder (raised floor, siding)", () => new WallBuilderWindow(this, _doc, WallBuilder.Presets[1].make().Build(), (_, _) => { }));

@@ -1,0 +1,203 @@
+namespace Architecture4D.Core.Help;
+
+/// <summary>
+/// A help topic: a command (how to start it, where it is on the ribbon, what it does and the steps),
+/// or a guide to a task that uses several commands.
+/// </summary>
+public sealed record HelpTopic(string Id, string Title, string Category, string Summary, string? Command = null, string? Where = null,
+                               string[]? Steps = null, string[]? Keywords = null)
+{
+    public bool IsGuide => Command == null;
+}
+
+/// <summary>
+/// Help ▸ Help (F1): a topic for every command and guides for the main tasks. Every command the
+/// program accepts must have a topic here — the smoke run fails when one is missing — so help grows
+/// with the program. Ribbon commands start from their tooltip; commands typed only on the command
+/// line, and the guides, are written out below.
+/// </summary>
+public static class HelpCatalog
+{
+    /// <summary>From the ribbon: the command, its label, its tab, what its tooltip says and where it is.</summary>
+    private static readonly HelpTopic[] Ribbon =
+    {
+        new("ABOUT", "About", "Files", "Architecture 4D", "ABOUT", "Quick access toolbar ▸ About"),
+        new("OPEN", "Open", "Files", "Open a project", "OPEN", "Quick access toolbar ▸ Open"),
+        new("SAVE", "Save", "Files", "Save the project", "SAVE", "Quick access toolbar ▸ Save"),
+        new("UNDO", "Undo", "Files", "Undo", "UNDO", "Quick access toolbar ▸ Undo"),
+        new("REDO", "Redo", "Files", "Redo", "REDO", "Quick access toolbar ▸ Redo"),
+        new("NEW", "New", "Files", "New project", "NEW", "Files ▸ Project ▸ New"),
+        new("SAVEAS", "Save As", "Files", "Save under a new name", "SAVEAS", "Files ▸ Project ▸ Save As"),
+        new("SAMPLE", "Sample", "Files", "Open the sample house", "SAMPLE", "Files ▸ Project ▸ Sample"),
+        new("EXPORTGLB", "glTF", "Files", "Export a binary glTF (.glb) with PBR materials, lights and BIM properties", "EXPORTGLB", "Files ▸ Export ▸ glTF"),
+        new("EXPORTOBJ", "OBJ", "Files", "Export Wavefront OBJ + MTL", "EXPORTOBJ", "Files ▸ Export ▸ OBJ"),
+        new("IMPORTIFC", "Import IFC", "Files", "Import IFC from ArchiCAD, Revit, Vectorworks, Allplan or any IFC 2x3 / 4 program: walls, slabs, roofs, doors, windows, stairs and more, in the file's units, placed on the survey", "IMPORTIFC", "Files ▸ Export ▸ Import IFC"),
+        new("EXPORTIFC", "IFC4", "Files", "Export IFC4 (STEP) with spatial structure, openings and property sets", "EXPORTIFC", "Files ▸ Export ▸ IFC4"),
+        new("WALL", "Wall", "Architecture", "Draw walls: click points, Esc to finish", "WALL", "Architecture ▸ Build ▸ Wall"),
+        new("DOOR", "Door", "Architecture", "Place a door in a wall", "DOOR", "Architecture ▸ Build ▸ Door"),
+        new("WINDOW", "Window", "Architecture", "Place a window in a wall", "WINDOW", "Architecture ▸ Build ▸ Window"),
+        new("COMPONENT", "Component", "Architecture", "Place any family", "COMPONENT", "Architecture ▸ Build ▸ Component"),
+        new("COLUMN", "Column", "Architecture", "Place a column", "COLUMN", "Architecture ▸ Build ▸ Column"),
+        new("OPENINGCREATOR", "Creator", "Architecture", "Door and window creator: design a parametric door or window from presets, or edit the selected one", "OPENINGCREATOR", "Architecture ▸ Openings ▸ Creator"),
+        new("CAPTURE", "Capture", "Architecture", "Capture a door or window from the scan: click its wall, then two corners on the scan", "CAPTURE", "Architecture ▸ Openings ▸ Capture"),
+        new("FLOOR", "Floor", "Architecture", "Floor by rectangle", "FLOOR", "Architecture ▸ Enclose ▸ Floor"),
+        new("CEILING", "Ceiling", "Architecture", "Ceiling by rectangle", "CEILING", "Architecture ▸ Enclose ▸ Ceiling"),
+        new("ROOF", "Roof", "Architecture", "Roof by rectangle (shape and pitch in Properties). ROOFWALLS roofs the outline of the walls; grips reshape it to any outline.", "ROOF", "Architecture ▸ Enclose ▸ Roof"),
+        new("ROOFEDGE", "Roof Edge", "Architecture", "Give one roof edge its own pitch or make it a gable (type a pitch, G or H first).", "ROOFEDGE", "Architecture ▸ Enclose ▸ Roof Edge"),
+        new("COURTYARD", "Courtyard", "Architecture", "Cut a courtyard through a roof: two corners inside its wall line.", "COURTYARD", "Architecture ▸ Enclose ▸ Courtyard"),
+        new("DORMER", "Dormer", "Architecture", "Add a gable dormer on a sloped roof plane; size it in the roof's Properties.", "DORMER", "Architecture ▸ Enclose ▸ Dormer"),
+        new("STAIR", "Stair", "Architecture", "Stair: click the start, then the direction of travel", "STAIR", "Architecture ▸ Circulation ▸ Stair"),
+        new("ROOM", "Room", "Architecture", "Room: click inside a space enclosed by walls (ROOMRECT draws one by corners)", "ROOM", "Architecture ▸ Room ▸ Room"),
+        new("ROOMSCHEDULE", "Rooms", "Architecture", "Room finish schedule", "ROOMSCHEDULE", "Architecture ▸ Room ▸ Rooms"),
+        new("MOVE", "Move", "Architecture", "Move the selection by a base point and a destination, or a typed distance (MV)", "MOVE", "Architecture ▸ Modify ▸ Move"),
+        new("COPY", "Copy", "Architecture", "Copy the selection; each click makes another copy (CO)", "COPY", "Architecture ▸ Modify ▸ Copy"),
+        new("ROTATE", "Rotate", "Architecture", "Rotate the selection about a picked centre, or by a typed angle (RO)", "ROTATE", "Architecture ▸ Modify ▸ Rotate"),
+        new("MIRROR", "Mirror", "Architecture", "Mirror a copy of the selection about an axis by two points; MIRROR MOVE mirrors in place (MM)", "MIRROR", "Architecture ▸ Modify ▸ Mirror"),
+        new("ALIGN", "Align", "Architecture", "Bring a line of an element onto a parallel reference line (AL)", "ALIGN", "Architecture ▸ Modify ▸ Align"),
+        new("ARRAY", "Array", "Architecture", "Copy the selection into an evenly spaced row (ARRAY n)", "ARRAY", "Architecture ▸ Modify ▸ Array"),
+        new("SNAP", "Snap", "Architecture", "Turn object snaps on or off (F3). Shift holds 0/90° while picking.", "SNAP", "Architecture ▸ Modify ▸ Snap"),
+        new("LEVEL", "Level", "Architecture", "Add a level above the highest", "LEVEL", "Architecture ▸ Datum ▸ Level"),
+        new("GRID", "Grid", "Architecture", "Grid line by two points", "GRID", "Architecture ▸ Datum ▸ Grid"),
+        new("DIM", "Linear", "Annotate", "Dimension: click walls, grids, doors or points, Enter or right-click, then click where the line goes. Between parallel walls it measures square to them; otherwise horizontal or vertical as you pull it.", "DIM", "Annotate ▸ Dimension ▸ Linear"),
+        new("DIMALIGNED", "Aligned", "Annotate", "Dimension along the line through the first two points", "DIMALIGNED", "Annotate ▸ Dimension ▸ Aligned"),
+        new("TEXT", "Text", "Annotate", "A text note: click where it goes, then type it in Properties (TEXT words... sets the words)", "TEXT", "Annotate ▸ Text ▸ Text"),
+        new("LEADER", "Leader", "Annotate", "A note with a leader: click the point the arrow points at, then where the text goes", "LEADER", "Annotate ▸ Text ▸ Leader"),
+        new("TAG", "Tag", "Annotate", "Tag an element: click it, then where the tag goes. Doors and windows show their mark, walls and others their type, rooms their name and number.", "TAG", "Annotate ▸ Tag ▸ Tag"),
+        new("SCOLUMN", "Column", "Structure", "Place a structural column", "SCOLUMN", "Structure ▸ Structure ▸ Column"),
+        new("BEAM", "Beam", "Structure", "Beam by two points", "BEAM", "Structure ▸ Structure ▸ Beam"),
+        new("WALLBUILDER", "Wall Builder", "Structure", "Wall Builder: pick the framing, what the wall sits on, and every layer — sheathing, waterproofing, insulation, stucco, brick, drywall, coats of paint — at its real thickness.", "WALLBUILDER", "Structure ▸ Framing ▸ Wall Builder"),
+        new("WALLSECTION", "Wall Section", "Structure", "Wall section of the selected wall's type: every layer named at its thickness, on its foundation.", "WALLSECTION", "Structure ▸ Framing ▸ Wall Section"),
+        new("SHOWFRAMING", "Show Framing", "Structure", "Show or hide the stud framing of the selected walls (or of every stud wall on this level) in 3D.", "SHOWFRAMING", "Structure ▸ Framing ▸ Show Framing"),
+        new("FRAMING", "Takeoff", "Structure", "Framing takeoff: every stud, plate, header and sill, with board feet and the lumber to order.", "FRAMING", "Structure ▸ Framing ▸ Takeoff"),
+        new("LIGHT", "Fixture", "Systems", "Place a lighting fixture", "LIGHT", "Systems ▸ Lighting ▸ Fixture"),
+        new("LIGHTSCHEDULE", "Schedule", "Systems", "Lighting fixture schedule with power density", "LIGHTSCHEDULE", "Systems ▸ Lighting ▸ Schedule"),
+        new("PLUMBING", "Fixture", "Systems", "Place a plumbing fixture", "PLUMBING", "Systems ▸ Plumbing ▸ Fixture"),
+        new("CASEWORK", "Base Run", "Interiors", "Base cabinet run between two points (wall on your left)", "CASEWORK", "Interiors ▸ Casework ▸ Base Run"),
+        new("UPPERS", "Wall Run", "Interiors", "Wall cabinet run between two points", "UPPERS", "Interiors ▸ Casework ▸ Wall Run"),
+        new("CUTLIST", "Cut List", "Interiors", "Casework cut list with sheet estimate", "CUTLIST", "Interiors ▸ Casework ▸ Cut List"),
+        new("FURNITURE", "Furniture", "Interiors", "Place furniture or equipment", "FURNITURE", "Interiors ▸ Furniture ▸ Furniture"),
+        new("CREATOR", "Creator", "Interiors", "Furniture and millwork creator", "CREATOR", "Interiors ▸ Furniture ▸ Creator"),
+        new("PAINT", "Paint", "Interiors", "Wall areas and paint quantities", "PAINT", "Interiors ▸ Finishes ▸ Paint"),
+        new("FURNSCHEDULE", "FF&E", "Interiors", "Furniture and equipment schedule", "FURNSCHEDULE", "Interiors ▸ Finishes ▸ FF&E"),
+        new("CLOUD", "Import", "As-Built", "Load a scan (LAS, XYZ, PTS) for tracing", "CLOUD", "As-Built ▸ Point Cloud ▸ Import"),
+        new("CLOUDCLEAR", "Clear", "As-Built", "Hide the scan", "CLOUDCLEAR", "As-Built ▸ Point Cloud ▸ Clear"),
+        new("FITWALL", "Fit Wall", "As-Built", "Fit an existing wall to the scan: click two points along its face", "FITWALL", "As-Built ▸ Extract ▸ Fit Wall"),
+        new("RENDER", "Render", "Render", "Photoreal render with Blender Cycles", "RENDER", "Render ▸ Render ▸ Render"),
+        new("SUN", "Sun", "Render", "Sun position from site, date and time", "SUN", "Render ▸ Render ▸ Sun"),
+        new("PLAN", "Plan", "View", "Floor plan of the current level", "PLAN", "View ▸ Views ▸ Plan"),
+        new("3D", "3D", "View", "Shaded 3D view", "3D", "View ▸ Views ▸ 3D"),
+        new("ZOOMEXT", "Extents", "View", "Zoom to the whole model", "ZOOMEXT", "View ▸ Views ▸ Extents"),
+        new("SHEET", "Sheet", "View", "New drawing sheet with a title block", "SHEET", "View ▸ Sheets ▸ Sheet"),
+        new("SHEETSET", "Sheet Set", "View", "A plan sheet per storey and a schedule sheet", "SHEETSET", "View ▸ Sheets ▸ Sheet Set"),
+        new("PLACEVIEW", "Place Plan", "View", "Place the current level's plan on the open sheet", "PLACEVIEW", "View ▸ Sheets ▸ Place Plan"),
+        new("PLACESCHEDULE", "Place Sched.", "View", "Place a schedule on the open sheet (PLACESCHEDULE doors|windows|rooms|lighting|furniture)", "PLACESCHEDULE", "View ▸ Sheets ▸ Place Sched."),
+        new("EXPORTPDF", "PDF", "View", "Print every sheet to one PDF", "EXPORTPDF", "View ▸ Sheets ▸ PDF"),
+        new("ELEVATIONS", "Elevations", "View", "A sheet of the four exterior elevations, hidden lines removed (PLACEELEVATION north|south|east|west puts one on the open sheet)", "ELEVATIONS", "View ▸ Views ▸ Elevations"),
+        new("SECTION", "Section", "View", "Draw a section line in plan: it looks to the left of the way you draw it, cuts walls, floors and roofs with a poché, and goes on a sections sheet", "SECTION", "View ▸ Views ▸ Section"),
+        new("DOORSCHEDULE", "Doors", "View", "Door schedule", "DOORSCHEDULE", "View ▸ Schedules ▸ Doors"),
+        new("WINDOWSCHEDULE", "Windows", "View", "Window schedule", "WINDOWSCHEDULE", "View ▸ Schedules ▸ Windows"),
+        new("LINKCAD", "Link CAD ▾", "Collaborate", "Link CAD: link a Civil Survey 4D drawing of the same site, turn links on and off, reload, unlink. Both programs share survey coordinates.", "LINKCAD", "Collaborate ▸ Link CAD ▸ Link CAD ▾"),
+        new("REFRESHCIVIL", "Reload", "Collaborate", "Reload linked drawings that were saved since they were read", "REFRESHCIVIL", "Collaborate ▸ Link CAD ▸ Reload"),
+        new("PUBLISHCIVIL", "Publish", "Collaborate", "Publish footprint, floors and utility ports for Civil Survey 4D now (saving publishes them too)", "PUBLISHCIVIL", "Collaborate ▸ Link CAD ▸ Publish"),
+        new("CLASH", "Clash Check", "Collaborate", "Clash check: walls, floors, doors, stairs, furniture and linked civil utilities against each other, with clearances and duplicates.", "CLASH", "Collaborate ▸ Coordination ▸ Clash Check"),
+        new("ISSUES", "Issues", "Collaborate", "Clash issues: severity, owner and status, with fixes to preview and approve.", "ISSUES", "Collaborate ▸ Coordination ▸ Issues"),
+        new("AUDIT", "Audit", "Collaborate", "Who changed what, by revision", "AUDIT", "Collaborate ▸ History ▸ Audit"),
+        new("COMMANDS", "Commands", "Help", "List every command", "COMMANDS", "Help ▸ Help ▸ Commands"),
+    };
+
+    /// <summary>Commands with more to say than a tooltip, and those typed only on the command line.</summary>
+    private static readonly HelpTopic[] Written =
+    {
+        new("ABOUT", "About Architecture 4D", "Help", "The version, the licence this copy runs on, and the credits.", "ABOUT", "Help ▸ Help ▸ About"),
+        new("HELP", "Help", "Help", "This window: search every command and guide. F1 opens it at the command you are in.", "HELP", "Help ▸ Help ▸ Help  (F1)",
+            new[] { "Type in the search box: a command (WALL), a word (stucco, anchor bolts) or a task.", "Pick a topic to read it; Run starts the command." }),
+        new("SUGGEST", "Suggest a Feature", "Help", "Send an idea for Architecture 4D straight to the people who build it. Say what you are trying to do; a screenshot of the problem helps.", "SUGGEST", "Help ▸ Feedback ▸ Suggest a Feature",
+            new[] { "Choose Suggestion, Problem or Question.", "Give it a short title and describe it.", "Leave an email if you want an answer.", "Send. The version and Windows version go with it; nothing from your project does." },
+            new[] { "feedback", "idea", "request", "wish" }),
+        new("REPORTPROBLEM", "Report a Problem", "Help", "Tell us about something that went wrong: what you did, what you expected and what happened instead.", "REPORTPROBLEM", "Help ▸ Feedback ▸ Report a Problem",
+            new[] { "Describe the steps that lead to it.", "Send. The version and Windows version go with it." }, new[] { "bug", "crash", "error" }),
+        new("CHECKUPDATES", "Check for Updates", "Help", "Looks for a newer version your licence's maintenance covers. Install downloads it, checks its signature, closes Architecture 4D, installs and starts the new version. Architecture 4D also checks by itself once a day and shows a notice in the status bar when there is one.", "CHECKUPDATES", "Help ▸ Updates ▸ Check for Updates",
+            new[] { "Check for Updates.", "If a version is available, read what's new and press Install.", "Save your work when asked; Architecture 4D closes, installs and reopens." }, new[] { "update", "upgrade", "new version", "install" }),
+        new("WHATSNEW", "What's New", "Help", "What changed in this version.", "WHATSNEW", "Help ▸ Help ▸ What's New"),
+        new("LICENCE", "Licence", "Help", "Who this copy is licensed to, the licence key, until when updates are included, and releasing this computer to move the licence to another.", "LICENCE", "Help ▸ Updates ▸ Licence",
+            null, new[] { "license", "key", "activate", "deactivate", "seat", "maintenance" }),
+        new("COMMANDS", "Command List", "Help", "Lists every command on the command line. Type a command, or its short form (WA for WALL, WB for WALLBUILDER), and press Enter.", "COMMANDS", "Help ▸ Help ▸ Commands"),
+        new("DELETE", "Delete", "Architecture", "Deletes the selected elements. Doors and windows hosted in a deleted wall go with it. Undo brings everything back.", "DELETE", "Select, then press Delete"),
+        new("IFCPLACE", "Place IFC Model", "Collaborate", "Moves and turns the last imported IFC model into place: click a point on it, then where that point belongs.", "IFCPLACE", "Command line: IFCPLACE",
+            new[] { "Import a model with IMPORTIFC.", "IFCPLACE, then click a point on the model.", "Click where that point belongs in this project." }),
+        new("ROOFWALLS", "Roof the Walls", "Architecture", "Puts a hipped roof over the outline of the walls on the current level, with an overhang, in one step. Change pitch, overhang or gable ends in Properties afterwards.", "ROOFWALLS", "Command line: ROOFWALLS"),
+        new("ROOMS", "Rooms from Walls", "Architecture", "Places a room in every space the walls on this level enclose, numbered in order. Rooms follow their walls when the walls move.", "ROOMS", "Command line: ROOMS"),
+        new("ROOMRECT", "Rectangular Room", "Architecture", "Draws a room as a rectangle (two corners) where there are no walls to find it from.", "ROOMRECT", "Command line: ROOMRECT"),
+        new("SITEPLAN", "Site Plan Sheet", "View", "Makes (or opens) a site plan sheet: the building's footprint on the linked civil drawing's linework, at the largest site scale that fits.", "SITEPLAN", "View ▸ Sheets, or command line: SITEPLAN"),
+        new("DELETESHEET", "Delete Sheet", "View", "Deletes the open sheet. Undo brings it back.", "DELETESHEET", "Command line: DELETESHEET"),
+        new("PLACEELEVATION", "Place an Elevation", "View", "Places one exterior elevation (north, south, east or west) on the open sheet. ELEVATIONS makes a sheet of all four.", "PLACEELEVATION", "Command line: PLACEELEVATION [north|south|east|west]"),
+        new("LINKCIVIL", "Link a Civil Survey 4D Drawing", "Collaborate", "Links a Civil Survey 4D drawing (.cs4d) like an XRef: shown, never changed, reloaded when it is saved. LINKCAD is the same with a file picker and the list of links.", "LINKCIVIL", "Collaborate ▸ Link CAD"),
+        new("ALIGNCIVIL", "Align the Site", "Collaborate", "Moves and turns a linked drawing onto the building: pick a line or point on the drawing, then the line or point of the building it belongs on.", "ALIGNCIVIL", "Collaborate ▸ Link CAD ▸ Align",
+            new[] { "Link a drawing (LINKCAD) and turn it on.", "ALIGNCIVIL, then click a line or point on the drawing.", "Click the matching line or point of the building." }),
+        new("CIVILUNITS", "Civil Drawing Units", "Collaborate", "Says what units a linked drawing is in: Auto (believe the drawing), Feet, US Survey Feet, Inches, Metres or Millimetres. A drawing in feet is scaled ×12 into architectural inches.", "CIVILUNITS", "Command line: CIVILUNITS units [drawing]"),
+        new("UNLINKCIVIL", "Unlink a Drawing", "Collaborate", "Removes a linked drawing from the project. The drawing itself is not touched.", "UNLINKCIVIL", "Command line: UNLINKCIVIL [drawing]"),
+        new("CIVILVIS", "Show or Hide a Linked Drawing", "Collaborate", "Turns a linked drawing on or off in the plan and 3D views.", "CIVILVIS", "Command line: CIVILVIS [drawing]"),
+        new("WALLBUILDER", "Wall Builder", "Architecture", "Builds a wall type from the frame out: wood or steel studs (or block or concrete), spacing, top plates and what the wall sits on; then every layer on each side — sheathing, building paper, house wrap, membranes, insulation, lath and stucco coats, brick, stone, siding, drywall, tile, primer and coats of paint — at its real thickness, with the wall section drawn as you build.", "WALLBUILDER", "Architecture ▸ Framing ▸ Wall Builder  (WB)",
+            new[] { "Pick a wall to start from, or keep the selected wall's type.", "Choose the structure, stud size, spacing and top plates.", "Choose what it sits on: a slab, a raised floor or the floor below.", "Add layers to the exterior side (outside face first) and the interior side (frame first); set thicknesses and coats.", "Save the wall type, apply it to the selected walls, or start drawing with it." },
+            new[] { "wall type", "assembly", "stud", "steel", "stucco", "brick", "siding", "drywall", "paint", "coats", "sheathing", "waterproofing", "foundation", "slab", "raised floor" }),
+        new("WALLSECTION", "Wall Section", "Architecture", "The wall section of the selected wall's type: every layer labelled with its thickness, on its slab, stem wall or floor, with the plates, sill and anchor bolts. Exports to SVG.", "WALLSECTION", "Architecture ▸ Framing ▸ Wall Section, or Section View in a wall's Properties",
+            null, new[] { "detail", "section", "profile" }),
+    };
+
+    /// <summary>How to do the main tasks, across commands.</summary>
+    private static readonly HelpTopic[] Guides =
+    {
+        new("guide-start", "Getting started", "Guides", "Architecture 4D draws a building as a model: walls, floors, roofs, doors and windows that know what they are. Plans, 3D, sections, elevations, schedules and sheets all come from the same model.",
+            Steps: new[] { "Files ▸ Sample opens a finished house to look around.", "Files ▸ New starts a project with two levels.", "Draw walls (WALL), add doors and windows (DOOR, WINDOW), floors and a roof.", "Switch between Plan and 3D with the tabs above the view.", "Type commands on the command line at the bottom; COMMANDS lists them, F1 opens help." }),
+        new("guide-walls", "Drawing walls", "Guides", "Walls are drawn by clicking their corners. Each wall is built from its wall type, a layered assembly made in the Wall Builder.",
+            Steps: new[] { "Start WALL (WA). Pick the wall type in Properties.", "In the bar above the view choose to place from the center line, exterior face or interior face.", "Click the start and each corner; Esc or right-click finishes. Drawn clockwise, the exterior faces out.", "Select a wall to change its type, height or top level in Properties." },
+            Keywords: new[] { "location line", "center line", "face", "draw" }),
+        new("guide-layers", "Seeing a wall's layers and framing in 3D", "Guides", "Select a wall: Properties shows its profile and a check box for every layer and for the frame. Untick layers to see the framing, the waterproofing or any layer on its own in 3D. Plans and quantities always keep every layer.",
+            Steps: new[] { "Select the wall.", "Tick Framing to show the studs, plates and headers (with the cavity insulation between them).", "Untick the layers you want to see through, or use Frame only / Waterproofing / All layers.", "SHOWFRAMING does the same for every stud wall on the level at once." },
+            Keywords: new[] { "hide layer", "framing", "x-ray", "waterproofing", "insulation" }),
+        new("guide-civil", "Working with Civil Survey 4D", "Guides", "Link the civil drawing of the site so the building sits on the real survey: LINKCAD links it, ALIGNCIVIL lines it up, SITEPLAN puts both on a sheet, and the project publishes a coordination package Civil Survey 4D reads back.",
+            Steps: new[] { "LINKCAD and pick the .cs4d drawing.", "If its units are wrong, CIVILUNITS.", "ALIGNCIVIL to line the site up with the building.", "SITEPLAN for a site plan sheet.", "Saving publishes the coordination package for Civil Survey 4D." }),
+        new("guide-render", "Photoreal rendering", "Guides", "RENDER sends the model to Blender's Cycles path tracer (free, from blender.org) for photoreal images with real light, soft shadows, reflections and glass.",
+            Steps: new[] { "Install Blender 3.6 or later once.", "Set the sun for the site, date and time (SUN).", "RENDER, choose the size and quality, and render." },
+            Keywords: new[] { "render", "photoreal", "cycles", "blender", "lighting", "shadows" }),
+        new("guide-updates", "Updates and your licence", "Guides", "Architecture 4D checks for updates once a day. When one is available a notice appears in the status bar; Install downloads it, checks it is signed by the publisher, closes, installs and reopens. Updates are included while maintenance is active; the licence itself never expires.",
+            Keywords: new[] { "update", "maintenance", "licence", "license" }),
+        new("guide-feedback", "Suggestions and problems", "Guides", "Help ▸ Suggest a Feature and Help ▸ Report a Problem send your note straight to the people who build Architecture 4D. Suggestions shape what comes next.",
+            Keywords: new[] { "feedback", "idea", "bug" }),
+    };
+
+    /// <summary>Every topic: written entries win over ribbon entries for the same command; guides last.</summary>
+    public static IReadOnlyList<HelpTopic> Topics { get; } = Written
+        .Concat(Ribbon.Where(r => !Written.Any(w => w.Id == r.Id)))
+        .Concat(Guides)
+        .ToList();
+
+    public static HelpTopic? ForCommand(string command) =>
+        Topics.FirstOrDefault(t => string.Equals(t.Command, command, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Topics matching every word of the query, best first: a command named exactly, then words in
+    /// the title, then keywords, then anywhere in the text.
+    /// </summary>
+    public static IEnumerable<HelpTopic> Search(string query)
+    {
+        var words = (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0) return Topics.OrderBy(t => t.IsGuide ? 0 : 1).ThenBy(t => t.Category).ThenBy(t => t.Title);
+        int Score(HelpTopic t)
+        {
+            int s = 0;
+            foreach (var w in words)
+            {
+                bool Has(string? x) => x != null && x.Contains(w, StringComparison.OrdinalIgnoreCase);
+                if (string.Equals(t.Command, w, StringComparison.OrdinalIgnoreCase)) s += 100;
+                else if (Has(t.Title)) s += 20;
+                else if (t.Keywords?.Any(Has) == true) s += 12;
+                else if (Has(t.Command)) s += 10;
+                else if (Has(t.Summary) || t.Steps?.Any(Has) == true || Has(t.Where)) s += 3;
+                else return 0;
+            }
+            return s;
+        }
+        return Topics.Select(t => (t, s: Score(t))).Where(x => x.s > 0).OrderByDescending(x => x.s).ThenBy(x => x.t.Title).Select(x => x.t);
+    }
+}

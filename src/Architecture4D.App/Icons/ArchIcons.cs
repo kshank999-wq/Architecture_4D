@@ -122,6 +122,44 @@ public partial class VxIcon
                 P("M3.5,7.5 L5,7.5 L5,19 L3.5,19 Z M9,7.5 L10.5,7.5 L10.5,19 L9,19 Z M14.5,7.5 L16,7.5 L16,19 L14.5,19 Z M19.5,7.5 L21,7.5 L21,19 L19.5,19 Z", WoodFil, Wood, 0.8);
                 P("M10.5,9.5 L14.5,9.5 L14.5,11.5 L10.5,11.5 Z", AccentSoft, Accent, 0.8);
                 return true;
+            case "ArchHelp":
+                AddDot(new Point(12, 12), AccentSoft, 9.5);
+                P("M12,3 A9,9 0 1 1 11.99,3 Z", null, Accent, 1.4);
+                P("M9.2,9.6 C9.2,6.2 14.8,6.2 14.8,9.6 C14.8,11.6 12,11.8 12,14.2", null, Accent, 1.8);
+                AddDot(new Point(12, 17.4), Accent, 1.3);
+                return true;
+            case "ArchNews":
+                P("M4,4 L17,4 L17,20 L6,20 A2,2 0 0 1 4,18 Z", PaperFil, EdgeDeep, 1.1);
+                P("M17,8 L20,8 L20,18 A2,2 0 0 1 18,20 L17,20", null, EdgeDeep, 1.1);
+                P("M7,7.5 L14,7.5 L14,11 L7,11 Z", AccentSoft, Accent, 0.9);
+                P("M7,14 L14,14 M7,16.8 L12,16.8", null, Ink, 1.0);
+                return true;
+            case "ArchSuggest":
+                P("M12,3 C7.5,3 5.5,6.5 5.5,9.5 C5.5,12.5 8,13.8 8.6,16 L15.4,16 C16,13.8 18.5,12.5 18.5,9.5 C18.5,6.5 16.5,3 12,3 Z", Gold, F("#FFB5964E"), 1.1);
+                P("M9,18 L15,18 M9.8,20.5 L14.2,20.5", null, EdgeDeep, 1.4);
+                P("M12,6.5 L12,11 M10,9 L14,9", null, White, 1.4);
+                return true;
+            case "ArchProblem":
+                P("M12,3 L21.5,20 L2.5,20 Z", F("#FFF0A020"), F("#FFB0700A"), 1.2);
+                P("M12,9 L12,14.5", null, Ink, 2);
+                AddDot(new Point(12, 17.2), Ink, 1.2);
+                return true;
+            case "ArchUpdate":
+                P("M12,3 A9,9 0 1 1 11.99,3 Z", F("#FF1F5E43"), Green, 1.3);
+                P("M12,6.5 L12,15 M8,11.5 L12,15.5 L16,11.5", null, White, 1.8);
+                P("M7.5,18 L16.5,18", null, White, 1.6);
+                return true;
+            case "ArchLicence":
+                AddDot(new Point(8, 12), Gold, 4.6);
+                AddDot(new Point(8, 12), PaperFil, 1.6);
+                P("M12,11 L21,11 L21,13 L19.5,13 L19.5,15.5 L17.5,15.5 L17.5,13 L12,13 Z", Gold, F("#FFB5964E"), 0.9);
+                return true;
+            case "ArchAbout":
+                AddDot(new Point(12, 12), AccentSoft, 9.5);
+                P("M12,3 A9,9 0 1 1 11.99,3 Z", null, Accent, 1.4);
+                AddDot(new Point(12, 7.6), Accent, 1.3);
+                P("M12,10.5 L12,17", null, Accent, 2);
+                return true;
             case "ArchWallBuilder":
                 // layers side by side: cladding, membrane, studs with batts, drywall
                 P("M3,4 L6,4 L6,20 L3,20 Z", F("#FFECE9E1"), Wall, 0.9);
