@@ -70,7 +70,7 @@ public sealed class StorefrontDesignerWindow : Window
             Changed();
         };
         form.Children.Add(system);
-        if (_sf.HostId != null || !_editing) Len("Width", () => _sf.Width, v => _sf.Width = v, 1);
+        if (_sf.HostId != null || _sf.Start.DistanceTo(_sf.End) <= 0.5) Len("Width", () => _sf.Width, v => _sf.Width = v, 1);
         Len("Height", () => _sf.Height, v => _sf.Height = v, 1);
         Len("Sill above the floor", () => _sf.SillHeight, v => _sf.SillHeight = v, 0);
         Len("Widest glass bay (the glass is divided into equal bays no wider)", () => _sf.MaxBayWidth, v => _sf.MaxBayWidth = v, 0.5);
@@ -126,7 +126,8 @@ public sealed class StorefrontDesignerWindow : Window
     }
 
     internal Storefront Design => _sf;
-    internal double LayoutWidth => _sf.HostId == null && _editing ? _sf.ActualWidth(_project) : _sf.Width;
+    /// <summary>A placed freestanding storefront is as long as its line; anything else (new, hosted, not yet placed) has its own width.</summary>
+    internal double LayoutWidth => _sf.HostId == null && _sf.Start.DistanceTo(_sf.End) > 0.5 ? _sf.Start.DistanceTo(_sf.End) : _sf.Width;
     internal int Selected { get => _selected; set { _selected = value; ShowDoors(); _elev.InvalidateVisual(); } }
 
     internal void Message(string? text) => _message.Text = text ?? "";
