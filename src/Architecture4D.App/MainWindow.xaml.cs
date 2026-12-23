@@ -194,7 +194,7 @@ public partial class MainWindow : Window
         "MOVE", "COPY", "ROTATE", "MIRROR", "ALIGN", "ARRAY", "SNAP",
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "IMPORTIFC", "IFCPLACE", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "ROOFEDGE", "COURTYARD", "DORMER", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
-        "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "DOORCREATOR", "WINDOWCREATOR", "CAPTURE",
+        "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "DOORCREATOR", "WINDOWCREATOR", "STOREFRONT", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -330,6 +330,7 @@ public partial class MainWindow : Window
                 case "CREATOR": new FurnitureCreatorWindow(this, _doc).ShowDialog(); break;
                 case "OPENINGCREATOR": OpenOpeningCreator(); break;
                 case "DOORCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Door); break;
+                case "STOREFRONT": RunStorefront(); break;
                 case "WINDOWCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Window); break;
                 case "CAPTURE":
                     if (_scanPoints.Count == 0) { Log("Load a scan first (CLOUD). Without one, use the door and window creator to model it by hand."); break; }
@@ -506,7 +507,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m) || IfcPlaceClick(m)) return;
+        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m) || IfcPlaceClick(m) || StorefrontClick(m)) return;
         var lvl = CurrentLevel;
         var picks = Plan.Picks;
         switch (_tool)
@@ -1435,6 +1436,7 @@ public partial class MainWindow : Window
         else TypeSelector.ItemsSource = null;
 
         if (el is Wall wallEl) ShowWallLayers(wallEl);
+        if (el is Storefront sfEl) ShowStorefront(sfEl);
         if (el is FamilyInstance opening && _doc.Project.Library.Find(opening.Family) is { Category: Category.Doors or Category.Windows } openingFam)
         {
             bool isDoor = openingFam.Category == Category.Doors;

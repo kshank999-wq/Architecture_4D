@@ -438,6 +438,28 @@ public partial class MainWindow
             Select(door.Id);
             if (!PropertiesPanel.Children.OfType<MiniModelView>().Any()) throw new InvalidOperationException("no 3D door in Properties");
         });
+        await Dialog("storefront designer (new)", () => new StorefrontDesignerWindow(this, _doc.Project, null, _ => { }));
+        await Dialog("storefront designer (pair door, transom)", () =>
+        {
+            var design = new Storefront { Width = 24, Height = 11, Horizontals = { 9 } };
+            design.AddDoor(12, 6, true, 24);
+            design.Doors[0].Pair = true;
+            return new StorefrontDesignerWindow(this, _doc.Project, design, _ => { });
+        });
+        await Step("a storefront set into the south wall, with a door; its 3D in Properties", () =>
+        {
+            Run("PLAN", none);
+            var lv1 = _doc.Project.Levels.OrderBy(l => l.Elevation).First();
+            var south = _doc.Project.Elements.OfType<Wall>().Where(x => x.LevelId == lv1.Id && x.Assembly.StartsWith("Exterior")).OrderBy(x => x.ExteriorNormal.Y).First();
+            var sf = new Storefront { LevelId = lv1.Id, HostId = south.Id, OffsetAlongHost = south.Length / 2, Width = Math.Min(14, south.Length - 2), Height = 8, Mark = "SF1" };
+            sf.AddDoor(sf.Width / 2, 3, false, sf.Width);
+            _doc.Edit("place storefront", p => p.Elements.Add(sf));
+            Select(sf.Id);
+            if (!PropertiesPanel.Children.OfType<MiniModelView>().Any()) throw new InvalidOperationException("no 3D storefront in Properties");
+            if (_doc.Geometry(sf).Quantities.GetValueOrDefault("Doors") != 1) throw new InvalidOperationException("the storefront lost its door");
+        });
+        await Step("the storefront in 3D", () => { Run("3D", none); Model3D.ZoomExtents(_doc); });
+        await Step("back to plan after the storefront", () => Run("PLAN", none), shot: false);
         await Dialog("door creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Door));
         await Dialog("window creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Window));
         await Step("A starts the selection arrow; a crossing box selects the walls it touches", () =>

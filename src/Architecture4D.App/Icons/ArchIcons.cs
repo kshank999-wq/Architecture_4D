@@ -147,6 +147,12 @@ public partial class VxIcon
                 P("M4,4 L20,4 L20,20 L4,20 Z", null, Wall, 1.1);
                 P("M8,8 L16,16 M16,8 L8,16", null, F("#FFE5484D"), 1.8);
                 return true;
+            case "ArchStorefront":
+                P("M2.5,4 L21.5,4 L21.5,20.5 L2.5,20.5 Z", IceFil, F("#FF8A9096"), 1.6);
+                P("M8.8,4 L8.8,20.5 M15.2,4 L15.2,20.5 M2.5,9 L8.8,9 M15.2,9 L21.5,9", null, F("#FF8A9096"), 1.4);
+                P("M9.6,9 L14.4,9 L14.4,20.5 L9.6,20.5 Z", null, F("#FF5F666C"), 1.1);
+                P("M10.6,14.5 L13.4,14.5", null, F("#FFC9CCCE"), 1.2);
+                return true;
             case "ArchHelp":
                 AddDot(new Point(12, 12), AccentSoft, 9.5);
                 P("M12,3 A9,9 0 1 1 11.99,3 Z", null, Accent, 1.4);

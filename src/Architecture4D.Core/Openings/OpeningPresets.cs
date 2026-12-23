@@ -114,6 +114,28 @@ public static class OpeningPresets
     private static List<List<CellFill>> Grid(params CellFill[][] rows) => rows.Select(r => r.ToList()).ToList();
     private static CellFill[] Row(CellFill f, int n) => Enumerable.Repeat(f, n).ToArray();
 
+    /// <summary>A full-glass aluminum storefront door: push bar or pull, closer, pivots or butt hinges, threshold, no casing.</summary>
+    private static OpeningAssembly StorefrontDoor(HardwareKind latch, bool pair = false) => new()
+    {
+        Kind = OpeningKind.Door, DoorOperation = pair ? DoorOperation.DoubleHinged : DoorOperation.SingleHinged,
+        Casing = false, ExteriorCasing = false, Threshold = true, Cells = Grid(Row(CellFill.Glass, 1)),
+        Hardware = new()
+        {
+            latch == HardwareKind.PushBar
+                ? new HardwareItem { Kind = HardwareKind.PushBar, Anchor = HardwareAnchor.LatchEdge, Along = "40\"", Inset = "0", Face = HardwareFace.Interior }
+                : new HardwareItem { Kind = HardwareKind.Pull, Anchor = HardwareAnchor.LatchEdge, Along = "40\"", Inset = "1 1/2\"" },
+            new HardwareItem { Kind = HardwareKind.Pull, Anchor = HardwareAnchor.LatchEdge, Along = "40\"", Inset = "1 1/2\"", Face = HardwareFace.Exterior },
+            new HardwareItem { Kind = HardwareKind.Closer, Anchor = HardwareAnchor.LeafTop, Along = "3\"", Inset = "0", Face = HardwareFace.Interior },
+            new HardwareItem { Kind = HardwareKind.Lock, Anchor = HardwareAnchor.LatchEdge, Along = "44\"", Inset = "1\"" },
+            new HardwareItem { Kind = HardwareKind.Hinge, Anchor = HardwareAnchor.HingeEdge, Along = "0", Inset = "0", Count = 3, Face = HardwareFace.Exterior },
+        },
+    };
+
+    private static Dictionary<string, string> StorefrontValues(string stile, string rail, string bottomRail, string width = "36\"", string transom = "0") => V(
+        ("Width", width), ("Height", "84\""), ("Frame Width", "2\""), ("Frame Depth", "4 1/2\""), ("Stile Width", stile), ("Rail Width", rail),
+        ("Bottom Rail Width", bottomRail), ("Leaf Thickness", "1 3/4\""), ("Transom Height", transom), ("Casing Width", "0"),
+        ("Leaf Material", "Aluminum - Clear"), ("Frame Material", "Aluminum - Clear"), ("Hardware Material", "Stainless Steel"), ("Threshold Material", "Aluminum - Clear"));
+
     private static List<HardwareItem> DoorHardware(HardwareKind latch = HardwareKind.Lever, int hinges = 3) => new()
     {
         new HardwareItem { Kind = latch, Anchor = HardwareAnchor.LatchEdge, Along = "36\"", Inset = "2 3/4\"" },
@@ -152,6 +174,25 @@ public static class OpeningPresets
         new("door-arched-entry", "Arched Entry", OpeningKind.Door, "Doors", new[] { "arched", "entry", "exterior" },
             () => new OpeningAssembly { Kind = OpeningKind.Door, Shape = OpeningShape.RoundTop, PanelStyle = PanelStyle.Raised, Threshold = true, Cells = Grid(Row(CellFill.Panel, 2), Row(CellFill.Glass, 1)), RowWeights = new() { 1, 1.4 }, Hardware = DoorHardware(HardwareKind.Handle) },
             V(("Height", "96\""))),
+
+        // ---- storefront and commercial doors: aluminum stiles, full glass, push bar or pull, closer, no casing ----
+        new("door-sf-narrow", "Storefront Narrow Stile", OpeningKind.Door, "Storefront", new[] { "storefront", "commercial", "aluminum", "glazed", "narrow" },
+            () => StorefrontDoor(HardwareKind.Pull), StorefrontValues("2 1/8\"", "2 1/4\"", "4\"")),
+        new("door-sf-medium", "Storefront Medium Stile", OpeningKind.Door, "Storefront", new[] { "storefront", "commercial", "aluminum", "glazed", "medium" },
+            () => StorefrontDoor(HardwareKind.PushBar), StorefrontValues("3 1/2\"", "3 1/2\"", "6 1/2\"")),
+        new("door-sf-wide", "Storefront Wide Stile", OpeningKind.Door, "Storefront", new[] { "storefront", "commercial", "aluminum", "glazed", "wide", "ada" },
+            () => StorefrontDoor(HardwareKind.PushBar), StorefrontValues("5\"", "5\"", "10\"")),
+        new("door-sf-pair", "Storefront Pair", OpeningKind.Door, "Storefront", new[] { "storefront", "commercial", "aluminum", "pair", "double" },
+            () => StorefrontDoor(HardwareKind.PushBar, pair: true), StorefrontValues("3 1/2\"", "3 1/2\"", "6 1/2\"", width: "72\"")),
+        new("door-sf-transom", "Storefront with Transom", OpeningKind.Door, "Storefront", new[] { "storefront", "commercial", "aluminum", "transom" },
+            () => StorefrontDoor(HardwareKind.PushBar), StorefrontValues("3 1/2\"", "3 1/2\"", "6 1/2\"", transom: "24\"")),
+        new("door-sf-pair-transom", "Storefront Pair with Transom", OpeningKind.Door, "Storefront", new[] { "storefront", "commercial", "aluminum", "pair", "transom" },
+            () => StorefrontDoor(HardwareKind.PushBar, pair: true), StorefrontValues("3 1/2\"", "3 1/2\"", "6 1/2\"", width: "72\"", transom: "24\"")),
+        new("door-hollow-metal", "Hollow Metal", OpeningKind.Door, "Storefront", new[] { "commercial", "steel", "hollow metal", "service" },
+            () => new OpeningAssembly { Kind = OpeningKind.Door, Casing = false, ExteriorCasing = false, Threshold = true,
+                Hardware = new() { new HardwareItem { Kind = HardwareKind.Lever, Along = "38\"", Inset = "2 3/4\"" }, new HardwareItem { Kind = HardwareKind.Closer, Anchor = HardwareAnchor.LeafTop, Along = "3\"", Inset = "0", Face = HardwareFace.Interior },
+                                   new HardwareItem { Kind = HardwareKind.Hinge, Anchor = HardwareAnchor.HingeEdge, Along = "0", Inset = "0", Count = 3, Face = HardwareFace.Exterior }, new HardwareItem { Kind = HardwareKind.KickPlate, Anchor = HardwareAnchor.LeafBottom, Along = "0", Inset = "0" } } },
+            V(("Frame Width", "2\""), ("Frame Depth", "5 3/4\""), ("Leaf Material", "Steel - Painted"), ("Frame Material", "Steel - Painted"))),
 
         // ---- windows ----
         new("win-fixed", "Fixed", OpeningKind.Window, "Windows", new[] { "fixed", "picture" },

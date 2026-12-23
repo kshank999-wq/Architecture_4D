@@ -8,7 +8,7 @@ namespace Architecture4D.Core.Model;
 public enum Category
 {
     Walls, Doors, Windows, Floors, Roofs, Ceilings, Columns, StructuralFraming, Stairs, Railings,
-    Rooms, Furniture, Casework, LightingFixtures, PlumbingFixtures, SpecialtyEquipment, GenericModels,
+    Rooms, Furniture, Casework, LightingFixtures, PlumbingFixtures, SpecialtyEquipment, GenericModels, Storefronts,
 }
 
 /// <summary>A line or curve drawn in plan views, already in model coordinates.</summary>
@@ -73,6 +73,7 @@ public sealed record CutPart(string Part, string Material, double Length, double
 [JsonDerivedType(typeof(Room), "room")]
 [JsonDerivedType(typeof(Cabinet), "cabinet")]
 [JsonDerivedType(typeof(ImportedElement), "imported")]
+[JsonDerivedType(typeof(Storefront), "storefront")]
 public abstract class Element
 {
     public Guid Id { get; set; } = Guid.NewGuid();

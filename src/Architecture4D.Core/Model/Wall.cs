@@ -69,6 +69,7 @@ public sealed class Wall : Element
         foreach (var (other, _) in WallJoins.JoinedAt(this, p, atStart: true)) yield return other.Id;
         foreach (var (other, _) in WallJoins.JoinedAt(this, p, atStart: false)) yield return other.Id;
         foreach (var f in p.Elements.OfType<FamilyInstance>().Where(f => f.HostId == Id)) yield return f.Id;
+        foreach (var sf in p.Elements.OfType<Storefront>().Where(x => x.HostId == Id)) yield return sf.Id;
         if (TopLevelId is { } t) yield return t;
     }
 
@@ -114,6 +115,16 @@ public sealed class Wall : Element
             if (u0 < -1e-6 || u1 > len + 1e-6) g.Warnings.Add($"{fi.Family} '{fi.Mark ?? fi.TypeName}' runs past the end of the wall");
             double hz0 = Math.Max(0, sill), hz1 = Math.Min(h, sill + oh);
             if (sill + oh > h + 1e-6) g.Warnings.Add($"{fi.Family} '{fi.Mark ?? fi.TypeName}' is taller than the wall");
+            u0 = Math.Clamp(u0, 0, len); u1 = Math.Clamp(u1, 0, len);
+            if (u1 - u0 > 1e-6 && hz1 - hz0 > 1e-6) holes.Add((u0, u1, hz0, hz1));
+        }
+        // storefronts set into the wall cut their whole frame out
+        foreach (var sf in p.Elements.OfType<Storefront>().Where(x => x.HostId == Id))
+        {
+            double u0 = sf.OffsetAlongHost - sf.Width / 2, u1 = sf.OffsetAlongHost + sf.Width / 2;
+            if (u0 < -1e-6 || u1 > len + 1e-6) g.Warnings.Add($"storefront '{sf.Mark ?? sf.Name}' runs past the end of the wall");
+            double hz0 = Math.Max(0, sf.SillHeight), hz1 = Math.Min(h, sf.SillHeight + sf.Height);
+            if (sf.SillHeight + sf.Height > h + 1e-6) g.Warnings.Add($"storefront '{sf.Mark ?? sf.Name}' is taller than the wall");
             u0 = Math.Clamp(u0, 0, len); u1 = Math.Clamp(u1, 0, len);
             if (u1 - u0 > 1e-6 && hz1 - hz0 > 1e-6) holes.Add((u0, u1, hz0, hz1));
         }

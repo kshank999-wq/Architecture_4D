@@ -170,6 +170,12 @@
                                     <TextBlock Text="Window Creator" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="STOREFRONT" ToolTip="Storefront and curtain wall: aluminum mullions, transom lines and glass; click a bay to drop in a door and the glass around it re-divides. Set it into a wall or on its own line." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchStorefront" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Storefront" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
                             <Button Style="{StaticResource RibbonIconButton}" Tag="CAPTURE" ToolTip="Capture a door or window from the scan: click its wall, then two corners on the scan" Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchCapture" Width="26" Height="26" Margin="0,2,0,4"/>

@@ -1900,6 +1900,58 @@ Section("Selecting by box and lasso; layer colours; the wall cutaway");
     Check("in each kind's colour", cut.First(c => c.Layer == 0).Color == new LayerColors().Colors[LayerKind.Stucco]);
 }
 
+Section("Storefront: mullion grid, doors that re-divide the bays, set into a wall");
+{
+    double f = 2.0 / 12;
+    var plain = Storefront.Layout(16, f, 5, Array.Empty<StorefrontDoor>());
+    Check("16' of storefront with 5' maximum bays is four equal bays", plain.Count == 4 && plain.All(b => Math.Abs(b.Width - plain[0].Width) < 1e-9) && plain.All(b => b.Door == null));
+    Near("  from mullion centre to mullion centre", plain.Sum(b => b.Width), 16 - f, 1e-9);
+    var door = new StorefrontDoor { Center = 8, Width = 3 };
+    var withDoor = Storefront.Layout(16, f, 5, new[] { door });
+    var db = withDoor.Single(b => b.Door != null);
+    Near("a 3' door takes a bay of its opening plus a mullion", db.Width, 3 + f, 1e-9);
+    Check("the glass either side is divided again, evenly", withDoor.Count == 5 && withDoor.Where(b => b.Door == null && b.U1 <= db.U0 + 1e-9).Count() == 2 && withDoor.Where(b => b.Door == null && b.U0 >= db.U1 - 1e-9).Count() == 2);
+    Check("  with no bay wider than the maximum", withDoor.Where(b => b.Door == null).All(b => b.Width <= 5 + 1e-9));
+    Check("the bays meet with no gaps", withDoor.Zip(withDoor.Skip(1)).All(x => Math.Abs(x.First.U1 - x.Second.U0) < 1e-9));
+    door.Center = 3;
+    var moved = Storefront.Layout(16, f, 5, new[] { door });
+    Check("moving the door re-lays the elevation", moved.Count(b => b.Door == null && b.U0 > moved.Single(x => x.Door != null).U1 - 1e-9) == 3, string.Join(" ", moved.Select(b => $"{b.Width:0.##}{(b.Door != null ? "D" : "")}")));
+    var warn = new List<string>();
+    Storefront.Layout(16, f, 5, new[] { new StorefrontDoor { Center = 0.5, Width = 3 } }, warn);
+    Check("a door past the end is reported", warn.Any(w => w.Contains("past the end")));
+    warn.Clear();
+    Storefront.Layout(16, f, 5, new[] { new StorefrontDoor { Center = 6, Width = 3 }, new StorefrontDoor { Center = 7, Width = 3 } }, warn);
+    Check("overlapping doors are reported", warn.Any(w => w.Contains("overlaps")));
+    var pair = Storefront.Layout(20, f, 5, new[] { new StorefrontDoor { Center = 10, Width = 6, Pair = true } });
+    Check("a pair takes one bay of 6'", Math.Abs(pair.Single(b => b.Door != null).Width - (6 + f)) < 1e-9);
+
+    var sp = Project.CreateNew("Shop");
+    var lvl = sp.Levels[0].Id;
+    var wall = new Wall { LevelId = lvl, Start = new(0, 0), End = new(30, 0), Assembly = "Generic - 8\" Concrete", Height = 12 };
+    sp.Elements.Add(wall);
+    var sfront = new Storefront { LevelId = lvl, HostId = wall.Id, OffsetAlongHost = 15, Width = 16, Height = 10, Mark = "SF1" };
+    Check("adding a door where it fits", sfront.AddDoor(8, 3, false, 16) == null && sfront.Doors.Count == 1);
+    Check("  and refusing one that overlaps", sfront.AddDoor(9, 3, false, 16) != null && sfront.Doors.Count == 1);
+    sp.Elements.Add(sfront);
+    var sdoc = new Document(sp);
+    var wg = sdoc.Geometry(wall);
+    Near("the wall gives up the storefront's opening", wg.Quantities["Opening Area"], 16 * 10, 1e-6);
+    var sfg = sdoc.Geometry(sfront);
+    Check("the storefront has frame, glass and door hardware", sfg.Meshes.ContainsKey("Aluminum - Clear") && sfg.Meshes.ContainsKey("Glass") && sfg.Meshes.ContainsKey("Stainless Steel"));
+    Check("its quantities: bays, a door, glass and mullion", sfg.Quantities["Bays"] == 5 && sfg.Quantities["Doors"] == 1 && sfg.Quantities["Glass Area"] > 100 && sfg.Quantities["Mullion (LF)"] > 50);
+    Check("in plan: mullions cut, glass lines and the door swing", sfg.Plan.Any(c => c.Style == PlanStyle.Cut) && sfg.Plan.Any(c => c.Style == PlanStyle.Swing));
+    Check("the transom line follows the door head", sfront.GlassHorizontals(Storefront.Layout(16, f, 5, sfront.Doors)).Any(h => Math.Abs(h - (7 + f / 2)) < 1e-9));
+    var free = new Storefront { LevelId = lvl, Start = new(0, 20), End = new(12, 20) };
+    sp.Elements.Add(free);
+    Check("a freestanding storefront runs its line", Math.Abs(new Document(sp).Geometry(free).Quantities["Width"] - 12) < 1e-9);
+    var back = Project.FromJson(sp.ToJson());
+    var rsf = back.Find<Storefront>(sfront.Id)!;
+    Check("a storefront and its doors are saved", rsf.Doors.Count == 1 && rsf.HostId == wall.Id && Math.Abs(rsf.Doors[0].Center - 8) < 1e-9);
+    Check("storefront doors are in the Door Creator", Architecture4D.Core.Openings.OpeningPresets.Search("storefront", Architecture4D.Core.Openings.OpeningKind.Door).Count() >= 6);
+    var sfDoor = Architecture4D.Core.Openings.OpeningCreator.FromPreset("door-sf-medium", "SF Door");
+    Check("  and build without errors", sfDoor.Evaluate().Diagnostics.All(d => d.Severity != Architecture4D.Core.Openings.Severity.Error), string.Join("; ", sfDoor.Evaluate().Diagnostics.Select(d => d.Message)));
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far
