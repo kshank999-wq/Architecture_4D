@@ -22,6 +22,21 @@ public sealed class RenderSettings
     public SunSettings? Sun { get; set; }
     /// <summary>"Cycles" (path traced, photoreal) or "Eevee" (fast preview).</summary>
     public string Engine { get; set; } = "Cycles";
+    /// <summary>An HDRI environment (<see cref="RenderAssets.Skies"/>) instead of the physical sky: its image file on disk.</summary>
+    public string? SkyImage { get; set; }
+    /// <summary>What the HDRI is: night adds a moon light; interiors get more light bounces.</summary>
+    public SkyKind SkyKind { get; set; } = SkyKind.Sunny;
+    public double SkyStrength { get; set; } = 1;
+    /// <summary>Turns the HDRI about the vertical, degrees, to put its light and horizon where they look best.</summary>
+    public double SkyRotation { get; set; }
+    /// <summary>With an HDRI, add the site's sun as well (crisp shadows from the real sun position).</summary>
+    public bool SiteSun { get; set; } = true;
+    /// <summary>Light bounces (more for interiors, where light reaches mostly by bouncing); 0 lets the sky kind decide.</summary>
+    public int Bounces { get; set; }
+    /// <summary>Outdoors, stand the building on a lawn that runs to the horizon.</summary>
+    public bool Ground { get; set; } = true;
+    /// <summary>Photographed textures to put on materials, by material name (<see cref="RenderAssets.Textures"/>).</summary>
+    public Dictionary<string, TextureMaps> Textures { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(30);
 }
 
@@ -116,6 +131,14 @@ public sealed class BlenderCyclesEngine : IRenderEngine
         return new RenderResult(ok, ok ? outputPng : null, log.ToString(), sw.Elapsed);
     }
 
+    /// <summary>The texture table as a Python dict: material name to (colour, roughness, normal, tile feet).</summary>
+    public static string TextureTable(IReadOnlyDictionary<string, TextureMaps> textures)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        string Q(string? x) => x == null ? "None" : "r'" + x.Replace("'", "") + "'";
+        return string.Join(", ", textures.Select(t => $"{Q(t.Key)}: ({Q(t.Value.Color)}, {Q(t.Value.Roughness)}, {Q(t.Value.Normal)}, {t.Value.TileFeet.ToString("0.####", ci)}, {(t.Value.Tint ? "True" : "False")})"));
+    }
+
     /// <summary>The Blender Python that builds and renders the scene. Public so it can be inspected and tested.</summary>
     public static string Script(string glbPath, string outputPng, RenderSettings s, Vec3? sunDirection)
     {
@@ -143,10 +166,29 @@ public sealed class BlenderCyclesEngine : IRenderEngine
             cam = next((c for c in cams if CAMERA and c.name.startswith(CAMERA)), cams[0])
             scene.camera = cam
 
-            # sky and sun
+            # sky and sun: an HDRI environment, or the physical sky
             world = bpy.data.worlds.new('A4D Sky'); scene.world = world; world.use_nodes = True
             nt = world.node_tree; bg = nt.nodes['Background']
-            if {{(s.Sky ? "True" : "False")}}:
+            HDRI = {{(s.SkyImage == null ? "None" : Q(s.SkyImage))}}
+            SKYKIND = '{{s.SkyKind}}'
+            if HDRI is not None:
+                env = nt.nodes.new('ShaderNodeTexEnvironment')
+                env.image = bpy.data.images.load(HDRI)
+                tcw = nt.nodes.new('ShaderNodeTexCoord'); mpw = nt.nodes.new('ShaderNodeMapping')
+                mpw.inputs['Rotation'].default_value = (0, 0, math.radians({{s.SkyRotation.ToString("0.###", ci)}}))
+                nt.links.new(tcw.outputs['Generated'], mpw.inputs['Vector'])
+                nt.links.new(mpw.outputs['Vector'], env.inputs['Vector'])
+                nt.links.new(env.outputs['Color'], bg.inputs['Color'])
+                bg.inputs['Strength'].default_value = {{s.SkyStrength.ToString("0.###", ci)}}
+                if SKYKIND == 'Night':
+                    # a moon: a dim, cool, sharp light high in the sky
+                    moon = bpy.data.objects.new('A4D Moon', bpy.data.lights.new('A4D Moon', 'SUN'))
+                    moon.data.energy = 0.12; moon.data.color = (0.72, 0.8, 1.0); moon.data.angle = math.radians(0.52)
+                    moon.rotation_euler = (math.radians(50), 0, math.radians(35))
+                    scene.collection.objects.link(moon)
+                if not {{(s.SiteSun ? "True" : "False")}} or SKYKIND in ('Night', 'Interior', 'Overcast'):
+                    SUN = None
+            elif {{(s.Sky ? "True" : "False")}}:
                 sky = nt.nodes.new('ShaderNodeTexSky')
                 try: sky.sky_type = 'NISHITA'
                 except Exception: pass
@@ -157,10 +199,10 @@ public sealed class BlenderCyclesEngine : IRenderEngine
             if SUN is not None:
                 d = mathutils.Vector(SUN).normalized()
                 sun = bpy.data.objects.new('A4D Sun', bpy.data.lights.new('A4D Sun', 'SUN'))
-                sun.data.energy = 4.0; sun.data.angle = math.radians(0.53)
+                sun.data.energy = 3.0 if HDRI is not None else 4.0; sun.data.angle = math.radians(0.53)
                 sun.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
                 scene.collection.objects.link(sun)
-                if {{(s.Sky ? "True" : "False")}}:
+                if HDRI is None and {{(s.Sky ? "True" : "False")}}:
                     try:
                         sky.sun_direction = -d
                     except Exception: pass
@@ -188,11 +230,71 @@ public sealed class BlenderCyclesEngine : IRenderEngine
                 except Exception: pass
             scene.view_settings.exposure = {{s.Exposure.ToString("0.###", ci)}}
             cam.data.sensor_fit = 'HORIZONTAL'
+
+            # light bounces: interiors are lit mostly by light bouncing round the room
+            BOUNCES = {{(s.Bounces > 0 ? s.Bounces : s.SkyKind == SkyKind.Interior ? 16 : 8)}}
+            if r.engine == 'CYCLES':
+                c = scene.cycles
+                c.max_bounces = BOUNCES; c.diffuse_bounces = max(2, BOUNCES // 2); c.glossy_bounces = max(2, BOUNCES // 2)
+                c.transmission_bounces = BOUNCES; c.transparent_max_bounces = BOUNCES
+                c.caustics_reflective = False; c.caustics_refractive = False
+
+            # ground: a pure sky has nothing below the horizon, so outdoors the building stands on a lawn
+            if {{(s.Ground ? "True" : "False")}} and SKYKIND != 'Interior':
+                pts = [o.matrix_world @ mathutils.Vector(c) for o in scene.objects if o.type == 'MESH' for c in o.bound_box]
+                if pts:
+                    lo = mathutils.Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+                    hi = mathutils.Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+                    size = max(hi.x - lo.x, hi.y - lo.y) * 14 + 300
+                    bpy.ops.mesh.primitive_plane_add(size=size, location=((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z - 0.02))
+                    ground = bpy.context.active_object; ground.name = 'A4D Ground'
+                    for loop in ground.data.uv_layers.active.data: loop.uv = loop.uv * size   # UVs in feet, like the model's
+                    gm = bpy.data.materials.new('Grass'); gm.use_nodes = True
+                    gb = next(n for n in gm.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+                    gb.inputs['Base Color'].default_value = (0.20, 0.30, 0.12, 1); gb.inputs['Roughness'].default_value = 1.0
+                    ground.data.materials.append(gm)
+
+            # photographed textures on the materials that have them; UVs are in feet, so a tile is its real size
+            TEX = {{{TextureTable(s.Textures)}}}
+            for mat in bpy.data.materials:
+                t = TEX.get(mat.name.split('.')[0])
+                if not t or not mat.use_nodes: continue
+                nodes = mat.node_tree.nodes; links = mat.node_tree.links
+                bsdf = next((n for n in nodes if n.type == 'BSDF_PRINCIPLED'), None)
+                if bsdf is None: continue
+                diff, rough, nor, tile, tint = t
+                own = tuple(bsdf.inputs['Base Color'].default_value)
+                tc = nodes.new('ShaderNodeTexCoord'); mp = nodes.new('ShaderNodeMapping')
+                mp.inputs['Scale'].default_value = (1.0 / tile, 1.0 / tile, 1.0)
+                links.new(tc.outputs['UV'], mp.inputs['Vector'])
+                def image(path, data):
+                    n = nodes.new('ShaderNodeTexImage'); n.image = bpy.data.images.load(path, check_existing=True)
+                    if data: n.image.colorspace_settings.name = 'Non-Color'
+                    links.new(mp.outputs['Vector'], n.inputs['Vector'])
+                    return n
+                col = image(diff, False)
+                if tint:
+                    # painted: the material's colour, shaded by the photograph's grain
+                    bw = nodes.new('ShaderNodeRGBToBW'); links.new(col.outputs['Color'], bw.inputs['Color'])
+                    mr = nodes.new('ShaderNodeMapRange'); mr.inputs['To Min'].default_value = 0.7; mr.inputs['To Max'].default_value = 1.15
+                    links.new(bw.outputs['Val'], mr.inputs['Value'])
+                    mix = nodes.new('ShaderNodeMixRGB'); mix.blend_type = 'MULTIPLY'; mix.inputs['Fac'].default_value = 1.0
+                    mix.inputs['Color1'].default_value = own
+                    links.new(mr.outputs['Result'], mix.inputs['Color2'])
+                    links.new(mix.outputs['Color'], bsdf.inputs['Base Color'])
+                else:
+                    links.new(col.outputs['Color'], bsdf.inputs['Base Color'])
+                if rough: links.new(image(rough, True).outputs['Color'], bsdf.inputs['Roughness'])
+                if nor:
+                    nm = nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = 0.8
+                    links.new(image(nor, True).outputs['Color'], nm.inputs['Color'])
+                    links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
             bpy.ops.render.render(write_still=True)
             print('A4D: wrote', OUT)
             """;
     }
 }
+
 
 /// <summary>
 /// Solar position (NOAA's simplified algorithm, about ±0.5° for 1950–2050) for sunlight and

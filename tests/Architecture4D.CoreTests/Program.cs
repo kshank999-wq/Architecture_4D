@@ -1952,6 +1952,34 @@ Section("Storefront: mullion grid, doors that re-divide the bays, set into a wal
     Check("  and build without errors", sfDoor.Evaluate().Diagnostics.All(d => d.Severity != Architecture4D.Core.Openings.Severity.Error), string.Join("; ", sfDoor.Evaluate().Diagnostics.Select(d => d.Message)));
 }
 
+Section("Rendering: HDRI skies, textures, night, interiors");
+{
+    Check("sky ids are unique, and every kind of light is there", RenderAssets.Skies.Select(x => x.Id).Distinct().Count() == RenderAssets.Skies.Count &&
+          Enum.GetValues<SkyKind>().All(k => RenderAssets.Skies.Any(x => x.Kind == k)));
+    Check("sky files come from Poly Haven at 2k", RenderAssets.HdriUrl("kloofendal_48d_partly_cloudy_puresky") == "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_puresky_2k.hdr");
+    Check("a texture's maps", RenderAssets.TextureUrl("red_brick", "nor_gl").EndsWith("/2k/red_brick/red_brick_nor_gl_2k.jpg"));
+    Check("brick, stucco, siding and lawn have textures", new[] { "Brick - Red", "Stucco - White", "Siding - Fiber Cement", "Grass", "Wood - White Oak Floor", "Roofing - Asphalt Shingle" }.All(m => RenderAssets.TextureFor(m) != null));
+    Check("painted surfaces keep their own colour", RenderAssets.TextureFor("Siding - Fiber Cement")!.Tint && !RenderAssets.TextureFor("Brick - Red")!.Tint);
+    Near("bricks tile at their photographed size", RenderAssets.TextureFor("Brick - Red")!.TileFeet, 1.4 / 0.3048, 1e-9);
+    Check("every material named in the library is a real material", RenderAssets.Textures.SelectMany(t => t.Materials).Where(m => m is not ("Gravel" or "Asphalt")).All(m => StandardMaterials.All().Any(x => x.Name == m)),
+          string.Join(", ", RenderAssets.Textures.SelectMany(t => t.Materials).Where(m => !StandardMaterials.All().Any(x => x.Name == m))));
+
+    var day = new RenderSettings { SkyImage = "/assets/day.hdr", SkyKind = SkyKind.Sunny, SkyRotation = 90, SkyStrength = 1.2 };
+    day.Textures["Brick - Red"] = new TextureMaps("/t/brick_diff.jpg", "/t/brick_rough.jpg", "/t/brick_nor.jpg", 4.59);
+    day.Textures["Siding - Fiber Cement"] = new TextureMaps("/t/s_diff.jpg", null, null, 5.15, Tint: true);
+    string py = BlenderCyclesEngine.Script("/s.glb", "/o.png", day, new Vec3(0.3, 0.3, -0.9));
+    Check("an HDRI sky lights the scene, turned and scaled", py.Contains("ShaderNodeTexEnvironment") && py.Contains("HDRI = r'/assets/day.hdr'") && py.Contains("math.radians(90)") && py.Contains("default_value = 1.2"));
+    Check("the site's sun goes in with a sunny sky", py.Contains("SUN = (0.3, 0.3, -0.9)") && py.Contains("SKYKIND = 'Sunny'"));
+    Check("textures go on by material name, tinted where painted", py.Contains("'Brick - Red': (r'/t/brick_diff.jpg', r'/t/brick_rough.jpg', r'/t/brick_nor.jpg', 4.59, False)") && py.Contains("'Siding - Fiber Cement': (r'/t/s_diff.jpg', None, None, 5.15, True)"));
+    Check("outdoors there is a ground to stand on", py.Contains("A4D Ground"));
+    var night = new RenderSettings { SkyImage = "/n.hdr", SkyKind = SkyKind.Night };
+    string npy = BlenderCyclesEngine.Script("/s.glb", "/o.png", night, null);
+    Check("night adds a moon", npy.Contains("SKYKIND = 'Night'") && npy.Contains("A4D Moon"));
+    var room = new RenderSettings { SkyImage = "/r.hdr", SkyKind = SkyKind.Interior };
+    Check("interiors bounce light more", BlenderCyclesEngine.Script("/s.glb", "/o.png", room, null).Contains("BOUNCES = 16") && npy.Contains("BOUNCES = 8"));
+    Check("no HDRI keeps the physical sky", BlenderCyclesEngine.Script("/s.glb", "/o.png", new RenderSettings(), null).Contains("HDRI = None"));
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

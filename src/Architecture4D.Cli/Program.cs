@@ -25,6 +25,9 @@ const string Usage = """
       a4d clash <project.a4d> [out.csv] [--save]   clash check against itself and its linked civil drawings;
                                                    --save records the issues in the project
       a4d render <project.a4d> <out.png> [--samples N] [--size WxH] [--camera NAME] [--blender PATH]
+                 [--sky ID] [--sky-rotate DEG] [--exposure STOPS] [--textures]
+                                                   photoreal render; --sky picks an HDRI from the library,
+                                                   --textures puts photographed textures on the materials
       a4d fit-wall <cloud.las|.xyz> x1,y1,z1 x2,y2,z2 x3,y3,z3   propose an as-built wall from three picks
       a4d wall-section <project.a4d | preset N> <out.svg> [assembly] [--profile]
                                                    draw a wall assembly's section (or profile) as SVG
@@ -215,6 +218,20 @@ try
                     case "--size": var wh = args[++i].Split('x'); s.Width = int.Parse(wh[0]); s.Height = int.Parse(wh[1]); break;
                     case "--camera": s.Camera = args[++i]; break;
                     case "--blender": blender = args[++i]; break;
+                    case "--sky":
+                    {
+                        var sky = RenderAssets.Sky(args[++i]) ?? throw new ArgumentException("skies: " + string.Join(", ", RenderAssets.Skies.Select(x => x.Id)));
+                        s.SkyImage = await RenderAssets.EnsureSkyAsync(sky.Id);
+                        s.SkyKind = sky.Kind; s.SkyStrength = sky.Strength; s.SiteSun = sky.KeepSun;
+                        break;
+                    }
+                    case "--sky-rotate": s.SkyRotation = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
+                    case "--exposure": s.Exposure = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
+                    case "--textures":
+                        foreach (var m in Scene.From(doc).Objects.SelectMany(o => o.Meshes.Keys).Distinct())
+                            if (RenderAssets.TextureFor(m) is { } t) s.Textures[m] = await RenderAssets.EnsureTextureAsync(t);
+                        if (RenderAssets.TextureFor("Grass") is { } lawn) s.Textures["Grass"] = await RenderAssets.EnsureTextureAsync(lawn);   // the ground
+                        break;
                     default: throw new ArgumentException($"unknown option {args[i]}");
                 }
             var engine = new BlenderCyclesEngine(blender);

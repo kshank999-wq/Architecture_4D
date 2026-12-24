@@ -25,6 +25,15 @@ public sealed class RenderWindow : Window
     private readonly ComboBox _camera = new();
     private readonly TextBox _lat = new(), _lon = new(), _date = new(), _time = new(), _utc = new();
     private readonly TextBox _blender = new();
+    private readonly ComboBox _sky = new();
+    private readonly Slider _strength = new() { Minimum = 0.1, Maximum = 4, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = true };
+    private readonly Slider _rotation = new() { Minimum = 0, Maximum = 360, Value = 0, TickFrequency = 5, IsSnapToTickEnabled = true };
+    private readonly Slider _exposure = new() { Minimum = -3, Maximum = 3, Value = 0, TickFrequency = 0.25, IsSnapToTickEnabled = true };
+    private readonly CheckBox _siteSun = new() { Content = "Add the site's sun (crisp shadows from the real sun position)", IsChecked = true };
+    private readonly CheckBox _textures = new() { Content = "Realistic textures (brick, stucco, siding, wood, tile, stone, roofing, lawn)", IsChecked = true };
+    private readonly CheckBox _ground = new() { Content = "Ground: a lawn to the horizon", IsChecked = true };
+    private readonly ComboBox _quality = new() { ItemsSource = new[] { "Draft (fast)", "Good", "High", "Final (slow)" }, SelectedIndex = 1 };
+    private readonly TextBlock _skyNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock _sunInfo = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly Image _image = new() { Stretch = Stretch.Uniform };
@@ -59,7 +68,23 @@ public sealed class RenderWindow : Window
         }
         Field("Camera", _camera);
         Field("Width × height (pixels)", Pair(_w, _h));
+        Field("Quality", _quality);
         Field("Samples (more is cleaner and slower)", _samples);
+        form.Children.Add(new TextBlock { Text = "Sky and light", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
+        var skies = new List<string> { "Physical sky (from the sun position)" };
+        skies.AddRange(RenderAssets.Skies.Select(x => $"{KindLabel(x.Kind)} — {x.Name}"));
+        _sky.ItemsSource = skies;
+        _sky.SelectedIndex = 1;
+        Field("Environment (HDRI photographed skies and rooms)", _sky);
+        _skyNote.Foreground = (Brush)owner.FindResource("TextSubtleBrush");
+        form.Children.Add(_skyNote);
+        Field("Sky brightness", _strength);
+        Field("Turn the sky (degrees)", _rotation);
+        Field("Exposure (stops)", _exposure);
+        form.Children.Add(_siteSun);
+        form.Children.Add(_textures);
+        form.Children.Add(_ground);
+        form.Children.Add(new TextBlock { Text = "Skies and textures: " + RenderAssets.Source + ", downloaded once on first use.", TextWrapping = TextWrapping.Wrap, FontSize = 10.5, Foreground = (Brush)owner.FindResource("TextSubtleBrush"), Margin = new Thickness(0, 4, 0, 0) });
         form.Children.Add(new TextBlock { Text = "Sun", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
         Field("Latitude, longitude (degrees)", Pair(_lat, _lon));
         Field("Date (yyyy-mm-dd), time (hh:mm)", Pair(_date, _time));
@@ -80,6 +105,10 @@ public sealed class RenderWindow : Window
         form.Children.Add(_status);
 
         foreach (var tb in new[] { _lat, _lon, _date, _time, _utc }) tb.TextChanged += (_, _) => UpdateSun();
+        foreach (var cb in new[] { _siteSun, _textures, _ground }) cb.Foreground = Foreground;
+        _sky.SelectionChanged += (_, _) => ShowSky();
+        _quality.SelectionChanged += (_, _) => _samples.Text = _quality.SelectedIndex switch { 0 => "32", 2 => "256", 3 => "1024", _ => "128" };
+        ShowSky();
         _go.Click += async (_, _) => await RenderAsync();
         gltf.Click += (_, _) =>
         {
@@ -136,12 +165,42 @@ public sealed class RenderWindow : Window
         if (engine.Unavailable is { } why) { _status.Text = why; return; }
         if (!int.TryParse(_w.Text, out var w) || !int.TryParse(_h.Text, out var h) || !int.TryParse(_samples.Text, out var n) || w < 16 || h < 16 || n < 1)
         { _status.Text = "Check the size and samples."; return; }
-        var settings = new RenderSettings { Width = w, Height = h, Samples = n, Camera = _camera.SelectedItem as string, Sun = ReadSun() };
+        var settings = new RenderSettings
+        {
+            Width = w, Height = h, Samples = n, Camera = _camera.SelectedItem as string, Sun = ReadSun(),
+            Exposure = _exposure.Value, Ground = _ground.IsChecked == true, SiteSun = _siteSun.IsChecked == true,
+        };
+        _cts = new CancellationTokenSource();
+        _go.Content = "Cancel";
+        try
+        {
+            if (Sky is { } sky)
+            {
+                _status.Text = $"Getting the sky “{sky.Name}”… (once; it is kept for next time)";
+                settings.SkyImage = await RenderAssets.EnsureSkyAsync(sky.Id, _cts.Token);
+                settings.SkyKind = sky.Kind; settings.SkyStrength = _strength.Value; settings.SkyRotation = _rotation.Value;
+            }
+            if (_textures.IsChecked == true)
+            {
+                var wanted = Scene.From(_doc).Objects.SelectMany(o => o.Meshes.Keys).Distinct().Append("Grass")
+                    .Select(m => (m, t: RenderAssets.TextureFor(m))).Where(x => x.t != null).ToList();
+                int i = 0;
+                foreach (var (m, t) in wanted)
+                {
+                    _status.Text = $"Getting textures… {++i} of {wanted.Count} ({t!.Name})";
+                    settings.Textures[m] = await RenderAssets.EnsureTextureAsync(t, _cts.Token);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or IOException or TaskCanceledException)
+        {
+            _status.Text = _cts.IsCancellationRequested ? "Cancelled." : $"Couldn't download the sky or textures ({ex.Message}). Rendering with the physical sky and plain materials.";
+            settings.SkyImage = null; settings.Textures.Clear();
+            if (_cts.IsCancellationRequested) { _cts.Dispose(); _cts = null; _go.Content = "Render"; return; }
+        }
         string dir = Path.Combine(Path.GetTempPath(), "Architecture4D", "renders");
         Directory.CreateDirectory(dir);
         string output = Path.Combine(dir, $"{_doc.Project.Name}-{DateTime.Now:yyyyMMdd-HHmmss}.png");
-        _cts = new CancellationTokenSource();
-        _go.Content = "Cancel";
         _status.Text = "Rendering with Blender Cycles…";
         _main.Status("Rendering…");
         try
@@ -168,6 +227,26 @@ public sealed class RenderWindow : Window
             _go.Content = "Render";
             _main.Status("Ready");
         }
+    }
+
+    private HdriAsset? Sky => _sky.SelectedIndex > 0 ? RenderAssets.Skies[_sky.SelectedIndex - 1] : null;
+
+    private static string KindLabel(SkyKind k) => k switch
+    {
+        SkyKind.Sunny => "Sun", SkyKind.PartlyCloudy => "Partly cloudy", SkyKind.Overcast => "Overcast", SkyKind.Sunset => "Sunset / dawn",
+        SkyKind.Night => "Night", SkyKind.City => "City", _ => "Interior",
+    };
+
+    /// <summary>Sensible settings for the chosen sky: night darker with a moon, interiors brighter with more bounces.</summary>
+    private void ShowSky()
+    {
+        var sky = Sky;
+        _skyNote.Text = sky == null ? "A sky computed from the sun's position for the site, date and time." : sky.Note;
+        _strength.IsEnabled = _rotation.IsEnabled = sky != null;
+        _siteSun.IsEnabled = sky == null || sky.KeepSun;
+        if (sky != null) { _strength.Value = sky.Strength; _siteSun.IsChecked = sky.KeepSun; }
+        _ground.IsChecked = sky?.Kind != SkyKind.Interior;
+        _exposure.Value = sky?.Kind switch { SkyKind.Night => 0.5, SkyKind.Interior => 0.5, _ => 0 };
     }
 
     /// <summary>Opens a finished image in the system viewer.</summary>
