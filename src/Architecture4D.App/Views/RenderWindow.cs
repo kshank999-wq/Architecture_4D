@@ -66,6 +66,15 @@ public sealed class RenderWindow : Window
             form.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 6, 0, 2), Foreground = (Brush)owner.FindResource("TextSubtleBrush") });
             form.Children.Add(c);
         }
+        void Slide(string label, Slider slider, Func<double, string> show)
+        {
+            var head = new TextBlock { Margin = new Thickness(0, 6, 0, 2), Foreground = (Brush)owner.FindResource("TextSubtleBrush") };
+            void Update() => head.Text = $"{label}: {show(slider.Value)}";
+            slider.ValueChanged += (_, _) => Update();
+            Update();
+            form.Children.Add(head);
+            form.Children.Add(slider);
+        }
         Field("Camera", _camera);
         Field("Width × height (pixels)", Pair(_w, _h));
         Field("Quality", _quality);
@@ -78,9 +87,9 @@ public sealed class RenderWindow : Window
         Field("Environment (HDRI photographed skies and rooms)", _sky);
         _skyNote.Foreground = (Brush)owner.FindResource("TextSubtleBrush");
         form.Children.Add(_skyNote);
-        Field("Sky brightness", _strength);
-        Field("Turn the sky (degrees)", _rotation);
-        Field("Exposure (stops)", _exposure);
+        Slide("Sky brightness", _strength, v => $"{v:0.0}×");
+        Slide("Turn the sky", _rotation, v => $"{v:0}°");
+        Slide("Exposure", _exposure, v => $"{v:+0.##;-0.##;0} stops");
         form.Children.Add(_siteSun);
         form.Children.Add(_textures);
         form.Children.Add(_ground);
@@ -105,7 +114,12 @@ public sealed class RenderWindow : Window
         form.Children.Add(_status);
 
         foreach (var tb in new[] { _lat, _lon, _date, _time, _utc }) tb.TextChanged += (_, _) => UpdateSun();
-        foreach (var cb in new[] { _siteSun, _textures, _ground }) cb.Foreground = Foreground;
+        foreach (var cb in new[] { _siteSun, _textures, _ground })
+        {
+            cb.Foreground = Foreground;
+            cb.Content = new TextBlock { Text = (string)cb.Content, TextWrapping = TextWrapping.Wrap };
+            cb.Margin = new Thickness(0, 3, 0, 0);
+        }
         _sky.SelectionChanged += (_, _) => ShowSky();
         _quality.SelectionChanged += (_, _) => _samples.Text = _quality.SelectedIndex switch { 0 => "32", 2 => "256", 3 => "1024", _ => "128" };
         ShowSky();
