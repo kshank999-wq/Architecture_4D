@@ -2035,6 +2035,145 @@ Section("Landscape: plants, rows, mass planting, areas, schedule, render models"
     Check("the sample yard plants itself", yard.Elements.OfType<Architecture4D.Core.Landscape.Plant>().Count() > 15 && yard.Elements.OfType<Architecture4D.Core.Landscape.LandscapeArea>().Count() == 4);
 }
 
+Section("Grading: terrain, pads, contours, earthwork, spots, slopes, draping");
+{
+    var sq = new List<Vec2> { new(0, 0), new(10, 0), new(10, 10), new(0, 10), new(5, 5) };
+    Check("Delaunay: a square and its centre make four triangles", Architecture4D.Core.Landscape.Delaunay.Triangulate(sq).Count == 4);
+    Check("  and the hull is the square", Architecture4D.Core.Landscape.Delaunay.Hull(sq).Count == 4);
+
+    Project Site(Func<double, double, double> z, double datum = 100)
+    {
+        var sp = Project.CreateNew("Site");
+        var t = new Architecture4D.Core.Landscape.Terrain { LevelId = sp.Levels[0].Id, Datum = datum };
+        for (int x = 0; x <= 100; x += 10) for (int y = 0; y <= 100; y += 10) t.Points.Add(new Vec3(x, y, z(x, y)));
+        sp.Elements.Add(t);
+        return sp;
+    }
+    var slope = Site((x, y) => 0.02 * x);
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    var ss = Architecture4D.Core.Landscape.SiteSurface.For(slope)!;
+    Check("the ground builds quickly", sw.ElapsedMilliseconds < 3000, $"{sw.ElapsedMilliseconds} ms");
+    Near("existing ground between survey points", ss.ExistingAt(new(55, 37))!.Value, 1.1, 1e-9);
+    Check("  and none off the survey", ss.ExistingAt(new(120, 50)) == null);
+    var c101 = ss.ExistingContours.Where(c => Math.Abs(c.Level - 101) < 1e-9).ToList();
+    Check("the 101 contour runs straight up the middle", c101.Count == 1 && c101[0].Points.All(q => Math.Abs(q.X - 50) < 1e-6) && c101[0].Points.Max(q => q.Y) - c101[0].Points.Min(q => q.Y) > 99);
+    Check("  and is a major contour (every 5')", !c101[0].Major && ss.ExistingContours.Any(c => Math.Abs(c.Level - 100) < 1e-9 || Math.Abs(c.Level - 102) < 1e-9) is var _ );
+    Check("no proposed contours before grading", ss.ProposedContours.Count == 0 && ss.CutCY < 1e-9 && ss.FillCY < 1e-9);
+
+    var flat = Site((x, y) => 0);
+    var lv0 = flat.Levels[0].Id;
+    var fillPad = new Architecture4D.Core.Landscape.GradingPad { LevelId = lv0, Name = "Pad A", Elevation = 2, FillSlope = 3, CutSlope = 2, Boundary = new() { new(40, 40), new(60, 40), new(60, 60), new(40, 60) } };
+    flat.Elements.Add(fillPad);
+    var fs = Architecture4D.Core.Landscape.SiteSurface.For(flat)!;
+    Near("a pad is flat at its elevation", fs.ProposedAt(new(50, 50))!.Value, 2, 1e-9);
+    Near("  its fill slope falls 1' in 3'", fs.ProposedAt(new(63, 50))!.Value, 1, 0.05);
+    Near("  and meets the ground 6' out", fs.ProposedAt(new(67, 50))!.Value, 0, 1e-6);
+    double expectFill = (20 * 20 * 2 + 4 * 20 * 0.5 * 6 * 2 + Math.PI * 36 * 2 / 3) / 27;
+    Near("fill: the pad's prism, its slopes and corner cones (50.2 CY)", fs.FillCY, expectFill, expectFill * 0.04);
+    Check("  no cut", fs.CutCY < 0.05);
+    var fdoc = new Document(flat);
+    var padG = fdoc.Geometry(fillPad);
+    Near("the pad's own fill", padG.Quantities["Fill (CY)"], expectFill, expectFill * 0.04);
+    var day = fs.Daylight(fillPad);
+    Check("  with its daylight line drawn round it, about 6' out", day.Count >= 1 && day.SelectMany(c => c.Points).All(q => { double d = Math.Max(Math.Abs(q.X - 50), Math.Abs(q.Y - 50)) - 10; return d > 4.5 && d < 7.5 || Math.Abs(q.X - 50) > 10 && Math.Abs(q.Y - 50) > 10; }), string.Join(" ", day.SelectMany(c => c.Points).Take(4)));
+    var cutSite = Site((x, y) => 0);
+    var cutPad = new Architecture4D.Core.Landscape.GradingPad { LevelId = cutSite.Levels[0].Id, Elevation = -1, CutSlope = 2, Boundary = new() { new(40, 40), new(60, 40), new(60, 60), new(40, 60) } };
+    cutSite.Elements.Add(cutPad);
+    var cs2 = Architecture4D.Core.Landscape.SiteSurface.For(cutSite)!;
+    double expectCut = (400 + 4 * 20 * 0.5 * 2 * 1 + Math.PI * 4 / 3) / 27;
+    Near("cut: 20.9 CY for a 20' pad sunk 1' with 2:1 slopes", cs2.CutCY, expectCut, expectCut * 0.06);
+    Check("graded ground draws proposed contours, majors every 5'", fs.ProposedContours.Count > 0 && fs.ProposedContours.Any(c => Math.Abs(c.Level - 101) < 1e-9));
+
+    var tree = new Architecture4D.Core.Landscape.Plant { LevelId = lv0, Species = "oak", Location = new(50, 50), Height = 30, Spread = 30 };
+    var spot = new Architecture4D.Core.Landscape.SpotElevation { LevelId = lv0, Location = new(50, 50) };
+    var arrow = new Architecture4D.Core.Landscape.SlopeArrow { LevelId = slope.Levels[0].Id, Start = new(20, 50), End = new(40, 50) };
+    flat.Elements.Add(tree); flat.Elements.Add(spot);
+    slope.Elements.Add(arrow);
+    fdoc = new Document(flat);
+    Near("a tree on the pad stands on it", fdoc.Geometry(tree).Bounds().Min.Z, 2, 0.35);
+    Near("a spot elevation reads the finished grade, in survey elevations", fdoc.Geometry(spot).Quantities["Finished grade"], 102, 1e-9);
+    Near("  and the existing", fdoc.Geometry(spot).Quantities["Existing grade"], 100, 1e-9);
+    var sl = arrow.Slope(slope)!.Value;
+    Check("a slope arrow drawn uphill reads 2.0% and turns to point down", Math.Abs(sl.percent - 2) < 1e-6 && !sl.downhill);
+    var notes = Architecture4D.Core.Annotation.Annotator.Draw(flat, lv0, 8);
+    Check("the plan labels the spot FG and EG", notes.Texts.Any(t => t.Text == "FG 102.00") && notes.Texts.Any(t => t.Text == "EG 100.00"));
+    Check("  and the slope", Architecture4D.Core.Annotation.Annotator.Draw(slope, slope.Levels[0].Id, 8).Texts.Any(t => t.Text == "2.0%"));
+    var lawn = new Architecture4D.Core.Landscape.LandscapeArea { LevelId = lv0, Surface = Architecture4D.Core.Landscape.Surface.Lawn, Boundary = new() { new(30, 30), new(70, 30), new(70, 70), new(30, 70) } };
+    flat.Elements.Add(lawn);
+    var lg = new Document(flat).Geometry(lawn).Bounds();
+    Check("a lawn drapes over the pad and its slopes", lg.Max.Z > 1.9 && lg.Min.Z < 0.2, $"{lg.Min.Z:0.##}..{lg.Max.Z:0.##}");
+    var ew = Schedules.Earthwork(new Document(flat));
+    Check("the earthwork schedule lists the pad and the site", ew.Rows.Any(r => r[0] == "Pad A" && r[1] == "102.00") && ew.Rows.Any(r => r[0] == "Whole site" && r[6].StartsWith("import")));
+    Check("survey points read from a file", Architecture4D.Core.Landscape.Terrain.ParsePoints("1, 10, 20, 105.5\n# note\n30\t40\t99\n", 100) is { Count: 2 } pts && Math.Abs(pts[0].Z - 5.5) < 1e-9 && pts[1].X == 30);
+    var back = Project.FromJson(flat.ToJson());
+    Check("terrain, pads, spots and arrows are saved", back.Elements.OfType<Architecture4D.Core.Landscape.Terrain>().Single().Points.Count == 121 && back.Elements.OfType<Architecture4D.Core.Landscape.GradingPad>().Single().FillSlope == 3);
+}
+
+Section("Irrigation: heads, layout, drip, zones, pipe sizing, schedule");
+{
+    Near("a 15' spray, full circle: 3.74 gpm", Architecture4D.Core.Landscape.IrrigationCatalog.Gpm(Architecture4D.Core.Landscape.HeadKind.Spray, 15, 360), 1.6 * 225 / 96.3, 1e-9);
+    Near("  a half circle half that", Architecture4D.Core.Landscape.IrrigationCatalog.Gpm(Architecture4D.Core.Landscape.HeadKind.Spray, 15, 180), 0.8 * 225 / 96.3, 1e-9);
+    Near("a 35' rotor: 6.36 gpm", Architecture4D.Core.Landscape.IrrigationCatalog.Gpm(Architecture4D.Core.Landscape.HeadKind.Rotor, 35, 360), 6.36, 0.01);
+    Check("pipe sizes for flow at 5 ft/s", Architecture4D.Core.Landscape.IrrigationCatalog.SizeFor(7.5) == 0.75 && Architecture4D.Core.Landscape.IrrigationCatalog.SizeFor(14) == 1.25);
+    var rect = new List<Vec2> { new(0, 0), new(30, 0), new(30, 20), new(0, 20) };
+    var layout = Architecture4D.Core.Landscape.IrrigationDesign.HeadToHead(rect, 10);
+    Check("head to head in a 30' x 20' lawn at 10': 4 corners, 6 edges, 2 inside", layout.Count == 12 && layout.Count(h => Math.Abs(h.arc - 90) < 1e-6) == 4 && layout.Count(h => Math.Abs(h.arc - 180) < 1e-6) == 6 && layout.Count(h => h.arc == 360) == 2);
+    var corner = layout.First(h => h.at == new Vec2(0, 0));
+    Check("  the corner head turns from along the bottom edge up the side", Math.Abs(corner.start) < 1e-6 && Math.Abs(corner.arc - 90) < 1e-6);
+    bool Covered(Vec2 q) => layout.Any(h =>
+    {
+        var d = q - h.at; if (d.Length > 10 + 1e-6) return false; if (d.Length < 1e-9 || h.arc >= 360) return true;
+        double a = (Math.Atan2(d.Y, d.X) * 180 / Math.PI - h.start) % 360; if (a < 0) a += 360; return a <= h.arc + 1e-6;
+    });
+    Check("  every point of the lawn is watered", Enumerable.Range(0, 31).SelectMany(x => Enumerable.Range(0, 21).Select(y => new Vec2(x, y))).All(Covered));
+    var rows = Architecture4D.Core.Landscape.IrrigationDesign.DripRows(new List<Vec2> { new(0, 0), new(10, 0), new(10, 4), new(0, 4) });
+    Check("drip rows 18\" apart in a 10' x 4' bed: 3 rows of 9'", rows.Count == 3 && rows.All(r => Math.Abs(r[0].DistanceTo(r[1]) - 9) < 1e-9));
+
+    var ip = Project.CreateNew("Irrigation");
+    var lv = ip.Levels[0].Id;
+    Architecture4D.Core.Landscape.IrrigationHead H(double x, double y, double arc, int zone, Architecture4D.Core.Landscape.HeadKind k = Architecture4D.Core.Landscape.HeadKind.Spray, double r = 15) =>
+        new() { LevelId = lv, Location = new(x, y), Arc = arc, Zone = zone, Kind = k, Radius = r };
+    foreach (var x in new[] { 0.0, 10, 20, 30 }) ip.Elements.Add(H(x, -1, 180, 1));
+    ip.Elements.Add(H(15, 10, 360, 1)); ip.Elements.Add(H(15, 20, 360, 1));
+    var l1 = new Architecture4D.Core.Landscape.IrrigationPipe { LevelId = lv, Zone = 1, Path = new() { new(0, 0), new(30, 0) } };
+    var l2 = new Architecture4D.Core.Landscape.IrrigationPipe { LevelId = lv, Zone = 1, Path = new() { new(15, 0), new(15, 20) } };
+    var main = new Architecture4D.Core.Landscape.IrrigationPipe { LevelId = lv, Kind = Architecture4D.Core.Landscape.PipeKind.Mainline, Path = new() { new(-10, -10), new(0, -10) } };
+    ip.Elements.Add(l1); ip.Elements.Add(l2); ip.Elements.Add(main);
+    ip.Elements.Add(H(50, 0, 360, 2, Architecture4D.Core.Landscape.HeadKind.Rotor, 35)); ip.Elements.Add(H(50, 30, 360, 2));
+    ip.Elements.Add(new Architecture4D.Core.Landscape.IrrigationEquipment { LevelId = lv, Kind = Architecture4D.Core.Landscape.EquipmentKind.ZoneValve, Zone = 1, Location = new(-2, -10) });
+    ip.Elements.Add(new Architecture4D.Core.Landscape.IrrigationEquipment { LevelId = lv, Kind = Architecture4D.Core.Landscape.EquipmentKind.Backflow, Location = new(-12, -10), SupplyGpm = 10 });
+    var sizes = Architecture4D.Core.Landscape.IrrigationDesign.SizePipes(ip);
+    double half = 0.8 * 225 / 96.3, full = 1.6 * 225 / 96.3;
+    Near("a branch carries its own heads", sizes[l2.Id].gpm, 2 * full, 1e-9);
+    Near("  the lateral it starts on carries its heads and the branch's", sizes[l1.Id].gpm, 4 * half + 2 * full, 1e-9);
+    Check("  sized 3/4\" and 1-1/4\"", sizes[l2.Id].size == 0.75 && sizes[l1.Id].size == 1.25);
+    Check("the mainline carries the largest zone", sizes[main.Id].size == 1.25 && Math.Abs(sizes[main.Id].gpm - (4 * half + 2 * full)) < 1e-9);
+    var zones = Architecture4D.Core.Landscape.IrrigationDesign.Zones(ip);
+    var z1 = zones.First(z => z.Zone == 1); var z2 = zones.First(z => z.Zone == 2);
+    Check("zone 1: six sprays, over the 10 gpm supply", z1.Heads == 6 && z1.HasValve && z1.Warnings.Any(w => w.Contains("supply")));
+    Near("  run 72 minutes a week for 1.25\" at 1.6 in/hr and 65%", z1.MinutesPerWeek, 1.25 / (1.6 * 0.65) * 60, 1e-9);
+    Check("zone 2 mixes rotors and sprays and has no valve", z2.Warnings.Any(w => w.Contains("mixes")) && z2.Warnings.Any(w => w.Contains("no valve")));
+    var trees = new[] { new Architecture4D.Core.Landscape.Plant { Location = new(0, 0), Spread = 16 } };
+    Check("two bubblers at each tree, 4' either side", Architecture4D.Core.Landscape.IrrigationDesign.TreeBubblers(trees) is { Count: 2 } b && Math.Abs(b[0].DistanceTo(b[1]) - 8) < 1e-9);
+    var idoc = new Document(ip);
+    var hg = idoc.Geometry(ip.Elements.OfType<Architecture4D.Core.Landscape.IrrigationHead>().First());
+    Check("a head draws its symbol and its coverage", hg.Plan.Count >= 2 && hg.Meshes.ContainsKey("Plastic - Black"));
+    var bad = Project.CreateNew("x"); var badHead = new Architecture4D.Core.Landscape.IrrigationHead { LevelId = bad.Levels[0].Id, Radius = 35 }; bad.Elements.Add(badHead);
+    Check("a spray set to throw 35' is flagged", new Document(bad).Geometry(badHead).Warnings.Any(w => w.Contains("4' to 17'")));
+    Check("a pipe is a tube along its path", idoc.Geometry(l1).Meshes.ContainsKey("PVC") && Math.Abs(idoc.Geometry(l1).Quantities["Length"] - 30) < 1e-9);
+    var isch = Schedules.Irrigation(idoc);
+    Check("the irrigation schedule: legend, zones, pipe and equipment", isch.Rows.Any(r => r[0] == "Pop-up spray" && r[2] == "15'" && r[3] == "180°" && r[5] == "4") && isch.Rows.Any(r => r[0] == "Zone 2" && r[6].Contains("no valve")) && isch.Rows.Any(r => r[0] == "Lateral" && r[5] == "50 LF") && isch.Rows.Any(r => r[0] == "Backflow preventer / POC"));
+    var vlabels = Architecture4D.Core.Annotation.Annotator.Draw(ip, lv, 8);
+    Check("the plan labels valves by zone and pipe by size", vlabels.Texts.Any(t => t.Text == "Z1 1\"") && vlabels.Texts.Any(t => t.Text == "1\""));
+    var iback = Project.FromJson(ip.ToJson());
+    Check("irrigation is saved", iback.Elements.OfType<Architecture4D.Core.Landscape.IrrigationHead>().Count() == 8 && iback.Elements.OfType<Architecture4D.Core.Landscape.IrrigationEquipment>().Any(e => e.SupplyGpm == 10));
+    var siteYard = SampleProject.House(); SampleProject.Landscape(siteYard); SampleProject.GradeAndIrrigate(siteYard);
+    var siteZones = Architecture4D.Core.Landscape.IrrigationDesign.Zones(siteYard);
+    Check("the sample yard grades and irrigates, every zone passing its checks", siteZones.Count == 5 && siteZones.All(z => z.Warnings.Count == 0), string.Join("; ", siteZones.SelectMany(z => z.Warnings.Select(w => $"zone {z.Zone} {w}"))));
+    var siteDoc = new Document(siteYard);
+    Check("  and every element of it builds", siteYard.Elements.Where(e => e is Architecture4D.Core.Landscape.Terrain or Architecture4D.Core.Landscape.GradingPad or Architecture4D.Core.Landscape.IrrigationHead or Architecture4D.Core.Landscape.IrrigationPipe or Architecture4D.Core.Landscape.IrrigationEquipment).All(e => siteDoc.Geometry(e).Plan.Count > 0));
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

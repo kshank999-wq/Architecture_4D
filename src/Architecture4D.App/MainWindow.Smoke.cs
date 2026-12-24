@@ -483,6 +483,60 @@ public partial class MainWindow
         await Step("the landscape in 3D", () => { Run("3D", none); Model3D.ZoomExtents(_doc); });
         await Step("the planting schedule", () => { Run("PLAN", none); Run("PLANTSCHEDULE", none); });
         await Step("back to plan after the landscape", () => Run("PLAN", none), shot: false);
+        await Step("Grading: survey points, a pad, spot elevations, a slope arrow; earthwork", () =>
+        {
+            Run("PLAN", none);
+            LandscapeTabs.SelectedIndex = 1;
+            void L(double x, double y, MouseButton b = MouseButton.Left) => OnPlanClick(new Core.Geometry.Vec2(x, y), b, ModifierKeys.None);
+            ImportSurveyText(string.Join("\n", Enumerable.Range(0, 11).SelectMany(i => Enumerable.Range(0, 10).Select(j =>
+                FormattableString.Invariant($"{-45 + i * 13}, {-45 + j * 12}, {100.6 - 0.02 * (i * 13) + 0.01 * (j * 12)}")))), "smoke survey");
+            Run("TERRAIN", none); L(95, 70); EndTool();
+            Run("PAD", none); L(-4, -11); L(44, -11); L(44, 32); L(-4, 32); L(0, 0, MouseButton.Right); EndTool();
+            Run("SPOT", none); L(12, -25); L(60, 50); EndTool();
+            Run("SLOPEARROW", none); L(55, 0); L(70, 0); EndTool();
+            var t = _doc.Project.Elements.OfType<Core.Landscape.Terrain>().Single();
+            if (t.Points.Count != 111) throw new InvalidOperationException($"{t.Points.Count} survey points, not 111");
+            var pad = _doc.Project.Elements.OfType<Core.Landscape.GradingPad>().Single();
+            var pg = _doc.Geometry(pad);
+            if (pg.Quantities.GetValueOrDefault("Cut (CY)") + pg.Quantities.GetValueOrDefault("Fill (CY)") <= 0) throw new InvalidOperationException("the pad moved no earth");
+            if (_doc.Project.Elements.OfType<Core.Landscape.SpotElevation>().Count() != 2 || _doc.Project.Elements.OfType<Core.Landscape.SlopeArrow>().Count() != 1) throw new InvalidOperationException("spots or slope arrow missing");
+            Select(t.Id);
+        });
+        await Step("the graded ground in 3D", () => { Run("3D", none); Model3D.ZoomExtents(_doc); });
+        await Step("the earthwork schedule", () => { Run("PLAN", none); Run("EARTHWORK", none); });
+        await Step("Irrigation: backflow, head layout, drip, tree bubblers, valves, laterals, mainline, sizing", () =>
+        {
+            Run("PLAN", none);
+            LandscapeTabs.SelectedIndex = 2;
+            void L(double x, double y, MouseButton b = MouseButton.Left) => OnPlanClick(new Core.Geometry.Vec2(x, y), b, ModifierKeys.None);
+            void Pick(string type) { TypeSelector.SelectedItem = TypeSelector.Items.OfType<TypeChoice>().First(c => c.Type == type); }
+            Run("BACKFLOW", none); L(46, -3);
+            Run("CONTROLLER", none); L(40.5, 4);
+            _zone = 1;
+            Run("HEADLAYOUT", none); Pick("RotaryNozzle:15"); L(50, -45); L(80, -45); L(80, -5); L(50, -5); L(0, 0, MouseButton.Right); EndTool();
+            _zone = 2;
+            Run("DRIPLINE", none); L(30, -6); EndTool();
+            _zone = 3;
+            Run("TREEBUBBLERS", none);
+            _zone = 1;
+            Run("VALVE", none); L(48, -7); L(48, -9); L(48, -11); EndTool();
+            _zone = 1; _pipeSize = 1;
+            Run("LATERAL", none); L(48, -7); L(65, -7); L(65, -22); L(0, 0, MouseButton.Right); EndTool();
+            Run("MAINLINE", none); L(46, -3); L(48, -3); L(48, -11); L(0, 0, MouseButton.Right); EndTool();
+            Run("SIZEPIPES", none);
+            var heads = _doc.Project.Elements.OfType<Core.Landscape.IrrigationHead>().ToList();
+            if (heads.Count(h => h.Kind == Core.Landscape.HeadKind.RotaryNozzle) < 9) throw new InvalidOperationException($"{heads.Count} heads laid out");
+            if (!_doc.Project.Elements.OfType<Core.Landscape.IrrigationPipe>().Any(x => x.Kind == Core.Landscape.PipeKind.DripLine)) throw new InvalidOperationException("no drip rows in the bed");
+            if (!heads.Any(h => h.Kind == Core.Landscape.HeadKind.Bubbler)) throw new InvalidOperationException("no tree bubblers");
+            var zones = Core.Landscape.IrrigationDesign.Zones(_doc.Project);
+            if (zones.Count < 3 || zones.Any(z => !z.HasValve)) throw new InvalidOperationException($"zones: {string.Join("; ", zones.Select(z => $"{z.Zone} {string.Join(",", z.Warnings)}"))}");
+            var lat = _doc.Project.Elements.OfType<Core.Landscape.IrrigationPipe>().First(x => x.Kind == Core.Landscape.PipeKind.Lateral);
+            if (lat.Size < 0.75) throw new InvalidOperationException("the lateral was not sized");
+            Select(heads.First().Id);
+        });
+        await Step("the irrigation in 3D", () => { Run("3D", none); Model3D.ZoomExtents(_doc); });
+        await Step("the irrigation schedule", () => { Run("PLAN", none); Run("IRRIGATIONSCHEDULE", none); });
+        await Step("back to plan after grading and irrigation", () => { Run("PLAN", none); LandscapeTabs.SelectedIndex = 0; }, shot: false);
         await Dialog("door creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Door));
         await Dialog("window creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Window));
         await Step("A starts the selection arrow; a crossing box selects the walls it touches", () =>

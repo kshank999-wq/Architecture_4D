@@ -11,14 +11,15 @@ using Architecture4D.Core.Sheets;
 const string Usage = """
     a4d — Architecture 4D command line
 
-      a4d sample <out.a4d> [--landscape]           write the sample house (with its yard planted)
+      a4d sample <out.a4d> [--landscape|--site]    write the sample house (yard planted; or planted, graded, irrigated)
       a4d info <project.a4d>                       levels, element counts, warnings
       a4d export <project.a4d> <out.glb|.gltf|.obj|.ifc>
       a4d import-ifc <project.a4d> <model.ifc>     bring in an ArchiCAD, Revit or other IFC model (saves the project)
       a4d sheets <project.a4d> <out.pdf> [--size NAME] [--save]
                                                    print the sheets to PDF; with none, a plan sheet
                                                    per storey and a schedule sheet (--save keeps them)
-      a4d schedules <project.a4d> [folder]         door, window, room, lighting, furniture, cut list, paint (CSV)
+      a4d schedules <project.a4d> [folder]         door, window, room, lighting, furniture, cut list, paint,
+                                               planting, earthwork, irrigation (CSV)
       a4d families [search]                        the built-in family library
       a4d link-civil <project.a4d> <drawing.cs4d>  link a Civil Survey 4D drawing (read only)
       a4d publish-civil <project.a4d> [out.json]   footprint, floors and utility ports for Civil Survey 4D
@@ -44,6 +45,7 @@ try
         {
             var house = SampleProject.House();
             if (args.Contains("--landscape")) SampleProject.Landscape(house);
+            if (args.Contains("--site")) { SampleProject.Landscape(house); SampleProject.GradeAndIrrigate(house); }
             var doc = new Document(house);
             doc.Save(Arg(1));
             Console.WriteLine($"wrote {Arg(1)} ({doc.Project.Elements.Count} elements)");
@@ -137,6 +139,9 @@ try
                 ("casework-cut-list.csv", Schedules.CaseworkCutList(doc)),
                 ("walls-paint.csv", Schedules.WallsAndPaint(doc)),
                 ("framing-takeoff.csv", Schedules.FramingTakeoff(doc)),
+                ("planting.csv", Schedules.Planting(doc)),
+                ("earthwork.csv", Schedules.Earthwork(doc)),
+                ("irrigation.csv", Schedules.Irrigation(doc)),
             };
             foreach (var (file, s) in all)
             {

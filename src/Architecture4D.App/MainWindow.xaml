@@ -527,7 +527,9 @@
                 </StackPanel>
             </TabItem>
             <TabItem Header="_Landscape" Style="{StaticResource RibbonTabItem}">
-                <StackPanel Orientation="Horizontal">
+                <TabControl x:Name="LandscapeTabs" Style="{StaticResource SubRibbonTabControl}">
+                    <TabItem Header="Planting" Style="{StaticResource SubRibbonTabItem}">
+                        <StackPanel Orientation="Horizontal">
                     <GroupBox Header="Plants" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="TREE" ToolTip="Plant a tree: shade and flowering trees, conifers and palms, with photoreal models in renders." Click="Ribbon_Click">
@@ -617,6 +619,158 @@
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>
+                    </TabItem>
+                    <TabItem Header="Grading" Style="{StaticResource SubRibbonTabItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <GroupBox Header="Survey" Style="{StaticResource RibbonGroup}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="TERRAIN" ToolTip="Click survey points at an elevation: three or more make the existing ground." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchTerrain" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Terrain" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="TERRAINIMPORT" ToolTip="Read survey points from a CSV or text file (x, y, elevation)." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchSurveyImport" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Import Points" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </GroupBox>
+                            <GroupBox Header="Grading" Style="{StaticResource RibbonGroup}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="PAD" ToolTip="Draw a flat pad at an elevation; the ground is cut and filled to it with slopes out to the existing grade." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchPad" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Grading Pad" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="SPOT" ToolTip="Label the finished and existing grade at a point." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchSpot" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Spot Elevation" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="SLOPEARROW" ToolTip="An arrow pointing downhill with the slope in percent." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchSlopeArrow" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Slope Arrow" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </GroupBox>
+                            <GroupBox Header="Analysis" Style="{StaticResource RibbonGroup}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="EARTHWORK" ToolTip="Cut and fill in cubic yards for each pad and the whole site." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchEarthwork" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Earthwork" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </GroupBox>
+                        </StackPanel>
+                    </TabItem>
+                    <TabItem Header="Irrigation" Style="{StaticResource SubRibbonTabItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <GroupBox Header="Heads" Style="{StaticResource RibbonGroup}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="SPRAY" ToolTip="Place pop-up sprays or rotary nozzles." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchSpray" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Spray" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="ROTOR" ToolTip="Place gear-drive rotors for large lawns." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchRotor" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Rotor" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="BUBBLER" ToolTip="Place bubblers or drip emitters." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchBubbler" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Bubbler" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="HEADLAYOUT" ToolTip="Lay heads out head to head over a lawn: corners, edges and the middle." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchHeadLayout" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Head Layout" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="TREEBUBBLERS" ToolTip="Two bubblers at every tree that has none." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchTreeBubblers" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Tree Bubblers" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </GroupBox>
+                            <GroupBox Header="Pipe" Style="{StaticResource RibbonGroup}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="LATERAL" ToolTip="Draw a lateral from a valve to its heads." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchLateral" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Lateral" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="MAINLINE" ToolTip="Draw the mainline from the backflow to the valves." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchMainline" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Mainline" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="DRIPLINE" ToolTip="Fill a planting bed with rows of inline drip tubing." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchDripLine" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Drip Line" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </GroupBox>
+                            <GroupBox Header="Equipment" Style="{StaticResource RibbonGroup}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="VALVE" ToolTip="Place zone valves; the zone counts up as you go." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchValve" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Valve" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="CONTROLLER" ToolTip="Place the irrigation controller." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchController" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Controller" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="BACKFLOW" ToolTip="Place the backflow preventer at the point of connection, with the supply's flow." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchBackflow" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Backflow" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </GroupBox>
+                            <GroupBox Header="Design" Style="{StaticResource RibbonGroup}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="SIZEPIPES" ToolTip="Size every lateral and the mainline for its flow at no more than 5 ft/s, and check each zone." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchSizePipes" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Size Pipes" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource RibbonIconButton}" Tag="IRRIGATIONSCHEDULE" ToolTip="The head legend, zones with flow and run times, pipe by size and the equipment." Click="Ribbon_Click">
+                                        <StackPanel MinWidth="50">
+                                            <icons:VxIcon Kind="ArchIrrigationSchedule" Width="24" Height="24" Margin="0,1,0,3"/>
+                                            <TextBlock Text="Irrigation Schedule" TextAlignment="Center" FontSize="11"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </GroupBox>
+                        </StackPanel>
+                    </TabItem>
+                </TabControl>
             </TabItem>
             <TabItem Header="_Render" Style="{StaticResource RibbonTabItem}">
                 <StackPanel Orientation="Horizontal">

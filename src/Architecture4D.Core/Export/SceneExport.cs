@@ -50,6 +50,8 @@ public sealed class Scene
             if (e.Mark != null) props["mark"] = e.Mark;
             if (e is FamilyInstance fi) { props["family"] = fi.Family; props["type"] = fi.TypeName ?? ""; }
             if (e is Wall w) props["assembly"] = w.Assembly;
+            if (e is Landscape.Terrain && Landscape.SiteSurface.For(p) is { } ground)
+                props["a4d:groundLow"] = ground.Hull.Select(q => ground.ProposedAt(q) ?? 0).Min().ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
             if (e is Landscape.Plant plant && Landscape.PlantLibrary.Find(plant.Species) is { } sp)
             {
                 // a render can swap the stand-in for the species' photoscanned model

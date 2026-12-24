@@ -39,6 +39,56 @@ public static class SampleProject
         Plant("spruce", -28, 10); Plant("boulder", 50, -30); Plant("agave", 48, -26);
     }
 
+    /// <summary>
+    /// Grades and irrigates the sample yard: a survey of ground falling gently to the south-east,
+    /// a building pad under the house and porch, spot elevations and slope arrows; then a backflow,
+    /// a controller, the lawn laid out head to head on two zones, drip in the front beds, bubblers
+    /// at the trees, valves, laterals and a mainline, all sized.
+    /// </summary>
+    public static void GradeAndIrrigate(Project p)
+    {
+        var l1 = p.Levels.OrderBy(l => l.Elevation).First().Id;
+        var terrain = new Architecture4D.Core.Landscape.Terrain { Name = "Existing ground", LevelId = l1, Datum = 100 };
+        for (int x = -50; x <= 90; x += 14)
+            for (int y = -50; y <= 75; y += 12)
+                terrain.Points.Add(new Vec3(x, y, -0.6 + 0.012 * (y - 10) - 0.015 * (x - 20) + 0.4 * Math.Sin(x / 23.0) * Math.Cos(y / 19.0)));
+        p.Elements.Add(terrain);
+        p.Elements.Add(new Architecture4D.Core.Landscape.GradingPad { Name = "Building pad", LevelId = l1, Elevation = -0.5, CutSlope = 2, FillSlope = 3,
+            Boundary = new() { new(-4, -11), new(44, -11), new(44, 32), new(-4, 32) } });
+        foreach (var q in new[] { new Vec2(12, -20), new Vec2(60, -35), new Vec2(-30, 50), new Vec2(70, 60) })
+            p.Elements.Add(new Architecture4D.Core.Landscape.SpotElevation { LevelId = l1, Location = q });
+        p.Elements.Add(new Architecture4D.Core.Landscape.SlopeArrow { LevelId = l1, Start = new(20, -14), End = new(20, -30) });
+        p.Elements.Add(new Architecture4D.Core.Landscape.SlopeArrow { LevelId = l1, Start = new(50, 10), End = new(66, 10) });
+
+        p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationEquipment { Name = "Backflow", LevelId = l1, Kind = Architecture4D.Core.Landscape.EquipmentKind.Backflow, Location = new(46, -3), SupplyGpm = 22 });
+        p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationEquipment { Name = "Controller", LevelId = l1, Kind = Architecture4D.Core.Landscape.EquipmentKind.Controller, Location = new(40.5, 4), Stations = 6 });
+        void Lawn(int zone, List<Vec2> area, Vec2 valve)
+        {
+            foreach (var h in Architecture4D.Core.Landscape.IrrigationDesign.HeadToHead(area, 15))
+                p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationHead { LevelId = l1, Kind = Architecture4D.Core.Landscape.HeadKind.RotaryNozzle, Radius = 15, Location = h.at, ArcStart = h.start, Arc = h.arc, Zone = zone });
+            p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationEquipment { Name = $"Zone {zone}", LevelId = l1, Kind = Architecture4D.Core.Landscape.EquipmentKind.ZoneValve, Location = valve, Zone = zone });
+            var minY = area.Min(q => q.Y); var maxY = area.Max(q => q.Y); var minX = area.Min(q => q.X); var maxX = area.Max(q => q.X);
+            p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationPipe { Name = $"Zone {zone} lateral", LevelId = l1, Zone = zone, Path = new() { valve, new((minX + maxX) / 2, valve.Y), new((minX + maxX) / 2, (minY + maxY) / 2) } });
+        }
+        Lawn(1, new() { new(50, -45), new(85, -45), new(85, 0), new(50, 0) }, new(48, -6));
+        Lawn(2, new() { new(-45, 36), new(20, 36), new(20, 70), new(-45, 70) }, new(46, 34));
+        Lawn(5, new() { new(20, 36), new(85, 36), new(85, 70), new(20, 70) }, new(50, 34));
+        foreach (var bed in p.Elements.OfType<Architecture4D.Core.Landscape.LandscapeArea>().Where(a => a.Surface == Architecture4D.Core.Landscape.Surface.PlantingBed).ToList())
+            foreach (var row in Architecture4D.Core.Landscape.IrrigationDesign.DripRows(bed.Boundary))
+                p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationPipe { Name = "Zone 3 drip", LevelId = l1, Kind = Architecture4D.Core.Landscape.PipeKind.DripLine, Zone = 3, Size = 0.5, Path = row });
+        p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationEquipment { Name = "Zone 3", LevelId = l1, Kind = Architecture4D.Core.Landscape.EquipmentKind.DripValveKit, Location = new(46, -13), Zone = 3 });
+        var trees = p.Elements.OfType<Architecture4D.Core.Landscape.Plant>().Where(x => Architecture4D.Core.Landscape.PlantLibrary.Find(x.Species) is { } sp && Architecture4D.Core.Landscape.PlantLibrary.IsTree(sp.Form)).ToList();
+        foreach (var b in Architecture4D.Core.Landscape.IrrigationDesign.TreeBubblers(trees))
+            p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationHead { LevelId = l1, Kind = Architecture4D.Core.Landscape.HeadKind.Bubbler, Radius = 1, Location = b, Zone = 4 });
+        p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationEquipment { Name = "Zone 4", LevelId = l1, Kind = Architecture4D.Core.Landscape.EquipmentKind.ZoneValve, Location = new(48, 30), Zone = 4 });
+        p.Elements.Add(new Architecture4D.Core.Landscape.IrrigationPipe { Name = "Mainline", LevelId = l1, Kind = Architecture4D.Core.Landscape.PipeKind.Mainline, Zone = 0, Path = new() { new(46, -3), new(48, -3), new(48, 34) } });
+        foreach (var (id, f) in Architecture4D.Core.Landscape.IrrigationDesign.SizePipes(p))
+            if (p.Find<Architecture4D.Core.Landscape.IrrigationPipe>(id) is { } pipe) pipe.Size = f.size;
+        var zones = Architecture4D.Core.Landscape.IrrigationDesign.Zones(p).ToDictionary(z => z.Zone);
+        foreach (var v in p.Elements.OfType<Architecture4D.Core.Landscape.IrrigationEquipment>().Where(e => e.Kind is Architecture4D.Core.Landscape.EquipmentKind.ZoneValve or Architecture4D.Core.Landscape.EquipmentKind.DripValveKit))
+            if (zones.TryGetValue(v.Zone, out var z)) v.Size = Math.Max(0.75, Math.Min(2, Architecture4D.Core.Landscape.IrrigationCatalog.SizeFor(z.Gpm)));
+    }
+
     public static Project House()
     {
         var p = Project.CreateNew("Sample House");

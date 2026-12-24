@@ -195,7 +195,9 @@ public partial class MainWindow : Window
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "IMPORTIFC", "IFCPLACE", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "ROOFEDGE", "COURTYARD", "DORMER", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "DOORCREATOR", "WINDOWCREATOR", "STOREFRONT",
-        "TREE", "SHRUB", "GROUNDCOVER", "PLANT", "BOULDER", "PLANTROW", "MASSPLANT", "LAWN", "BED", "PAVING", "GRAVEL", "PATH", "PLANTSCHEDULE", "CAPTURE",
+        "TREE", "SHRUB", "GROUNDCOVER", "PLANT", "BOULDER", "PLANTROW", "MASSPLANT", "LAWN", "BED", "PAVING", "GRAVEL", "PATH", "PLANTSCHEDULE",
+        "TERRAIN", "TERRAINIMPORT", "PAD", "SPOT", "SLOPEARROW", "EARTHWORK", "SPRAY", "ROTOR", "BUBBLER", "HEADLAYOUT", "TREEBUBBLERS",
+        "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -334,6 +336,9 @@ public partial class MainWindow : Window
                 case "STOREFRONT": RunStorefront(); break;
                 case "TREE": case "SHRUB": case "GROUNDCOVER": case "PLANT": case "BOULDER": case "PLANTROW": case "MASSPLANT":
                 case "LAWN": case "BED": case "PAVING": case "GRAVEL": case "PATH": case "PLANTSCHEDULE": RunLandscape(cmd); break;
+                case "TERRAIN": case "TERRAINIMPORT": case "PAD": case "SPOT": case "SLOPEARROW": case "EARTHWORK": case "SPRAY": case "ROTOR":
+                case "BUBBLER": case "HEADLAYOUT": case "TREEBUBBLERS": case "LATERAL": case "MAINLINE": case "DRIPLINE": case "VALVE":
+                case "CONTROLLER": case "BACKFLOW": case "SIZEPIPES": case "IRRIGATIONSCHEDULE": RunGrading(cmd); break;
                 case "WINDOWCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Window); break;
                 case "CAPTURE":
                     if (_scanPoints.Count == 0) { Log("Load a scan first (CLOUD). Without one, use the door and window creator to model it by hand."); break; }
@@ -498,7 +503,7 @@ public partial class MainWindow : Window
 
     private void OnPlanClick(Vec2 m, MouseButton button, ModifierKeys mods)
     {
-        if (button == MouseButton.Right) { if (_tool != null && !LandscapeFinish() && !DimPlace()) EndTool(); return; }
+        if (button == MouseButton.Right) { if (_tool != null && !LandscapeFinish() && !GradingFinish() && !DimPlace()) EndTool(); return; }
         if (button != MouseButton.Left) return;
         if (_tool == null)
         {
@@ -511,7 +516,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m) || IfcPlaceClick(m) || StorefrontClick(m) || LandscapeClick(m)) return;
+        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m) || IfcPlaceClick(m) || StorefrontClick(m) || LandscapeClick(m) || GradingClick(m)) return;
         var lvl = CurrentLevel;
         var picks = Plan.Picks;
         switch (_tool)
@@ -1367,7 +1372,8 @@ public partial class MainWindow : Window
 
     // ================================================================== properties
     private static readonly HashSet<string> NotLengths = new(StringComparer.OrdinalIgnoreCase)
-        { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls", "StudSpacing" };
+        { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls", "StudSpacing",
+          "Arc", "ArcStart", "CutSlope", "FillSlope", "Datum", "Size", "SupplyGpm", "StaticPsi", "EmitterGph" };
     private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
         { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family", "GlobalId", "ImportId", "Source", "SourceClass", "Color", "ShowFraming", "HiddenLayers" };
 
@@ -1442,6 +1448,7 @@ public partial class MainWindow : Window
         if (el is Wall wallEl) ShowWallLayers(wallEl);
         if (el is Storefront sfEl) ShowStorefront(sfEl);
         if (el is Core.Landscape.Plant plantEl) ShowPlant(plantEl);
+        if (el is Core.Landscape.Terrain or Core.Landscape.GradingPad or Core.Landscape.IrrigationHead or Core.Landscape.IrrigationPipe) ShowSiteWork(el);
         if (el is FamilyInstance opening && _doc.Project.Library.Find(opening.Family) is { Category: Category.Doors or Category.Windows } openingFam)
         {
             bool isDoor = openingFam.Category == Category.Doors;
@@ -1628,7 +1635,7 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Delete: Run("DELETE", Array.Empty<string>()); e.Handled = true; break;
-            case Key.Enter when LandscapeFinish() || DimPlace(): e.Handled = true; break;
+            case Key.Enter when LandscapeFinish() || GradingFinish() || DimPlace(): e.Handled = true; break;
             case Key.F3: Run("SNAP", Array.Empty<string>()); e.Handled = true; break;
             case Key.Z when ctrl: Run("UNDO", Array.Empty<string>()); e.Handled = true; break;
             case Key.Y when ctrl: Run("REDO", Array.Empty<string>()); e.Handled = true; break;

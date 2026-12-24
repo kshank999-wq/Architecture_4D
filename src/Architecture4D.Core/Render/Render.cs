@@ -255,6 +255,9 @@ public sealed class BlenderCyclesEngine : IRenderEngine
                     hi = mathutils.Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
                     size = max(hi.x - lo.x, hi.y - lo.y) * 14 + 300
                     gz = GRADE - 0.0135   # just under a lawn's surface (lawns finish half an inch below grade), so no edge shows
+                    for o in scene.objects:
+                        if 'a4d:groundLow' in o.keys():   # graded terrain: the lawn to the horizon meets its lowest edge
+                            gz = (float(o['a4d:groundLow']) - ORIGIN[2]) * 0.3048 - 0.02
                     bpy.ops.mesh.primitive_plane_add(size=size, location=((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, gz))
                     ground = bpy.context.active_object; ground.name = 'A4D Ground'
                     for loop in ground.data.uv_layers.active.data: loop.uv = loop.uv * (size / 0.3048)   # Blender units are metres; UVs are feet, like the model's

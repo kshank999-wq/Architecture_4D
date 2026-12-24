@@ -236,6 +236,82 @@ public static class Schedules
     /// or nursery size), quantity and water use; then each kind of landscape area with its square
     /// feet and the cubic yards of material to order.
     /// </summary>
+    public static Schedule Earthwork(Document doc)
+    {
+        var p = doc.Project;
+        var s = new Schedule { Title = "Earthwork" };
+        s.Columns.AddRange(new[] { "Item", "Elevation", "Area (SF)", "Cut (CY)", "Fill (CY)", "Slopes (H:V)", "Notes" });
+        var surface = Landscape.SiteSurface.For(p);
+        if (surface == null) { s.Totals.Add("No terrain yet: Landscape ▸ Grading ▸ Terrain places the survey points."); return s; }
+        foreach (var pad in p.Elements.OfType<Landscape.GradingPad>())
+        {
+            var g = doc.Geometry(pad);
+            s.Rows.Add(new List<string>
+            {
+                string.IsNullOrWhiteSpace(pad.Name) ? "Pad" : pad.Name, surface.Terrain.Format(pad.Elevation), N(g.Quantities.GetValueOrDefault("Area"), "0"),
+                N(g.Quantities.GetValueOrDefault("Cut (CY)"), "0.0"), N(g.Quantities.GetValueOrDefault("Fill (CY)"), "0.0"),
+                $"{N(pad.CutSlope, "0.#")}:1 cut, {N(pad.FillSlope, "0.#")}:1 fill", string.Join("; ", g.Warnings),
+            });
+            s.RowElements.Add(pad.Id);
+        }
+        double net = surface.FillCY - surface.CutCY;
+        s.Rows.Add(new List<string> { "Whole site", "", N(Geometry.Polygon.Area(surface.Hull), "0"), N(surface.CutCY, "0.0"), N(surface.FillCY, "0.0"), "",
+            Math.Abs(net) < 0.5 ? "balanced" : net > 0 ? $"import {N(net, "0.0")} CY" : $"export {N(-net, "0.0")} CY" });
+        s.RowElements.Add(surface.Terrain.Id);
+        s.Totals.Add($"Cut {N(surface.CutCY, "0.0")} CY, fill {N(surface.FillCY, "0.0")} CY, net {(net >= 0 ? "fill" : "cut")} {N(Math.Abs(net), "0.0")} CY (bank volumes, before shrink and swell)");
+        s.Totals.Add($"Finished grade from {surface.Terrain.Format(surface.Verts.Min(v => v.Z))} to {surface.Terrain.Format(surface.Verts.Max(v => v.Z))}; contours every {N(surface.Terrain.ContourInterval, "0.##")}'");
+        return s;
+    }
+
+    /// <summary>
+    /// The irrigation schedule: the legend of heads (kind, radius, arc, flow, how many), every zone
+    /// with its flow, precipitation and weekly run time, the pipe by kind and size, and the equipment.
+    /// </summary>
+    public static Schedule Irrigation(Document doc)
+    {
+        var p = doc.Project;
+        var s = new Schedule { Title = "Irrigation Schedule" };
+        s.Columns.AddRange(new[] { "Item", "Description", "Size / Radius", "Arc / Zone", "GPM", "Qty", "Notes" });
+        var heads = p.Elements.OfType<Landscape.IrrigationHead>().ToList();
+        foreach (var grp in heads.GroupBy(h => (h.Kind, R: Math.Round(h.Radius, 1), A: Math.Round(h.Arc))).OrderBy(g => g.Key.Kind).ThenBy(g => g.Key.R).ThenByDescending(g => g.Key.A))
+        {
+            var spec = Landscape.IrrigationCatalog.Spec(grp.Key.Kind);
+            s.Rows.Add(new List<string> { spec.Name, $"{spec.Symbol}, {N(spec.Psi, "0")} psi", grp.Key.Kind is Landscape.HeadKind.Bubbler or Landscape.HeadKind.Emitter ? "" : $"{N(grp.Key.R, "0.#")}'",
+                $"{N(grp.Key.A, "0")}°", N(grp.First().Gpm, "0.00"), grp.Count().ToString(CultureInfo.InvariantCulture), spec.PrecipInHr > 0 ? $"{N(spec.PrecipInHr, "0.0#")} in/hr" : "" });
+            s.RowElements.Add(null);
+        }
+        var zones = Landscape.IrrigationDesign.Zones(p);
+        foreach (var z in zones)
+        {
+            s.Rows.Add(new List<string> { $"Zone {z.Zone}", z.Kinds, z.Heads > 0 ? $"{z.Heads} heads" : "", z.MinutesPerWeek > 0 ? $"{N(z.MinutesPerWeek, "0")} min/week" : "",
+                N(z.Gpm, "0.0"), "", z.Warnings.Count == 0 ? "ok" : string.Join("; ", z.Warnings) });
+            s.RowElements.Add(null);
+        }
+        foreach (var grp in p.Elements.OfType<Landscape.IrrigationPipe>().GroupBy(x => (x.Kind, x.Size)).OrderBy(g => g.Key.Kind).ThenByDescending(g => g.Key.Size))
+        {
+            s.Rows.Add(new List<string> { grp.Key.Kind switch { Landscape.PipeKind.Mainline => "Mainline", Landscape.PipeKind.Lateral => "Lateral", _ => "Drip line" },
+                grp.Key.Kind == Landscape.PipeKind.DripLine ? $"inline emitters {N(grp.First().EmitterGph, "0.0#")} gph at {N(grp.First().EmitterSpacing * 12, "0")}\"" : "Class 200 PVC",
+                grp.Key.Kind == Landscape.PipeKind.DripLine ? "" : Landscape.IrrigationCatalog.SizeLabel(grp.Key.Size), "", "",
+                $"{N(grp.Sum(x => x.Length), "0")} LF", grp.Key.Kind == Landscape.PipeKind.DripLine ? "" : $"{N(grp.First().Cover * 12, "0")}\" cover" });
+            s.RowElements.Add(null);
+        }
+        foreach (var grp in p.Elements.OfType<Landscape.IrrigationEquipment>().GroupBy(e => e.Kind).OrderBy(g => g.Key))
+        {
+            s.Rows.Add(new List<string> { grp.Key switch { Landscape.EquipmentKind.ZoneValve => "Zone valve", Landscape.EquipmentKind.DripValveKit => "Drip valve kit", Landscape.EquipmentKind.QuickCoupler => "Quick coupler", Landscape.EquipmentKind.Backflow => "Backflow preventer / POC", _ => "Controller" },
+                grp.Key == Landscape.EquipmentKind.Controller ? $"{grp.First().Stations} stations" : grp.Key == Landscape.EquipmentKind.Backflow ? $"{N(grp.First().SupplyGpm, "0.#")} gpm at {N(grp.First().StaticPsi, "0")} psi" : "",
+                grp.Key is Landscape.EquipmentKind.ZoneValve or Landscape.EquipmentKind.DripValveKit ? string.Join(", ", grp.Select(e => Landscape.IrrigationCatalog.SizeLabel(e.Size)).Distinct()) : "",
+                grp.Key is Landscape.EquipmentKind.ZoneValve or Landscape.EquipmentKind.DripValveKit ? string.Join(", ", grp.Select(e => e.Zone).OrderBy(z => z)) : "", "", grp.Count().ToString(CultureInfo.InvariantCulture), "" });
+            s.RowElements.Add(null);
+        }
+        int stations = p.Elements.OfType<Landscape.IrrigationEquipment>().Where(e => e.Kind == Landscape.EquipmentKind.Controller).Sum(e => e.Stations);
+        s.Totals.Add($"{zones.Count} zones, {heads.Count} heads, largest zone {N(zones.Select(z => z.Gpm).DefaultIfEmpty(0).Max(), "0.0")} gpm; run times for {N(Landscape.IrrigationDesign.WeeklyEtInches, "0.##")}\" of water a week");
+        int problems = zones.Sum(z => z.Warnings.Count);
+        if (stations > 0 && stations < zones.Count) s.Totals.Add($"the controller has {stations} stations for {zones.Count} zones");
+        if (problems > 0) s.Totals.Add($"{problems} zone problem{(problems == 1 ? "" : "s")} to look at (see Notes)");
+        if (heads.Count == 0 && zones.Count == 0) s.Totals.Add("No irrigation yet: Landscape ▸ Irrigation places heads, pipe and valves.");
+        return s;
+    }
+
     public static Schedule Planting(Document doc)
     {
         var p = doc.Project;

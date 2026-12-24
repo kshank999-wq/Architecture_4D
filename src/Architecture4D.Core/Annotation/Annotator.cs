@@ -332,6 +332,7 @@ public static class Annotator
         foreach (var d in p.Annotations.Dimensions.Where(d => d.LevelId == levelId)) DrawDimension(p, d, feetPerInch, g);
         foreach (var n in p.Annotations.Notes.Where(n => n.LevelId == levelId)) DrawNote(n, feetPerInch, g);
         foreach (var t in p.Annotations.Tags.Where(t => t.LevelId == levelId)) DrawTag(p, t, feetPerInch, g);
+        Landscape.SiteLabels.Draw(p, levelId, feetPerInch, g);
         return g;
     }
 

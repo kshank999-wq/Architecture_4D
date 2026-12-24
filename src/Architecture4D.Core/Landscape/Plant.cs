@@ -22,13 +22,14 @@ public sealed class Plant : Element
     public string? Size { get; set; }
 
     public override Category Category => Category.Planting;
+    public override IEnumerable<Guid> DependsOn(Project p) => SiteSurface.Inputs(p);
 
     public override ElementGeometry Generate(RegenContext ctx)
     {
         var g = new ElementGeometry();
         var sp = PlantLibrary.Find(Species);
         if (sp == null) { g.Warnings.Add($"'{Species}' is not in the plant library"); sp = PlantLibrary.All[0]; }
-        double z0 = ctx.Project.LevelElevation(LevelId);
+        double z0 = SiteSurface.GroundAt(ctx.Project, LevelId, Location);
         double h = Math.Max(0.1, Height), r = Math.Max(0.1, Spread) / 2;
         PlantGeometry.Build(g, sp, new Vec3(Location.X, Location.Y, z0), h, r, Rotation * Math.PI / 180, Seed);
         PlantGeometry.Plan(g, sp, Location, r, Seed);

@@ -204,6 +204,93 @@ public partial class VxIcon
                 AddDot(new Point(8, 9.5), F("#FF4E7A35"), 1.8); AddDot(new Point(8, 13.5), F("#FF4E7A35"), 1.8); AddDot(new Point(8, 17.5), F("#FF4E7A35"), 1.8);
                 P("M11,9.5 L17,9.5 M11,13.5 L17,13.5 M11,17.5 L15,17.5", null, Ink, 1.1);
                 return true;
+            case "ArchTerrain":
+                P("M2,19 C6,12 9,15 12,10 C15,6 18,9 22,7 L22,21 L2,21 Z", F("#FF7C9A48"), EdgeDeep, 1.0);
+                P("M2,16 C6,10 10,12 13,7 M5,21 C8,15 12,17 16,11 C18,9 20,11 22,10", null, F("#FF2F5527"), 0.8);
+                return true;
+            case "ArchSurveyImport":
+                P("M4,3.5 L15,3.5 L19,7.5 L19,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.0);
+                P("M7,10 L9,12 M9,10 L7,12 M12,14 L14,16 M14,14 L12,16 M7,17 L9,19 M9,17 L7,19", null, Accent, 1.0);
+                return true;
+            case "ArchPad":
+                P("M2,19 L7,13 L17,13 L22,19 Z", F("#FFC9A97C"), EdgeDeep, 1.0);
+                P("M7,13 L17,13", null, Ink, 1.6);
+                P("M2,19 C5,17 8,18 12,17 C16,16 19,18 22,17", null, F("#FF4E7A35"), 0.9);
+                return true;
+            case "ArchSpot":
+                P("M5,15 L11,15 M8,12 L8,18", null, Ink, 1.3);
+                P("M12,9 L21,9", null, Accent, 1.4);
+                P("M12,12 L19,12", null, F("#FF8A9096"), 1.0);
+                return true;
+            case "ArchSlopeArrow":
+                P("M3,7 L19,17", null, Ink, 1.4);
+                P("M19,17 L13.5,16.5 M19,17 L16.5,12", null, Ink, 1.4);
+                P("M2,20 L22,20", null, F("#FF4E7A35"), 1.0);
+                return true;
+            case "ArchEarthwork":
+                P("M2,14 C6,9 10,9 12,14 C14,19 18,19 22,14", null, EdgeDeep, 1.2);
+                P("M3,13 C6,9.5 9.5,9.5 11.5,13.5 Z", F("#FFC0504D"), null, 0);
+                P("M12.5,14.5 C14.5,18.5 18,18.5 21,14.5 Z", F("#FF4A90D9"), null, 0);
+                return true;
+            case "ArchSpray":
+                AddDot(new Point(12, 18), F("#FF4A90D9"), 2);
+                P("M12,16 L5,6 M12,16 L9,4 M12,16 L15,4 M12,16 L19,6", null, F("#FF4A90D9"), 1.0);
+                P("M2.5,20.5 L21.5,20.5", null, EdgeDeep, 1.2);
+                return true;
+            case "ArchRotor":
+                P("M12,12 m-8,0 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0", null, F("#FF4A90D9"), 1.1);
+                P("M6.5,6.5 L17.5,17.5 M6.5,17.5 L17.5,6.5", null, Ink, 1.2);
+                return true;
+            case "ArchBubbler":
+                P("M12,5 L6,17 L18,17 Z", null, F("#FF4A90D9"), 1.4);
+                AddDot(new Point(12, 13.5), F("#FF4A90D9"), 1.6);
+                return true;
+            case "ArchHeadLayout":
+                P("M3,5 L21,5 L21,19 L3,19 Z", F("#FF7C9A48"), EdgeDeep, 1.0);
+                P("M3,12 A7,7 0 0,0 10,5 M21,12 A7,7 0 0,1 14,5 M3,12 A7,7 0 0,1 10,19 M21,12 A7,7 0 0,0 14,19", null, F("#FF4A90D9"), 0.9);
+                AddDot(new Point(3, 5), F("#FF4A90D9"), 1.3); AddDot(new Point(21, 5), F("#FF4A90D9"), 1.3); AddDot(new Point(3, 19), F("#FF4A90D9"), 1.3); AddDot(new Point(21, 19), F("#FF4A90D9"), 1.3);
+                return true;
+            case "ArchTreeBubblers":
+                P("M11,13 L13,13 L13,20 L11,20 Z", F("#FF5A4636"), null, 0);
+                AddDot(new Point(12, 8.5), F("#FF4E7A35"), 5.5);
+                P("M6,21 L4,17 L8,17 Z M18,21 L16,17 L20,17 Z", null, F("#FF4A90D9"), 1.1);
+                return true;
+            case "ArchLateral":
+                P("M3,18 L21,18 M8,18 L8,10 M15,18 L15,8", null, F("#FF8A9096"), 1.6);
+                AddDot(new Point(8, 9), F("#FF4A90D9"), 1.6); AddDot(new Point(15, 7), F("#FF4A90D9"), 1.6); AddDot(new Point(21, 18), F("#FF4A90D9"), 1.6);
+                return true;
+            case "ArchMainline":
+                P("M2,12 L22,12", null, Ink, 3.0);
+                P("M6,9 L6,15 M18,9 L18,15", null, F("#FF8A9096"), 1.2);
+                return true;
+            case "ArchDripLine":
+                P("M3,5 L21,5 L21,19 L3,19 Z", F("#FF5B4232"), EdgeDeep, 1.0);
+                P("M5,9 L19,9 M5,12 L19,12 M5,15 L19,15", null, F("#FF1E1F21"), 1.0);
+                AddDot(new Point(8, 9), F("#FF4A90D9"), 0.9); AddDot(new Point(14, 12), F("#FF4A90D9"), 0.9); AddDot(new Point(10, 15), F("#FF4A90D9"), 0.9);
+                return true;
+            case "ArchValve":
+                P("M4,8 L20,8 L20,18 L4,18 Z", F("#FF3F6B3A"), EdgeDeep, 1.0);
+                P("M4,8 L20,18", null, F("#FFE8EDE6"), 1.0);
+                return true;
+            case "ArchController":
+                P("M6,3.5 L18,3.5 L18,20.5 L6,20.5 Z", F("#FF8C9196"), EdgeDeep, 1.0);
+                P("M8,6 L16,6 L16,10 L8,10 Z", F("#FF1E2A33"), null, 0);
+                AddDot(new Point(9.5, 14), F("#FF4A90D9"), 1); AddDot(new Point(12, 14), F("#FF4A90D9"), 1); AddDot(new Point(14.5, 14), F("#FF4A90D9"), 1);
+                return true;
+            case "ArchBackflow":
+                P("M5,21 L5,10 L19,10 L19,21", null, F("#FFB5964E"), 2.2);
+                P("M9,7 L15,7 L15,12 L9,12 Z", F("#FFB5964E"), EdgeDeep, 1.0);
+                return true;
+            case "ArchSizePipes":
+                P("M3,7 L21,7", null, F("#FF8A9096"), 3.6);
+                P("M3,13 L21,13", null, F("#FF8A9096"), 2.4);
+                P("M3,18 L21,18", null, F("#FF8A9096"), 1.3);
+                return true;
+            case "ArchIrrigationSchedule":
+                P("M4,3.5 L16,3.5 L20,7.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
+                AddDot(new Point(8, 9.5), F("#FF4A90D9"), 1.6); AddDot(new Point(8, 13.5), F("#FF4A90D9"), 1.6); AddDot(new Point(8, 17.5), F("#FF4A90D9"), 1.6);
+                P("M11,9.5 L17,9.5 M11,13.5 L17,13.5 M11,17.5 L15,17.5", null, Ink, 1.1);
+                return true;
             case "ArchHelp":
                 AddDot(new Point(12, 12), AccentSoft, 9.5);
                 P("M12,3 A9,9 0 1 1 11.99,3 Z", null, Accent, 1.4);

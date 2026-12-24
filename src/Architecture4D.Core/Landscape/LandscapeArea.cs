@@ -26,6 +26,8 @@ public sealed class LandscapeArea : Element
 
     public override Category Category => Surface is Surface.Lawn or Surface.PlantingBed or Surface.Soil ? Category.Planting : Category.Hardscape;
 
+    public override IEnumerable<Guid> DependsOn(Project p) => SiteSurface.Inputs(p);
+
     public static string MaterialFor(Surface s) => s switch
     {
         Surface.Lawn => "Grass",
@@ -59,10 +61,13 @@ public sealed class LandscapeArea : Element
         var pts = Polygon.SignedArea(Boundary) < 0 ? Boundary.AsEnumerable().Reverse().ToList() : Boundary.ToList();
         // lawn finishes half an inch below paving and beds, as it does on site (and so their tops never coincide)
         double z1 = ctx.Project.LevelElevation(LevelId) + Elevation - (Surface == Surface.Lawn ? 0.5 / 12 : 0), t = Math.Max(Thickness, 1.0 / 96);
-        g.For(MaterialFor(Surface)).AddExtrusion(pts, z1 - t, z1);
+        var surface = SiteSurface.For(ctx.Project);
+        bool draped = surface != null && Elevation == 0 && pts.All(q => SiteSurface.OnGround(ctx.Project, LevelId, q));
+        if (draped) Drape(g.For(MaterialFor(Surface)), pts, surface!, Surface == Surface.Lawn ? 0.03 : 0.06);
+        else g.For(MaterialFor(Surface)).AddExtrusion(pts, z1 - t, z1);
         g.Plan.Add(new PlanCurve(pts, true, Surface is Surface.Lawn or Surface.PlantingBed or Surface.Soil ? PlanStyle.Projection : PlanStyle.Cut));
         double area = Math.Abs(Polygon.SignedArea(pts)), perimeter = Polygon.Perimeter(pts);
-        if (Edging)
+        if (Edging && !draped)
         {
             // a 1/4" x 4" steel edge standing round the outline
             var edge = g.For("Steel");
@@ -78,6 +83,23 @@ public sealed class LandscapeArea : Element
         g.Quantities["Perimeter"] = perimeter;
         g.Quantities["Volume (CY)"] = area * t / 27;
         return g;
+    }
+
+    /// <summary>The area laid on the finished grade: triangulated, split into small triangles and lifted just above the ground.</summary>
+    private static void Drape(MeshBuilder m, List<Vec2> pts, SiteSurface s, double lift)
+    {
+        double max = Math.Max(1, s.Spacing);
+        Vec3 Up(Vec2 q) => new(q.X, q.Y, (s.ProposedAt(q) ?? 0) + lift);
+        void Split(Vec2 a, Vec2 b, Vec2 c, int depth)
+        {
+            double ab = a.DistanceTo(b), bc = b.DistanceTo(c), ca = c.DistanceTo(a);
+            double longest = Math.Max(ab, Math.Max(bc, ca));
+            if (longest <= max || depth > 12) { m.AddFace(new[] { Up(a), Up(b), Up(c) }); return; }
+            if (ab == longest) { var mid = (a + b) / 2; Split(a, mid, c, depth + 1); Split(mid, b, c, depth + 1); }
+            else if (bc == longest) { var mid = (b + c) / 2; Split(a, b, mid, depth + 1); Split(a, mid, c, depth + 1); }
+            else { var mid = (c + a) / 2; Split(a, b, mid, depth + 1); Split(mid, b, c, depth + 1); }
+        }
+        foreach (var t in Polygon.Triangulate(pts)) Split(pts[t.A], pts[t.B], pts[t.C], 0);
     }
 
     /// <summary>The outline of a path of a width along a polyline: each side offset half the width, mitred at the bends.</summary>
