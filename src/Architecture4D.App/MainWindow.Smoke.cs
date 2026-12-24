@@ -486,6 +486,7 @@ public partial class MainWindow
         await Step("Grading: survey points, a pad, spot elevations, a slope arrow; earthwork", () =>
         {
             Run("PLAN", none);
+            Ribbon.SelectedItem = Ribbon.Items.OfType<TabItem>().First(t => (t.Header as string) == "_Landscape");
             LandscapeTabs.SelectedIndex = 1;
             void L(double x, double y, MouseButton b = MouseButton.Left) => OnPlanClick(new Core.Geometry.Vec2(x, y), b, ModifierKeys.None);
             ImportSurveyText(string.Join("\n", Enumerable.Range(0, 11).SelectMany(i => Enumerable.Range(0, 10).Select(j =>
@@ -501,12 +502,14 @@ public partial class MainWindow
             if (pg.Quantities.GetValueOrDefault("Cut (CY)") + pg.Quantities.GetValueOrDefault("Fill (CY)") <= 0) throw new InvalidOperationException("the pad moved no earth");
             if (_doc.Project.Elements.OfType<Core.Landscape.SpotElevation>().Count() != 2 || _doc.Project.Elements.OfType<Core.Landscape.SlopeArrow>().Count() != 1) throw new InvalidOperationException("spots or slope arrow missing");
             Select(t.Id);
+            Run("ZOOMEXT", none);
         });
         await Step("the graded ground in 3D", () => { Run("3D", none); Model3D.ZoomExtents(_doc); });
         await Step("the earthwork schedule", () => { Run("PLAN", none); Run("EARTHWORK", none); });
         await Step("Irrigation: backflow, head layout, drip, tree bubblers, valves, laterals, mainline, sizing", () =>
         {
             Run("PLAN", none);
+            Ribbon.SelectedItem = Ribbon.Items.OfType<TabItem>().First(t => (t.Header as string) == "_Landscape");
             LandscapeTabs.SelectedIndex = 2;
             void L(double x, double y, MouseButton b = MouseButton.Left) => OnPlanClick(new Core.Geometry.Vec2(x, y), b, ModifierKeys.None);
             void Pick(string type) { TypeSelector.SelectedItem = TypeSelector.Items.OfType<TypeChoice>().First(c => c.Type == type); }
@@ -533,6 +536,7 @@ public partial class MainWindow
             var lat = _doc.Project.Elements.OfType<Core.Landscape.IrrigationPipe>().First(x => x.Kind == Core.Landscape.PipeKind.Lateral);
             if (lat.Size < 0.75) throw new InvalidOperationException("the lateral was not sized");
             Select(heads.First().Id);
+            Run("ZOOMEXT", none);
         });
         await Step("the irrigation in 3D", () => { Run("3D", none); Model3D.ZoomExtents(_doc); });
         await Step("the irrigation schedule", () => { Run("PLAN", none); Run("IRRIGATIONSCHEDULE", none); });
