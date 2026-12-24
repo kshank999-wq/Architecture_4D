@@ -61,7 +61,7 @@ public sealed class CoordinatesWindow : Window
         _system.Text = loc.CoordinateSystem; _datum.Text = loc.VerticalDatum;
         Row(("Coordinate system", _system), ("Vertical datum", _datum));
         _e0.Text = F(loc.SurveyPointOfOrigin.X); _n0.Text = F(loc.SurveyPointOfOrigin.Y); _z0.Text = F(loc.SurveyPointOfOrigin.Z); _angle.Text = F(loc.AngleToNorth);
-        Row(("Level 1 floor at E", _e0), ("N", _n0), ("Elev.", _z0), ("North °", _angle));
+        Row(("Model origin at E", _e0), ("N", _n0), ("Elev.", _z0), ("North °", _angle));
 
         Heading("Project center — the working center");
         Note("A point on the project, tied to the survey. Plans, elevations, sections and site plans are centred on it, so every sheet lines up; positions can be read from it. Moving it changes no coordinates.");

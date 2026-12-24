@@ -36,7 +36,7 @@ public partial class MainWindow
                         l.SurveyPointOfOrigin = next.SurveyPointOfOrigin; l.AngleToNorth = next.AngleToNorth;
                         l.Center = next.Center; l.CenterName = next.CenterName;
                     });
-                if (surveyMoved) Log($"survey control: level 1 floor at E {Coordinates.N(next.SurveyPointOfOrigin.X)}, N {Coordinates.N(next.SurveyPointOfOrigin.Y)}, elevation {Coordinates.N(next.SurveyPointOfOrigin.Z)}, north {next.AngleToNorth:0.####}°");
+                if (surveyMoved) Log($"survey control: model origin at E {Coordinates.N(next.SurveyPointOfOrigin.X)}, N {Coordinates.N(next.SurveyPointOfOrigin.Y)}, elevation {Coordinates.N(next.SurveyPointOfOrigin.Z)}, north {next.AngleToNorth:0.####}°");
                 if (centerMoved) LogCenter();
                 Log($"positions show as {(_coordMode == CoordinateMode.Survey ? "survey eastings and northings" : "distances from the project center")}");
                 if (w.PickInPlan) RunCoordinates("SETCENTER");

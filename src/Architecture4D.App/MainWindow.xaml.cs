@@ -1401,7 +1401,7 @@ public partial class MainWindow : Window
                 Row("Revision", _doc.Project.Revision.ToString());
                 var sl = _doc.Project.Location;
                 Row("Coordinate system", sl.CoordinateSystem);
-                Row("Level 1 floor", $"E {Coordinates.N(sl.SurveyPointOfOrigin.X)}, N {Coordinates.N(sl.SurveyPointOfOrigin.Y)}, elev. {Coordinates.N(sl.SurveyPointOfOrigin.Z)}");
+                Row("Model origin", $"E {Coordinates.N(sl.SurveyPointOfOrigin.X)}, N {Coordinates.N(sl.SurveyPointOfOrigin.Y)}, elev. {Coordinates.N(sl.SurveyPointOfOrigin.Z)}");
                 Row("Project center", sl.CenterSurvey is { } pcs ? $"{sl.CenterName}: E {Coordinates.N(pcs.X)}, N {Coordinates.N(pcs.Y)}" : "not set (Collaborate ▸ Coordinates)");
                 Row("Elements", _doc.Project.Elements.Count.ToString());
             }
