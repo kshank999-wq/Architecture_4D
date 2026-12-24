@@ -105,6 +105,8 @@ public sealed class CivilData
     public double FeetPerUnit { get; set; } = 1;
     /// <summary>The project center Civil Survey 4D has, in survey feet, if it has one.</summary>
     public (string name, Vec3 survey)? ProjectCenter { get; set; }
+    /// <summary>Civil Survey 4D's project north with its center, degrees clockwise of north, where it gives one.</summary>
+    public double? ProjectNorth { get; set; }
 }
 
 public sealed class CivilSurface
@@ -182,7 +184,10 @@ public static class CivilSurveyReader
         var data = new CivilData { Units = doc.Units ?? "Feet", Checksum = Checksum(companionPath) };
         double scale = (doc.Units ?? "").StartsWith("Met", StringComparison.OrdinalIgnoreCase) ? Units.Length.FeetPerMetre : 1;
         if (doc.ProjectCenter is { } pc)
+        {
             data.ProjectCenter = (string.IsNullOrWhiteSpace(pc.Name) ? "Project Center" : pc.Name!, new Vec3(pc.East * scale, pc.North * scale, pc.Elevation * scale));
+            data.ProjectNorth = pc.ProjectNorth;
+        }
         Vec3 FromDrawing(double x, double y, double z) => new(x * scale, -y * scale, z * scale);
         if (scale != 1) data.Notes.Add("civil drawing is in metres; converted to feet");
 
@@ -319,6 +324,7 @@ public static class CivilSurveyReader
         public double North { get; set; }
         public double East { get; set; }
         public double Elevation { get; set; }
+        public double? ProjectNorth { get; set; }
     }
     private sealed class AnnotationDto
     {
@@ -396,13 +402,23 @@ public sealed class CoordinationPackage
     public List<UtilityPortDto> UtilityPorts { get; set; } = new();
 
     /// <summary>The project center both programs centre their views on: survey easting, northing and elevation (level 1's floor).</summary>
-    public sealed record ProjectCenterDto(string Name, double East, double North, double Elevation);
+    /// <param name="ProjectNorth">Project north - the model's +Y - in degrees clockwise of north, so Civil Survey 4D can turn its sheets the same way.</param>
+    public sealed record ProjectCenterDto(string Name, double East, double North, double Elevation, double ProjectNorth = 0);
     public sealed record FootprintDto(Guid ElementId, string Level, double Elevation, List<double[]> Polygon);
     public sealed record FloorElevationDto(string Level, double Elevation);
     public sealed record UtilityPortDto(Guid Id, Guid ElementId, string Service, double[] Position, double? Invert,
                                         double[]? Direction, double? Diameter, double? Slope, string Status);
 
     public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    /// <summary>Project north in degrees clockwise of north: the model's +Y lies the angle to north anticlockwise of it.</summary>
+    public static double ProjectNorthOf(Model.ProjectLocation loc)
+    {
+        double a = -loc.AngleToNorth % 360;
+        if (a > 180) a -= 360;
+        if (a <= -180) a += 360;
+        return a;
+    }
 
     /// <summary>
     /// Footprints are the outline of each storey's floors at the lowest storey (the building's
@@ -415,7 +431,7 @@ public sealed class CoordinationPackage
             ProjectId = p.Id, ProjectName = p.Name, SourceRevision = p.Revision,
             CoordinateSystem = p.Location.CoordinateSystem,
             VerticalDatum = p.Location.VerticalDatum,
-            ProjectCenter = p.Location.CenterSurvey is { } c ? new ProjectCenterDto(p.Location.CenterName, c.X, c.Y, c.Z) : null,
+            ProjectCenter = p.Location.CenterSurvey is { } c ? new ProjectCenterDto(p.Location.CenterName, c.X, c.Y, c.Z, ProjectNorthOf(p.Location)) : null,
         };
         var loc = p.Location;
         double[] S(Vec3 v) { var s = loc.ToSurvey(v); return new[] { s.X, s.Y, s.Z }; }

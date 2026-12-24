@@ -330,6 +330,12 @@ public partial class MainWindow
             SheetPane.Focus();
             ShowProperties();
         });
+        await Step("NORTHARROW: compass rose with the company name", () =>
+        {
+            Run("NORTHARROW", new[] { "CompassRose", "Acme", "Engineering" });
+            if (Core.Preferences.OfficePreferences.Current.Style != Core.Sheets.NorthArrowStyle.CompassRose) throw new InvalidOperationException("the style was not taken");
+            OpenSheet(_doc.Project.Sheets.First(s => s.Number == "A-101").Id);
+        });
         await Step("schedule sheet", () =>
         {
             var sch = _doc.Project.Sheets.FirstOrDefault(s => s.Number == "A-601") ?? throw new InvalidOperationException("no A-601");

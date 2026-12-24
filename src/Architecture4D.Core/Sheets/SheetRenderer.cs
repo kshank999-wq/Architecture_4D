@@ -263,6 +263,9 @@ public static class SheetRenderer
             d.Texts.Add(new SheetText(c + new Vec2(0, -0.04), gl.Name, 9, TextAlign.Center));
         }
 
+        // A plan has the model's +Y up the paper, so its arrow points to true north: the angle to north the other way.
+        var office = Preferences.OfficePreferences.Current;
+        NorthArrows.Draw(d, new Vec2(box.X1 - 0.35, box.Y0 - 0.42), -p.Location.AngleToNorth, office.Style, office.CompanyName, 0.28);
         ViewTitle(d, vp, box, string.IsNullOrWhiteSpace(vp.Title) ? level.Name.ToUpperInvariant() + " PLAN" : vp.Title, DrawingScale.LabelFor(vp.FeetPerInch));
     }
 
@@ -346,14 +349,10 @@ public static class SheetRenderer
             }
         }
 
-        // north arrow, true to the survey: model north is turned back by the angle to north
-        double an = -p.Location.AngleToNorth * Math.PI / 180;
-        var north = new Vec2(-Math.Sin(an), Math.Cos(an));
-        var arrowAt = new Vec2(box.X1 - 0.45, box.Y1 - 0.55);
-        var side = north.Perp;
-        d.Lines.Add(new SheetLine(Circle(arrowAt, 0.3), true, 0.5));
-        d.Lines.Add(new SheetLine(new[] { arrowAt + north * 0.28, arrowAt - north * 0.2 + side * 0.12, arrowAt - north * 0.1, arrowAt - north * 0.2 - side * 0.12 }, true, 0.5, Filled: true));
-        d.Texts.Add(new SheetText(arrowAt + north * 0.42 + new Vec2(0, -0.04), "N", 9, TextAlign.Center, Bold: true));
+        // north arrow, true to the survey: the plan has the model's +Y up, so true north lies the angle to north
+        // the other way round. The office's arrow, with the company's name in its middle.
+        var prefs = Preferences.OfficePreferences.Current;
+        NorthArrows.Draw(d, new Vec2(box.X1 - 0.5, box.Y1 - 0.62), -p.Location.AngleToNorth, prefs.Style, prefs.CompanyName, 0.4);
 
         var sp = p.Location.SurveyPointOfOrigin;
         d.Texts.Add(new SheetText(new Vec2(box.X0 + 0.1, box.Y0 + 0.12),
