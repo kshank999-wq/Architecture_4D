@@ -407,6 +407,26 @@ public sealed class PlanView : FrameworkElement
             Label(dc, gl.Name, s, center: true);
         }
 
+        // the project center: a quartered circle, the working point views centre on
+        if (_doc.Project.Location.Center is { } pc)
+        {
+            var at = ToScreen(pc);
+            const double r = 9;
+            var fill = new SolidColorBrush(Color.FromRgb(0x4F, 0xC3, 0xF7));
+            var pen = new Pen(fill, 1.4);
+            dc.DrawEllipse(null, pen, at, r, r);
+            var q1 = new StreamGeometry();
+            using (var g = q1.Open())
+            {
+                g.BeginFigure(at, true, true); g.LineTo(new Point(at.X + r, at.Y), true, false); g.ArcTo(new Point(at.X, at.Y - r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true, false);
+                g.BeginFigure(at, true, true); g.LineTo(new Point(at.X - r, at.Y), true, false); g.ArcTo(new Point(at.X, at.Y + r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true, false);
+            }
+            dc.DrawGeometry(fill, null, q1);
+            dc.DrawLine(pen, new Point(at.X - r - 5, at.Y), new Point(at.X + r + 5, at.Y));
+            dc.DrawLine(pen, new Point(at.X, at.Y - r - 5), new Point(at.X, at.Y + r + 5));
+            Label(dc, _doc.Project.Location.CenterName, new Point(at.X + r + 4, at.Y - r - 14), center: false);
+        }
+
         // scan points under everything else
         if (_cloud.Count > 0)
         {

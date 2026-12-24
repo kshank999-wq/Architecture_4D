@@ -24,6 +24,22 @@ public sealed class ProjectLocation
     public string CoordinateSystem { get; set; } = "Unspecified";
     public string VerticalDatum { get; set; } = "Unspecified";
 
+    /// <summary>
+    /// The project center: the working center of the drawing, a point on the building (model feet)
+    /// that is not the survey's origin. The survey coordinates stay as they are; plans, elevations,
+    /// sections and site plans are centred on this point, so every sheet lines up. Null until set,
+    /// when views centre on what they show.
+    /// </summary>
+    public Vec2? Center { get; set; }
+    public string CenterName { get; set; } = "Project Center";
+
+    /// <summary>The center's survey coordinates (easting, northing, elevation of level 1's floor).</summary>
+    public Vec3? CenterSurvey => Center is { } c ? ToSurvey(new Vec3(c.X, c.Y, 0)) : null;
+
+    /// <summary>Puts the center on the survey point given in survey coordinates.</summary>
+    public void SetCenterFromSurvey(double easting, double northing) =>
+        Center = FromSurvey(new Vec3(easting, northing, SurveyPointOfOrigin.Z)).XY;
+
     public Vec3 ToSurvey(Vec3 model)
     {
         double a = AngleToNorth * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a);

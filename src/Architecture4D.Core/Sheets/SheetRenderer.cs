@@ -151,7 +151,9 @@ public static class SheetRenderer
             .Concat(AnnotationPoints(doc.Project, levelId))
             .ToList();
         if (pts.Count == 0) return null;
-        return (new Vec2(pts.Min(q => q.X), pts.Min(q => q.Y)), new Vec2(pts.Max(q => q.X), pts.Max(q => q.Y)));
+        var e = (new Vec2(pts.Min(q => q.X), pts.Min(q => q.Y)), new Vec2(pts.Max(q => q.X), pts.Max(q => q.Y)));
+        // every plan centres on the project center, so plans of every level line up sheet to sheet
+        return doc.Project.Location.Center is { } c ? Coordinates.CenterOn(e, c) : e;
     }
 
     /// <summary>Where a level's hand-placed annotation reaches (at the plan scale, which is near enough for extents).</summary>
@@ -291,7 +293,8 @@ public static class SheetRenderer
                 .Select(v => Interop.CivilOverlay.ToModel(p, c.link, v).XY)))
             .ToList();
         if (pts.Count == 0) return null;
-        return (new Vec2(pts.Min(q => q.X), pts.Min(q => q.Y)), new Vec2(pts.Max(q => q.X), pts.Max(q => q.Y)));
+        var e = (new Vec2(pts.Min(q => q.X), pts.Min(q => q.Y)), new Vec2(pts.Max(q => q.X), pts.Max(q => q.Y)));
+        return p.Location.Center is { } c ? Coordinates.CenterOn(e, c) : e;
     }
 
     /// <summary>
@@ -354,7 +357,18 @@ public static class SheetRenderer
 
         var sp = p.Location.SurveyPointOfOrigin;
         d.Texts.Add(new SheetText(new Vec2(box.X0 + 0.1, box.Y0 + 0.12),
-            $"Survey point of the model origin: E {sp.X:0.###}, N {sp.Y:0.###}, angle to north {p.Location.AngleToNorth:0.####}°", 5.5, Gray: 0.4));
+            p.Location.CenterSurvey is { } cs
+                ? $"{p.Location.CenterName}: E {cs.X:0.###}, N {cs.Y:0.###}; {p.Location.CoordinateSystem}, angle to north {p.Location.AngleToNorth:0.####}°"
+                : $"Survey point of the model origin: E {sp.X:0.###}, N {sp.Y:0.###}, angle to north {p.Location.AngleToNorth:0.####}°", 5.5, Gray: 0.4));
+        if (p.Location.Center is { } pc)
+        {
+            // the project center's mark: a circle quartered, as on the plans
+            var at = S(pc);
+            d.Lines.Add(new SheetLine(Circle(at, 0.08), true, 0.35));
+            d.Lines.Add(new SheetLine(new[] { at + new Vec2(-0.13, 0), at + new Vec2(0.13, 0) }, false, 0.25));
+            d.Lines.Add(new SheetLine(new[] { at + new Vec2(0, -0.13), at + new Vec2(0, 0.13) }, false, 0.25));
+            d.Texts.Add(new SheetText(at + new Vec2(0.12, 0.1), "PC", 6, TextAlign.Left, Bold: true));
+        }
         ViewTitle(d, vp, box, string.IsNullOrWhiteSpace(vp.Title) ? "SITE PLAN" : vp.Title, DrawingScale.LabelFor(vp.FeetPerInch));
     }
 
@@ -378,7 +392,15 @@ public static class SheetRenderer
         double k = vp.FeetPerInch, m = 0.35 * k;
         var levels = v.Levels.Where(l => l.Y >= v.Min.Y - 1 && l.Y <= v.Max.Y + 1).Select(l => l.Y).ToList();
         double top = Math.Max(v.Max.Y, levels.DefaultIfEmpty(v.Max.Y).Max() + 0.15 * k);
-        return (v, new Vec2(v.Min.X - m, v.Min.Y - m), new Vec2(v.Max.X + LevelLabelRoom * k, top + m));
+        var min = new Vec2(v.Min.X - m, v.Min.Y - m);
+        var max = new Vec2(v.Max.X + LevelLabelRoom * k, top + m);
+        // across the view, centre on the project center, so elevations and sections line up with each other and the plans
+        if (doc.Project.Location.Center is { } c && !v.IsEmpty)
+        {
+            double cx = (new Vec3(c.X, c.Y, f.Origin.Z) - f.Origin).Dot(f.Right);
+            (min, max) = Coordinates.CenterOn((min, max), new Vec2(cx, 0), y: false);
+        }
+        return (v, min, max);
     }
 
     public static string DefaultTitle(Viewport vp) => vp.Kind switch

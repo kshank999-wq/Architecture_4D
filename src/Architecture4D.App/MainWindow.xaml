@@ -918,6 +918,28 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Coordinates" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="COORDINATES" ToolTip="The survey control the project sits on, the project center views centre on, and how positions are shown." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCoordinates" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Coordinates" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SETCENTER" ToolTip="Click the project center: plans, elevations, sections and site plans centre on it. No survey coordinate changes." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSetCenter" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Set Center" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="ZOOMCENTER" ToolTip="Centre the plan on the project center." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchZoomCenter" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Zoom to Center" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="Coordination" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="CLASH" ToolTip="Clash check: walls, floors, doors, stairs, furniture and linked civil utilities against each other, with clearances and duplicates." Click="Ribbon_Click">

@@ -103,6 +103,8 @@ public sealed class CivilData
     public List<CivilLabel> Labels { get; } = new();
     /// <summary>Feet per drawing unit the linework was read with (1 for a foot drawing).</summary>
     public double FeetPerUnit { get; set; } = 1;
+    /// <summary>The project center Civil Survey 4D has, in survey feet, if it has one.</summary>
+    public (string name, Vec3 survey)? ProjectCenter { get; set; }
 }
 
 public sealed class CivilSurface
@@ -179,6 +181,8 @@ public static class CivilSurveyReader
         var doc = JsonSerializer.Deserialize<DocDto>(json, Options) ?? throw new InvalidDataException("not a Civil Survey 4D companion file");
         var data = new CivilData { Units = doc.Units ?? "Feet", Checksum = Checksum(companionPath) };
         double scale = (doc.Units ?? "").StartsWith("Met", StringComparison.OrdinalIgnoreCase) ? Units.Length.FeetPerMetre : 1;
+        if (doc.ProjectCenter is { } pc)
+            data.ProjectCenter = (string.IsNullOrWhiteSpace(pc.Name) ? "Project Center" : pc.Name!, new Vec3(pc.East * scale, pc.North * scale, pc.Elevation * scale));
         Vec3 FromDrawing(double x, double y, double z) => new(x * scale, -y * scale, z * scale);
         if (scale != 1) data.Notes.Add("civil drawing is in metres; converted to feet");
 
@@ -307,6 +311,14 @@ public static class CivilSurveyReader
         public List<SolidDto> Solids { get; set; } = new();
         public List<CloudDto> PointClouds { get; set; } = new();
         public List<AnnotationDto> Annotations { get; set; } = new();
+        public CenterDto? ProjectCenter { get; set; }
+    }
+    private sealed class CenterDto
+    {
+        public string? Name { get; set; }
+        public double North { get; set; }
+        public double East { get; set; }
+        public double Elevation { get; set; }
     }
     private sealed class AnnotationDto
     {
@@ -376,10 +388,15 @@ public sealed class CoordinationPackage
     public DateTime PublishedUtc { get; set; } = DateTime.UtcNow;
     public string Units { get; set; } = "Feet";
     public string CoordinateSystem { get; set; } = "";
+    public string VerticalDatum { get; set; } = "";
+    /// <summary>The shared working center, in survey coordinates, or null if architecture has not set one.</summary>
+    public ProjectCenterDto? ProjectCenter { get; set; }
     public List<FootprintDto> Footprints { get; set; } = new();
     public List<FloorElevationDto> FinishedFloors { get; set; } = new();
     public List<UtilityPortDto> UtilityPorts { get; set; } = new();
 
+    /// <summary>The project center both programs centre their views on: survey easting, northing and elevation (level 1's floor).</summary>
+    public sealed record ProjectCenterDto(string Name, double East, double North, double Elevation);
     public sealed record FootprintDto(Guid ElementId, string Level, double Elevation, List<double[]> Polygon);
     public sealed record FloorElevationDto(string Level, double Elevation);
     public sealed record UtilityPortDto(Guid Id, Guid ElementId, string Service, double[] Position, double? Invert,
@@ -397,6 +414,8 @@ public sealed class CoordinationPackage
         {
             ProjectId = p.Id, ProjectName = p.Name, SourceRevision = p.Revision,
             CoordinateSystem = p.Location.CoordinateSystem,
+            VerticalDatum = p.Location.VerticalDatum,
+            ProjectCenter = p.Location.CenterSurvey is { } c ? new ProjectCenterDto(p.Location.CenterName, c.X, c.Y, c.Z) : null,
         };
         var loc = p.Location;
         double[] S(Vec3 v) { var s = loc.ToSurvey(v); return new[] { s.X, s.Y, s.Z }; }

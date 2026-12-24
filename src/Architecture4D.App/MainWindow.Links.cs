@@ -88,6 +88,7 @@ public partial class MainWindow
         Log($"linked {Path.GetFileName(link.Path)}: {data.Linework.Count} lines, {data.Labels.Count} labels, {data.Points.Count} points, {data.Surfaces.Count} surfaces, {data.Solids.Count} solids. Read only; it reloads when this project opens, and the status bar says when it is saved again.");
         foreach (var n in data.Notes) Log("  " + n);
         CheckAlignment(link, data);
+        AdoptCivilCenter(data);
         _model3DStale = true;
         ViewTabs.SelectedIndex = 1;
         Show3D();

@@ -291,6 +291,22 @@ public partial class VxIcon
                 AddDot(new Point(8, 9.5), F("#FF4A90D9"), 1.6); AddDot(new Point(8, 13.5), F("#FF4A90D9"), 1.6); AddDot(new Point(8, 17.5), F("#FF4A90D9"), 1.6);
                 P("M11,9.5 L17,9.5 M11,13.5 L17,13.5 M11,17.5 L15,17.5", null, Ink, 1.1);
                 return true;
+            case "ArchCoordinates":
+                P("M3,21 L3,3 M3,21 L21,21", null, Ink, 1.3);
+                P("M3,3 L1.5,6 M3,3 L4.5,6 M21,21 L18,19.5 M21,21 L18,22.5", null, Ink, 1.1);
+                P("M7,7 L19,7 L19,17 L7,17 Z", null, F("#FF8A9096"), 0.8);
+                AddDot(new Point(13, 12), F("#FF4FC3F7"), 2.2);
+                return true;
+            case "ArchSetCenter":
+                P("M12,12 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0", null, F("#FF4FC3F7"), 1.4);
+                P("M12,12 L19,12 A7,7 0 0,0 12,5 Z M12,12 L5,12 A7,7 0 0,0 12,19 Z", F("#FF4FC3F7"), null, 0);
+                P("M2,12 L22,12 M12,2 L12,22", null, F("#FF4FC3F7"), 1.0);
+                return true;
+            case "ArchZoomCenter":
+                P("M10,10 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0", null, Ink, 1.4);
+                P("M14.5,14.5 L21,21", null, Ink, 2.2);
+                AddDot(new Point(10, 10), F("#FF4FC3F7"), 2.2);
+                return true;
             case "ArchHelp":
                 AddDot(new Point(12, 12), AccentSoft, 9.5);
                 P("M12,3 A9,9 0 1 1 11.99,3 Z", null, Accent, 1.4);

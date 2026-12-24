@@ -541,6 +541,25 @@ public partial class MainWindow
         await Step("the irrigation in 3D", () => { Run("3D", none); Model3D.ZoomExtents(_doc); });
         await Step("the irrigation schedule", () => { Run("PLAN", none); Run("IRRIGATIONSCHEDULE", none); });
         await Step("back to plan after grading and irrigation", () => { Run("PLAN", none); LandscapeTabs.SelectedIndex = 0; }, shot: false);
+        await Step("Coordinates: set the project center; survey coordinates stay put; sheets centre on it", () =>
+        {
+            Ribbon.SelectedItem = Ribbon.Items.OfType<TabItem>().First(t => (t.Header as string) == "_Collaborate");
+            var loc = _doc.Project.Location;
+            var probe = new Core.Geometry.Vec3(7, 3, 0);
+            var before = loc.ToSurvey(probe);
+            Run("SETCENTER", none);
+            OnPlanClick(new Core.Geometry.Vec2(20, 10), MouseButton.Left, ModifierKeys.None);
+            if (_doc.Project.Location.Center != new Core.Geometry.Vec2(20, 10)) throw new InvalidOperationException("the center was not set");
+            if ((_doc.Project.Location.ToSurvey(probe) - before).Length > 1e-9) throw new InvalidOperationException("setting the center moved survey coordinates");
+            var lv = _doc.Project.Levels.OrderBy(l => l.Elevation).First();
+            var e = Core.Sheets.SheetRenderer.PlanExtents(_doc, lv.Id)!.Value;
+            if (((e.min + e.max) / 2 - new Core.Geometry.Vec2(20, 10)).Length > 1e-6) throw new InvalidOperationException("the plan is not centred on the project center");
+            _coordMode = CoordinateMode.Survey;
+            if (!Pos(new Core.Geometry.Vec2(20, 10)).StartsWith("E ")) throw new InvalidOperationException("positions don't read in survey coordinates");
+            Run("ZOOMCENTER", none);
+            Select(null);
+        });
+        await Dialog("coordinates", () => new CoordinatesWindow(this, _doc, _coordMode));
         await Dialog("door creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Door));
         await Dialog("window creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Window));
         await Step("A starts the selection arrow; a crossing box selects the walls it touches", () =>

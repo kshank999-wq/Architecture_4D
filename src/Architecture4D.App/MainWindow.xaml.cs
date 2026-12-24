@@ -86,7 +86,7 @@ public partial class MainWindow : Window
         Plan.ModelMouseMove += m =>
         {
             _cursor = m;
-            CoordText.Text = $"X {Length.Format(m.X, _doc.Project.Units)}   Y {Length.Format(m.Y, _doc.Project.Units)}";
+            CoordText.Text = Pos(m);
             UpdateGhost();
         };
         Model3D.Picked += id => Select(id);
@@ -197,7 +197,8 @@ public partial class MainWindow : Window
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "DOORCREATOR", "WINDOWCREATOR", "STOREFRONT",
         "TREE", "SHRUB", "GROUNDCOVER", "PLANT", "BOULDER", "PLANTROW", "MASSPLANT", "LAWN", "BED", "PAVING", "GRAVEL", "PATH", "PLANTSCHEDULE",
         "TERRAIN", "TERRAINIMPORT", "PAD", "SPOT", "SLOPEARROW", "EARTHWORK", "SPRAY", "ROTOR", "BUBBLER", "HEADLAYOUT", "TREEBUBBLERS",
-        "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE", "CAPTURE",
+        "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE",
+        "COORDINATES", "SETCENTER", "ZOOMCENTER", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -339,6 +340,7 @@ public partial class MainWindow : Window
                 case "TERRAIN": case "TERRAINIMPORT": case "PAD": case "SPOT": case "SLOPEARROW": case "EARTHWORK": case "SPRAY": case "ROTOR":
                 case "BUBBLER": case "HEADLAYOUT": case "TREEBUBBLERS": case "LATERAL": case "MAINLINE": case "DRIPLINE": case "VALVE":
                 case "CONTROLLER": case "BACKFLOW": case "SIZEPIPES": case "IRRIGATIONSCHEDULE": RunGrading(cmd); break;
+                case "COORDINATES": case "SETCENTER": case "ZOOMCENTER": RunCoordinates(cmd); break;
                 case "WINDOWCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Window); break;
                 case "CAPTURE":
                     if (_scanPoints.Count == 0) { Log("Load a scan first (CLOUD). Without one, use the door and window creator to model it by hand."); break; }
@@ -516,7 +518,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m) || IfcPlaceClick(m) || StorefrontClick(m) || LandscapeClick(m) || GradingClick(m)) return;
+        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m) || IfcPlaceClick(m) || StorefrontClick(m) || LandscapeClick(m) || GradingClick(m) || CoordinatesClick(m)) return;
         var lvl = CurrentLevel;
         var picks = Plan.Picks;
         switch (_tool)
@@ -1397,7 +1399,10 @@ public partial class MainWindow : Window
             {
                 Row("Units", _doc.Project.Units.ToString());
                 Row("Revision", _doc.Project.Revision.ToString());
-                Row("Survey origin", $"{_doc.Project.Location.SurveyPointOfOrigin}");
+                var sl = _doc.Project.Location;
+                Row("Coordinate system", sl.CoordinateSystem);
+                Row("Level 1 floor", $"E {Coordinates.N(sl.SurveyPointOfOrigin.X)}, N {Coordinates.N(sl.SurveyPointOfOrigin.Y)}, elev. {Coordinates.N(sl.SurveyPointOfOrigin.Z)}");
+                Row("Project center", sl.CenterSurvey is { } pcs ? $"{sl.CenterName}: E {Coordinates.N(pcs.X)}, N {Coordinates.N(pcs.Y)}" : "not set (Collaborate ▸ Coordinates)");
                 Row("Elements", _doc.Project.Elements.Count.ToString());
             }
             return;
@@ -1511,7 +1516,7 @@ public partial class MainWindow : Window
                 });
             }
             else if (t == typeof(Vec2) || t == typeof(Vec3))
-                Row(prop.Name, value is Vec2 v2 ? $"{Length.Format(v2.X, units)}, {Length.Format(v2.Y, units)}" : value is Vec3 v3 ? $"{Length.Format(v3.X, units)}, {Length.Format(v3.Y, units)}, {Length.Format(v3.Z, units)}" : "");
+                Row(prop.Name, value is Vec2 v2 ? Pos(v2) : value is Vec3 v3 ? $"{Pos(v3.XY)}, {Length.Format(v3.Z, units)}" : "");
         }
 
         if (el is FamilyInstance inst && _doc.Project.Library.Find(inst.Family) is { } def)

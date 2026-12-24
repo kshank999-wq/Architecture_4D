@@ -2174,6 +2174,65 @@ Section("Irrigation: heads, layout, drip, zones, pipe sizing, schedule");
     Check("  and every element of it builds", siteYard.Elements.Where(e => e is Architecture4D.Core.Landscape.Terrain or Architecture4D.Core.Landscape.GradingPad or Architecture4D.Core.Landscape.IrrigationHead or Architecture4D.Core.Landscape.IrrigationPipe or Architecture4D.Core.Landscape.IrrigationEquipment).All(e => siteDoc.Geometry(e).Plan.Count > 0));
 }
 
+Section("Linked coordinates: survey control and the project center");
+{
+    var cp = SampleProject.House();   // survey point of the model origin E 5000, N 10000, elevation 100
+    var loc = cp.Location;
+    loc.AngleToNorth = 0;
+    Check("no project center until one is set", loc.Center == null && loc.CenterSurvey == null);
+    var cdoc = new Document(cp);
+    var bc = Coordinates.BuildingCenter(cdoc)!.Value;
+    Check("the building's center is the middle of its walls and floors", Math.Abs(bc.X - 20) < 1 && Math.Abs(bc.Y - 10.6) < 4, bc.ToString());
+    loc.SetCenterFromSurvey(5020, 10014);
+    Check("a center typed in survey coordinates lands on the model", loc.Center is { } cc && Math.Abs(cc.X - 20) < 1e-9 && Math.Abs(cc.Y - 14) < 1e-9);
+    Check("  and reads back the same survey coordinates", Math.Abs(loc.CenterSurvey!.Value.X - 5020) < 1e-9 && Math.Abs(loc.CenterSurvey!.Value.Y - 10014) < 1e-9 && Math.Abs(loc.CenterSurvey!.Value.Z - 100) < 1e-9);
+    loc.AngleToNorth = 30;
+    var before = loc.ToSurvey(new Vec3(7, 3, 0));
+    loc.SetCenterFromSurvey(5011, 10022);
+    Check("setting the center never moves the survey coordinates of anything", (loc.ToSurvey(new Vec3(7, 3, 0)) - before).Length < 1e-9);
+    Check("  and works turned to grid north", (loc.CenterSurvey!.Value - new Vec3(5011, 10022, 100)).Length < 1e-9);
+    loc.AngleToNorth = 0;
+    loc.SetCenterFromSurvey(5020, 10014);
+    Check("positions read in survey coordinates", Coordinates.Format(cp, new Vec2(10, 4), CoordinateMode.Survey) == "E 5,010.000   N 10,004.000");
+    Check("  or from the project center along the building's axes", Coordinates.Format(cp, new Vec2(10, 4), CoordinateMode.Project).StartsWith("W 10'-0\"   S 10'-0\"  from Project Center"), Coordinates.Format(cp, new Vec2(10, 4), CoordinateMode.Project));
+    var ce = Coordinates.CenterOn((new Vec2(0, 0), new Vec2(40, 28)), new Vec2(30, 14));
+    Check("extents widen to put the center in the middle", ce.min == new Vec2(0, 0) && ce.max == new Vec2(60, 28), $"{ce.min} {ce.max}");
+    var ce2 = Coordinates.CenterOn((new Vec2(0, 0), new Vec2(40, 28)), new Vec2(30, 10));
+    Check("  by the farther side", ce2.min == new Vec2(0, -8) && ce2.max == new Vec2(60, 28), $"{ce2.min} {ce2.max}");
+
+    // sheets: plans of both storeys and the elevations put the center in the middle of their viewports
+    cp.Location.Center = new Vec2(10, 8);
+    cdoc = new Document(cp);
+    cdoc.Edit("sheet set", q => Architecture4D.Core.Sheets.SheetLayout.DefaultSet(cdoc));
+    foreach (var lv in cp.Levels.Where(l => l.IsStorey))
+    {
+        var pe = Architecture4D.Core.Sheets.SheetRenderer.PlanExtents(cdoc, lv.Id)!.Value;
+        Check($"the {lv.Name} plan is centred on the project center", ((pe.min + pe.max) / 2 - new Vec2(10, 8)).Length < 1e-9);
+    }
+    var sheetWithPlan = cp.Sheets.First(x => x.Viewports.Any(v => v.Kind == Architecture4D.Core.Sheets.ViewportKind.Plan));
+    var pvp = sheetWithPlan.Viewports.First(v => v.Kind == Architecture4D.Core.Sheets.ViewportKind.Plan);
+    var rendered = Architecture4D.Core.Sheets.SheetRenderer.Render(cdoc, sheetWithPlan);
+    Near("  so the center lands at the middle of the viewport on the sheet", (rendered.Viewports[pvp.Id].Center - pvp.Center).Length, 0, 1e-9);
+    var south = new Architecture4D.Core.Sheets.Viewport { Kind = Architecture4D.Core.Sheets.ViewportKind.Elevation, Direction = Architecture4D.Core.Views.ViewDirection.South, FeetPerInch = 8 };
+    var north = new Architecture4D.Core.Sheets.Viewport { Kind = Architecture4D.Core.Sheets.ViewportKind.Elevation, Direction = Architecture4D.Core.Views.ViewDirection.North, FeetPerInch = 8 };
+    var fS = Architecture4D.Core.Sheets.SheetRenderer.FrameOf(south)!; var fN = Architecture4D.Core.Sheets.SheetRenderer.FrameOf(north)!;
+    var (wS, _) = Architecture4D.Core.Sheets.SheetRenderer.Size(cdoc, south, Architecture4D.Core.Sheets.SheetSize.Standard[0]);
+    cp.Location.Center = null;
+    var (wS0, _) = Architecture4D.Core.Sheets.SheetRenderer.Size(new Document(cp), south, Architecture4D.Core.Sheets.SheetSize.Standard[0]);
+    Check("an elevation widens to centre on a center off the building's middle", wS > wS0 + 1, $"{wS:0.##} vs {wS0:0.##}");
+    cp.Location.Center = new Vec2(10, 8);
+
+    // shared with Civil Survey 4D
+    var pkg = CoordinationPackage.Build(cp);
+    Check("the coordination package carries the project center in survey coordinates", pkg.ProjectCenter is { } pc && Math.Abs(pc.East - 5010) < 1e-9 && Math.Abs(pc.North - 10008) < 1e-9 && pc.Name == "Project Center");
+    var civilFile = Tmp("center.cs4d");
+    File.WriteAllText(civilFile, JsonSerializer.Serialize(new { Version = 1, Application = "Civil Survey 4D", Units = "Imperial", Points = Array.Empty<object>(), ProjectCenter = new { Name = "Site Center", North = 10030.5, East = 5025.25, Elevation = 101 } }));
+    var cdata = CivilSurveyReader.Read(civilFile);
+    Check("a project center in a Civil Survey 4D file is read", cdata.ProjectCenter is { } cpc && cpc.name == "Site Center" && (cpc.survey - new Vec3(5025.25, 10030.5, 101)).Length < 1e-9);
+    var back = Project.FromJson(cp.ToJson());
+    Check("the project center is saved", back.Location.Center == new Vec2(10, 8) && back.Location.CenterName == "Project Center");
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far
