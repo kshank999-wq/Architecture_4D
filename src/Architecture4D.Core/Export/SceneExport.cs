@@ -50,6 +50,17 @@ public sealed class Scene
             if (e.Mark != null) props["mark"] = e.Mark;
             if (e is FamilyInstance fi) { props["family"] = fi.Family; props["type"] = fi.TypeName ?? ""; }
             if (e is Wall w) props["assembly"] = w.Assembly;
+            if (e is Landscape.Plant plant && Landscape.PlantLibrary.Find(plant.Species) is { } sp)
+            {
+                // a render can swap the stand-in for the species' photoscanned model
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                props["a4d:species"] = sp.Id;
+                if (sp.Model != null) props["a4d:plantModel"] = sp.Model;
+                props["a4d:plantAt"] = string.Create(ci, $"{plant.Location.X:0.###},{plant.Location.Y:0.###},{p.LevelElevation(plant.LevelId):0.###}");
+                props["a4d:plantHeight"] = plant.Height.ToString("0.###", ci);
+                props["a4d:plantSpread"] = plant.Spread.ToString("0.###", ci);
+                props["a4d:plantRotation"] = plant.Rotation.ToString("0.#", ci);
+            }
             foreach (var (k, v) in g.Quantities) props["qty:" + k] = v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
             if (g.Meshes.Count > 0)
                 s.Objects.Add(new SceneObject(e.Id, string.IsNullOrEmpty(e.Name) ? e.Category.ToString() : e.Name, e.Category.ToString(), g.Meshes, props));

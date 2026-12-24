@@ -9,6 +9,36 @@ namespace Architecture4D.Core.Model;
 /// </summary>
 public static class SampleProject
 {
+    /// <summary>
+    /// The sample house's yard: a lawn, a front walk to the porch, planting beds with shrubs and
+    /// grasses along the front, trees round the house, a row of cypress on the east line and a
+    /// boulder, for trying the Landscape tab and photoreal renders.
+    /// </summary>
+    public static void Landscape(Project p)
+    {
+        var l1 = p.Levels.OrderBy(l => l.Elevation).First().Id;
+        void Area(Landscape.Surface s, params (double x, double y)[] pts) =>
+            p.Elements.Add(new Landscape.LandscapeArea { Name = s.ToString(), LevelId = l1, Surface = s, Thickness = Architecture4D.Core.Landscape.LandscapeArea.DefaultThickness(s),
+                                                          Boundary = pts.Select(q => new Vec2(q.x, q.y)).ToList(), Edging = s == Architecture4D.Core.Landscape.Surface.PlantingBed });
+        int seed = 1;
+        void Plant(string species, double x, double y, double? h = null, double? spread = null)
+        {
+            var sp = Architecture4D.Core.Landscape.PlantLibrary.Find(species)!;
+            p.Elements.Add(new Landscape.Plant { Name = sp.Common, LevelId = l1, Species = species, Location = new Vec2(x, y), Height = h ?? sp.Height, Spread = spread ?? sp.Spread, Seed = seed, Rotation = (seed * 47) % 360 });
+            seed++;
+        }
+        Area(Architecture4D.Core.Landscape.Surface.Lawn, (-45, -45), (85, -45), (85, 70), (-45, 70));
+        Area(Architecture4D.Core.Landscape.Surface.Concrete, (10, -7.25), (14, -7.25), (14, -45), (10, -45));
+        Area(Architecture4D.Core.Landscape.Surface.PlantingBed, (-6, -12), (9, -12), (9, -1), (-6, -1));
+        Area(Architecture4D.Core.Landscape.Surface.PlantingBed, (23, -10), (46, -10), (46, -1), (23, -1));
+        foreach (var x in new[] { -3.0, 1.5, 6.0 }) Plant("boxwood", x, -9.5);
+        foreach (var x in new[] { 26.0, 31.0, 36.0, 41.0 }) Plant("ornamental-grass", x, -7.5);
+        Plant("hydrangea", 44, -4); Plant("lavender", 27, -3.5); Plant("lavender", 33, -3.5);
+        Plant("oak", -22, 42); Plant("maple", 62, 44); Plant("jacaranda", 62, -20); Plant("small-tree", -20, -22);
+        foreach (var y in new[] { 0.0, 8.0, 16.0, 24.0, 32.0 }) Plant("cypress", 72, y);
+        Plant("spruce", -28, 10); Plant("boulder", 50, -30); Plant("agave", 48, -26);
+    }
+
     public static Project House()
     {
         var p = Project.CreateNew("Sample House");

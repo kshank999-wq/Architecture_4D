@@ -1980,6 +1980,61 @@ Section("Rendering: HDRI skies, textures, night, interiors");
     Check("no HDRI keeps the physical sky", BlenderCyclesEngine.Script("/s.glb", "/o.png", new RenderSettings(), null).Contains("HDRI = None"));
 }
 
+Section("Landscape: plants, rows, mass planting, areas, schedule, render models");
+{
+    var plib = Architecture4D.Core.Landscape.PlantLibrary.All;
+    Check("species ids are unique", plib.Select(x => x.Id).Distinct().Count() == plib.Count);
+    Check("every form has a species", Enum.GetValues<Architecture4D.Core.Landscape.PlantForm>().All(f => plib.Any(x => x.Form == f)));
+    Check("foliage and flower materials exist", plib.All(x => StandardMaterials.All().Any(m => m.Name == x.Foliage) && (x.Flower.Length == 0 || StandardMaterials.All().Any(m => m.Name == x.Flower))),
+          string.Join(", ", plib.Where(x => !StandardMaterials.All().Any(m => m.Name == x.Foliage)).Select(x => x.Foliage)));
+    Check("photoreal models for trees, shrubs and grasses", plib.Count(x => x.Model != null) >= 15);
+
+    var lp = Project.CreateNew("Yard");
+    var lv = lp.Levels[0].Id;
+    var row = Architecture4D.Core.Landscape.PlantLibrary.Row(new(0, 0), new(20, 0), 4);
+    Check("a 20' row at 4' is six plants, end to end", row.Count == 6 && Math.Abs(row[^1].X - 20) < 1e-9);
+    var bed = new List<Vec2> { new(0, 0), new(20, 0), new(20, 10), new(0, 10) };
+    var mass = Architecture4D.Core.Landscape.PlantLibrary.Scatter(bed, 2, seed: 3);
+    Check("mass planting fills the bed at about the spacing", mass.Count > 25 && mass.All(q => Architecture4D.Core.Editing.AreaSelection.Inside(bed, q)));
+    Check("  never closer than 0.8 of it", !mass.SelectMany((a, i) => mass.Skip(i + 1).Select(b2 => a.DistanceTo(b2))).Any(d => d < 1.6 - 1e-9));
+    Check("  the same way every time", Architecture4D.Core.Landscape.PlantLibrary.Scatter(bed, 2, seed: 3).SequenceEqual(mass));
+
+    foreach (var sp in plib)
+    {
+        var plant = new Architecture4D.Core.Landscape.Plant { LevelId = lv, Species = sp.Id, Location = new(50, 50), Height = sp.Height, Spread = sp.Spread };
+        lp.Elements.Add(plant);
+    }
+    var ldoc = new Document(lp);
+    var bad = lp.Elements.OfType<Architecture4D.Core.Landscape.Plant>().Where(pl => { var g = ldoc.Geometry(pl); return g.Meshes.Count == 0 || g.Plan.Count == 0 || g.Warnings.Count > 0; }).Select(pl => pl.Species).ToList();
+    Check("every species builds in 3D and in plan", bad.Count == 0, string.Join(", ", bad));
+    var oak = lp.Elements.OfType<Architecture4D.Core.Landscape.Plant>().First(pl => pl.Species == "oak");
+    var ob = ldoc.Geometry(oak).Bounds();
+    Check("a tree is as tall as it's set and about as wide", Math.Abs(ob.Size.Z - oak.Height) < oak.Height * 0.12 && ob.Size.X < oak.Spread * 1.3 && ob.Size.X > oak.Spread * 0.6, $"{ob.Size.X:0.#} x {ob.Size.Z:0.#}");
+    Check("with a trunk and foliage", ldoc.Geometry(oak).Meshes.ContainsKey("Bark") && ldoc.Geometry(oak).Meshes.ContainsKey("Foliage - Dark Green"));
+
+    var lawn = new Architecture4D.Core.Landscape.LandscapeArea { LevelId = lv, Surface = Architecture4D.Core.Landscape.Surface.Lawn, Boundary = new() { new(0, 0), new(30, 0), new(30, 20), new(0, 20) } };
+    var mulch = new Architecture4D.Core.Landscape.LandscapeArea { LevelId = lv, Surface = Architecture4D.Core.Landscape.Surface.PlantingBed, Thickness = 0.25, Edging = true, Boundary = bed };
+    lp.Elements.Add(lawn); lp.Elements.Add(mulch);
+    var mg = new Document(lp).Geometry(mulch);
+    Near("a bed's area", mg.Quantities["Area"], 200, 1e-9);
+    Near("  and the mulch to order: 200 SF at 3\" is 1.85 CY", mg.Quantities["Volume (CY)"], 200 * 0.25 / 27, 1e-9);
+    Check("  with its edging", mg.Quantities["Edging (LF)"] == 60 && mg.Meshes.ContainsKey("Steel") && mg.Meshes.ContainsKey("Mulch"));
+    var path = Architecture4D.Core.Landscape.LandscapeArea.PathOutline(new List<Vec2> { new(0, 0), new(10, 0), new(10, 10) }, 4);
+    Near("a 4' path round a corner covers its length times its width", Math.Abs(Polygon.SignedArea(path)), 4 * 20, 4.5);
+    var sched = Schedules.Planting(new Document(lp));
+    Check("the planting schedule lists every species and the areas", sched.Rows.Count >= plib.Count + 2 && sched.Rows.Any(r => r[0] == "Coast live oak" && r[1] == "Quercus agrifolia") && sched.Rows.Any(r => r[0] == "PlantingBed" && r[6].EndsWith("CY")));
+    Check("  and counts the trees", sched.Totals[0].StartsWith($"{plib.Count} plants: {plib.Count(x => Architecture4D.Core.Landscape.PlantLibrary.IsTree(x.Form))} trees"));
+    var sc = Architecture4D.Core.Export.Scene.From(new Document(lp));
+    var oakObj = sc.Objects.First(o => o.Id == oak.Id);
+    Check("a plant tells the renderer its model, place and size", oakObj.Properties["a4d:plantModel"] == "island_tree_01" && oakObj.Properties["a4d:plantAt"] == "50,50,0" && oakObj.Properties["a4d:plantHeight"] == "30");
+    var rs = new RenderSettings(); rs.PlantModels["island_tree_01"] = "/m/oak.gltf";
+    Check("the render swaps stand-ins for the scanned models", BlenderCyclesEngine.Script("/s.glb", "/o.png", rs, null).Contains("'island_tree_01': r'/m/oak.gltf'") && BlenderCyclesEngine.Script("/s.glb", "/o.png", rs, null).Contains("instance_collection = coll"));
+    var back = Project.FromJson(lp.ToJson());
+    Check("plants and areas are saved", back.Elements.OfType<Architecture4D.Core.Landscape.Plant>().Count() == plib.Count && back.Elements.OfType<Architecture4D.Core.Landscape.LandscapeArea>().Any(a => a.Edging));
+    var yard = SampleProject.House(); SampleProject.Landscape(yard);
+    Check("the sample yard plants itself", yard.Elements.OfType<Architecture4D.Core.Landscape.Plant>().Count() > 15 && yard.Elements.OfType<Architecture4D.Core.Landscape.LandscapeArea>().Count() == 4);
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

@@ -231,6 +231,44 @@ public static class Schedules
         }
     }
 
+    /// <summary>
+    /// The planting schedule: every species with its botanical name, form, size (height and spread,
+    /// or nursery size), quantity and water use; then each kind of landscape area with its square
+    /// feet and the cubic yards of material to order.
+    /// </summary>
+    public static Schedule Planting(Document doc)
+    {
+        var p = doc.Project;
+        var s = new Schedule { Title = "Planting Schedule" };
+        s.Columns.AddRange(new[] { "Common Name", "Botanical Name", "Form", "Size", "Qty", "Water Use", "Notes" });
+        var plants = p.Elements.OfType<Landscape.Plant>().ToList();
+        foreach (var grp in plants.GroupBy(x => (x.Species, Size: x.Size ?? $"{L(x.Height, p)} × {L(x.Spread, p)}"))
+                     .OrderBy(g => Landscape.PlantLibrary.Find(g.Key.Species) is { } sp ? (int)sp.Form : 99).ThenBy(g => g.Key.Species))
+        {
+            var sp = Landscape.PlantLibrary.Find(grp.Key.Species);
+            s.Rows.Add(new List<string>
+            {
+                sp?.Common ?? grp.Key.Species, sp?.Botanical ?? "", sp == null ? "" : Landscape.PlantLibrary.FormLabel(sp.Form), grp.Key.Size,
+                grp.Count().ToString(CultureInfo.InvariantCulture), sp?.Water.ToString() ?? "", sp?.Evergreen == true ? "Evergreen" : sp == null ? "" : "Deciduous",
+            });
+            s.RowElements.Add(null);
+        }
+        var areas = p.Elements.OfType<Landscape.LandscapeArea>().ToList();
+        foreach (var grp in areas.GroupBy(a => a.Surface).OrderBy(g => g.Key))
+        {
+            double sf = grp.Sum(a => doc.Geometry(a).Quantities.GetValueOrDefault("Area"));
+            double cy = grp.Sum(a => doc.Geometry(a).Quantities.GetValueOrDefault("Volume (CY)"));
+            s.Rows.Add(new List<string> { grp.Key.ToString(), Landscape.LandscapeArea.MaterialFor(grp.Key), "Area", $"{N(sf, "0")} SF", grp.Count().ToString(CultureInfo.InvariantCulture), "", grp.Key == Landscape.Surface.Lawn ? "Sod or seed" : $"{N(cy, "0.#")} CY" });
+            s.RowElements.Add(null);
+        }
+        int trees = plants.Count(x => Landscape.PlantLibrary.Find(x.Species) is { } sp && Landscape.PlantLibrary.IsTree(sp.Form));
+        s.Totals.Add($"{plants.Count} plants: {trees} trees, {plants.Count - trees} shrubs, grasses, groundcovers and other plants");
+        if (areas.Count > 0) s.Totals.Add($"{N(areas.Where(a => a.Surface == Landscape.Surface.Lawn).Sum(a => doc.Geometry(a).Quantities.GetValueOrDefault("Area")), "0")} SF of lawn, " +
+                                          $"{N(areas.Where(a => a.Surface != Landscape.Surface.Lawn).Sum(a => doc.Geometry(a).Quantities.GetValueOrDefault("Area")), "0")} SF of beds and paving");
+        if (plants.Count == 0 && areas.Count == 0) s.Totals.Add("No planting yet: the Landscape tab places plants and areas.");
+        return s;
+    }
+
     /// <summary>Wall areas and the paint they take (QTO-02): net area × coats ÷ coverage, rounded up to the container.</summary>
     public static Schedule WallsAndPaint(Document doc, double coverageSfPerGallon = 350, int coats = 2, double waste = 0.10)
     {

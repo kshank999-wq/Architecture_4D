@@ -11,7 +11,7 @@ using Architecture4D.Core.Sheets;
 const string Usage = """
     a4d — Architecture 4D command line
 
-      a4d sample <out.a4d>                         write the sample house
+      a4d sample <out.a4d> [--landscape]           write the sample house (with its yard planted)
       a4d info <project.a4d>                       levels, element counts, warnings
       a4d export <project.a4d> <out.glb|.gltf|.obj|.ifc>
       a4d import-ifc <project.a4d> <model.ifc>     bring in an ArchiCAD, Revit or other IFC model (saves the project)
@@ -25,7 +25,7 @@ const string Usage = """
       a4d clash <project.a4d> [out.csv] [--save]   clash check against itself and its linked civil drawings;
                                                    --save records the issues in the project
       a4d render <project.a4d> <out.png> [--samples N] [--size WxH] [--camera NAME] [--blender PATH]
-                 [--sky ID] [--sky-rotate DEG] [--exposure STOPS] [--textures]
+                 [--sky ID] [--sky-rotate DEG] [--exposure STOPS] [--textures] [--plants]
                                                    photoreal render; --sky picks an HDRI from the library,
                                                    --textures puts photographed textures on the materials
       a4d fit-wall <cloud.las|.xyz> x1,y1,z1 x2,y2,z2 x3,y3,z3   propose an as-built wall from three picks
@@ -42,7 +42,9 @@ try
     {
         case "sample":
         {
-            var doc = new Document(SampleProject.House());
+            var house = SampleProject.House();
+            if (args.Contains("--landscape")) SampleProject.Landscape(house);
+            var doc = new Document(house);
             doc.Save(Arg(1));
             Console.WriteLine($"wrote {Arg(1)} ({doc.Project.Elements.Count} elements)");
             return 0;
@@ -227,6 +229,13 @@ try
                     }
                     case "--sky-rotate": s.SkyRotation = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
                     case "--exposure": s.Exposure = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
+                    case "--plants":
+                        foreach (var id in Scene.From(doc).Objects.Select(o => o.Properties.GetValueOrDefault("a4d:plantModel")).Where(x => x != null).Distinct())
+                        {
+                            Console.WriteLine($"getting plant model {id}…");
+                            s.PlantModels[id!] = await RenderAssets.EnsurePlantModelAsync(id!);
+                        }
+                        break;
                     case "--textures":
                         foreach (var m in Scene.From(doc).Objects.SelectMany(o => o.Meshes.Keys).Distinct())
                             if (RenderAssets.TextureFor(m) is { } t) s.Textures[m] = await RenderAssets.EnsureTextureAsync(t);

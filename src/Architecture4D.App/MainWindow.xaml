@@ -526,6 +526,98 @@
                     </GroupBox>
                 </StackPanel>
             </TabItem>
+            <TabItem Header="_Landscape" Style="{StaticResource RibbonTabItem}">
+                <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Plants" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="TREE" ToolTip="Plant a tree: shade and flowering trees, conifers and palms, with photoreal models in renders." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchTree" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Tree" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SHRUB" ToolTip="Plant a shrub, hedge, succulent or potted plant." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchShrub" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Shrub" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="GROUNDCOVER" ToolTip="Plant ornamental grasses, perennials, flowers and groundcovers." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchGrass" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Grass &amp; Groundcover" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="BOULDER" ToolTip="Set a boulder or a group of mossy rocks." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchBoulder" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Boulder" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Arrange" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLANTROW" ToolTip="Plant a row or hedge between two points at an even spacing." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPlantRow" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Row / Hedge" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="MASSPLANT" ToolTip="Fill an outline with plants scattered at about a spacing." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchMassPlant" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Mass Planting" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Areas" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="LAWN" ToolTip="Draw a lawn." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchLawn" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Lawn" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="BED" ToolTip="Draw a mulched planting bed with a steel edge." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchBed" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Planting Bed" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PAVING" ToolTip="Draw a patio or drive in pavers, concrete, flagstone or cobbles." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPaving" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Paving" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="GRAVEL" ToolTip="Draw an area of gravel or decomposed granite." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchGravel" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Gravel" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PATH" ToolTip="Draw a path along a line at a width." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPath" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Path" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Schedule" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLANTSCHEDULE" ToolTip="Every plant with its botanical name, size, quantity and water use, and the areas with their square feet and cubic yards." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPlantSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Planting Schedule" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
             <TabItem Header="_Render" Style="{StaticResource RibbonTabItem}">
                 <StackPanel Orientation="Horizontal">
                     <GroupBox Header="Render" Style="{StaticResource RibbonGroup}">

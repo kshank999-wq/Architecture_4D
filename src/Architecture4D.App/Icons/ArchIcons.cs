@@ -153,6 +153,57 @@ public partial class VxIcon
                 P("M9.6,9 L14.4,9 L14.4,20.5 L9.6,20.5 Z", null, F("#FF5F666C"), 1.1);
                 P("M10.6,14.5 L13.4,14.5", null, F("#FFC9CCCE"), 1.2);
                 return true;
+            case "ArchTree":
+                P("M11,14 L13,14 L13,21.5 L11,21.5 Z", F("#FF5A4636"), F("#FF5A4636"), 0.8);
+                AddDot(new Point(12, 9), F("#FF4E7A35"), 7);
+                AddDot(new Point(8.5, 11), F("#FF4E7A35"), 4.2); AddDot(new Point(15.5, 11), F("#FF2F5527"), 4.2);
+                return true;
+            case "ArchShrub":
+                AddDot(new Point(8, 15), F("#FF4E7A35"), 4.5); AddDot(new Point(15, 15), F("#FF2F5527"), 5); AddDot(new Point(11.5, 11.5), F("#FF4E7A35"), 4.5);
+                P("M2.5,20.5 L21.5,20.5", null, EdgeDeep, 1.4);
+                return true;
+            case "ArchGrass":
+                P("M12,20.5 L6,6 M12,20.5 L9,4 M12,20.5 L12,3 M12,20.5 L15,4 M12,20.5 L18,6 M12,20.5 L4,10 M12,20.5 L20,10", null, F("#FF7C9A48"), 1.4);
+                return true;
+            case "ArchBoulder":
+                P("M4,19 L6,12 L11,8 L17,9 L20,14 L19,19 Z", F("#FFA3998A"), EdgeDeep, 1.2);
+                P("M2.5,19.5 L21.5,19.5", null, EdgeDeep, 1.2);
+                return true;
+            case "ArchPlantRow":
+                AddDot(new Point(5, 12), F("#FF4E7A35"), 3.2); AddDot(new Point(12, 12), F("#FF4E7A35"), 3.2); AddDot(new Point(19, 12), F("#FF4E7A35"), 3.2);
+                P("M3,18 L21,18 M3,16.5 L3,19.5 M21,16.5 L21,19.5", null, Accent, 1.1);
+                return true;
+            case "ArchMassPlant":
+                P("M3,5 L21,4 L20,20 L4,19 Z", null, Accent, 1.0);
+                AddDot(new Point(7, 8), F("#FF4E7A35"), 2.2); AddDot(new Point(13, 7.5), F("#FF2F5527"), 2.2); AddDot(new Point(17.5, 10), F("#FF4E7A35"), 2.2);
+                AddDot(new Point(9, 13.5), F("#FF2F5527"), 2.2); AddDot(new Point(15, 15), F("#FF4E7A35"), 2.2); AddDot(new Point(7.5, 17), F("#FF4E7A35"), 2.2);
+                return true;
+            case "ArchLawn":
+                P("M3,7 L21,7 L21,19 L3,19 Z", F("#FF7C9A48"), F("#FF4E7A35"), 1.2);
+                P("M6,15 L7,12 L8,15 M11,13 L12,10 L13,13 M16,16 L17,13 L18,16", null, F("#FF2F5527"), 1.0);
+                return true;
+            case "ArchBed":
+                P("M3,9 L21,9 L21,19 L3,19 Z", F("#FF5B4232"), F("#FF8A9096"), 1.6);
+                AddDot(new Point(8, 13.5), F("#FF4E7A35"), 2.6); AddDot(new Point(15, 14), F("#FF2F5527"), 3);
+                return true;
+            case "ArchPaving":
+                P("M3,5 L21,5 L21,19 L3,19 Z", F("#FF9C5A45"), EdgeDeep, 1.0);
+                P("M3,9.7 L21,9.7 M3,14.3 L21,14.3 M9,5 L9,9.7 M15,5 L15,9.7 M6,9.7 L6,14.3 M12,9.7 L12,14.3 M18,9.7 L18,14.3 M9,14.3 L9,19 M15,14.3 L15,19", null, F("#FFE8D7C8"), 0.9);
+                return true;
+            case "ArchGravel":
+                P("M3,7 L21,7 L21,19 L3,19 Z", F("#FFC9BFAE"), EdgeDeep, 1.0);
+                AddDot(new Point(7, 11), F("#FF8D877E"), 1.1); AddDot(new Point(12, 14), F("#FF8D877E"), 1.1); AddDot(new Point(17, 10), F("#FF8D877E"), 1.1);
+                AddDot(new Point(9, 16.5), F("#FF8D877E"), 1.1); AddDot(new Point(15, 17), F("#FF8D877E"), 1.1);
+                return true;
+            case "ArchPath":
+                P("M8,21 C8,14 16,12 16,3 M14,21 C14,15 21,13 21,3", null, EdgeDeep, 1.4);
+                P("M2,21 C2,13 11,10 11,3", null, F("#FF7C9A48"), 1.4);
+                return true;
+            case "ArchPlantSchedule":
+                P("M4,3.5 L16,3.5 L20,7.5 L20,20.5 L4,20.5 Z", PaperFil, EdgeDeep, 1.1);
+                AddDot(new Point(8, 9.5), F("#FF4E7A35"), 1.8); AddDot(new Point(8, 13.5), F("#FF4E7A35"), 1.8); AddDot(new Point(8, 17.5), F("#FF4E7A35"), 1.8);
+                P("M11,9.5 L17,9.5 M11,13.5 L17,13.5 M11,17.5 L15,17.5", null, Ink, 1.1);
+                return true;
             case "ArchHelp":
                 AddDot(new Point(12, 12), AccentSoft, 9.5);
                 P("M12,3 A9,9 0 1 1 11.99,3 Z", null, Accent, 1.4);

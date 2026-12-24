@@ -73,6 +73,14 @@ public static class RenderAssets
         new("leafy_grass", "Lawn", 2.0 / 0.3048, new[] { "Grass" }, Tint: true),
         new("brown_mud_leaves_01", "Earth and leaves", 1.3 / 0.3048, new[] { "Terrain" }),
         new("gravelly_sand", "Gravel", 2.48 / 0.3048, new[] { "Gravel" }),
+        new("bark_brown_02", "Tree bark", 1.0 / 0.3048, new[] { "Bark" }),
+        new("forest_ground_04", "Mulch", 2.0 / 0.3048, new[] { "Mulch" }),
+        new("sandy_gravel_02", "Decomposed granite", 2.53 / 0.3048, new[] { "Decomposed Granite" }),
+        new("brick_pavement_02", "Brick pavers", 2.0 / 0.3048, new[] { "Pavers - Brick" }),
+        new("concrete_pavement", "Concrete paving", 2.0 / 0.3048, new[] { "Concrete Paving" }),
+        new("stone_tiles_02", "Flagstone", 2.0 / 0.3048, new[] { "Flagstone" }),
+        new("cobblestone_floor_04", "Cobblestone", 2.0 / 0.3048, new[] { "Cobblestone" }),
+        new("farm_soil", "Soil", 2.0 / 0.3048, new[] { "Soil" }),
         new("asphalt_02", "Asphalt", 3.0 / 0.3048, new[] { "Asphalt" }),
         new("weathered_plank_siding", "Wood lap siding", 1.57 / 0.3048, new[] { "Siding - Wood Lap" }),
         new("weathered_plank_siding", "Painted lap siding", 1.57 / 0.3048, new[] { "Siding - Fiber Cement", "Siding - Vinyl" }, Tint: true),
@@ -112,6 +120,28 @@ public static class RenderAssets
         try { await Download(TextureUrl(t.Id, "rough"), rough, ct); } catch (HttpRequestException) { rough = null; }
         try { await Download(TextureUrl(t.Id, "nor_gl"), normal, ct); } catch (HttpRequestException) { normal = null; }
         return new TextureMaps(F("diff"), rough, normal, t.TileFeet, t.Tint);
+    }
+
+    /// <summary>
+    /// A plant's photoscanned model (glTF with its buffers and textures) on disk, downloading it the
+    /// first time: the file list comes from Poly Haven's API.
+    /// </summary>
+    public static async Task<string> EnsurePlantModelAsync(string id, CancellationToken ct = default)
+    {
+        var dir = Path.Combine(CacheFolder, "models", id);
+        var gltf = Path.Combine(dir, $"{id}_1k.gltf");
+        if (File.Exists(gltf) && File.Exists(Path.Combine(dir, ".complete"))) return gltf;
+        using var doc = System.Text.Json.JsonDocument.Parse(await Http.GetStringAsync($"https://api.polyhaven.com/files/{id}", ct));
+        var entry = doc.RootElement.GetProperty("gltf").GetProperty("1k").GetProperty("gltf");
+        await Download(entry.GetProperty("url").GetString()!, gltf, ct);
+        foreach (var inc in entry.GetProperty("include").EnumerateObject())
+        {
+            var rel = inc.Name.Replace('/', Path.DirectorySeparatorChar);
+            if (rel.Contains("..")) continue;
+            await Download(inc.Value.GetProperty("url").GetString()!, Path.Combine(dir, rel), ct);
+        }
+        await File.WriteAllTextAsync(Path.Combine(dir, ".complete"), DateTime.UtcNow.ToString("o"), ct);
+        return gltf;
     }
 
     private static async Task Download(string url, string file, CancellationToken ct)

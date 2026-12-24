@@ -24,6 +24,7 @@ public partial class MainWindow
         if (_optionsTypeChanged != null) { TypeSelector.SelectionChanged -= _optionsTypeChanged; _optionsTypeChanged = null; }
         Plan.Picking = tool == null;
         ShowSelectMode();
+        if (tool != null && LandscapeOptions(tool)) return;
         if (tool != "WALL") { OptionsBar.Visibility = Visibility.Collapsed; return; }
 
         var subtle = (Brush)FindResource("TextSubtleBrush");

@@ -194,7 +194,8 @@ public partial class MainWindow : Window
         "MOVE", "COPY", "ROTATE", "MIRROR", "ALIGN", "ARRAY", "SNAP",
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "IMPORTIFC", "IFCPLACE", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "ROOFEDGE", "COURTYARD", "DORMER", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
-        "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "DOORCREATOR", "WINDOWCREATOR", "STOREFRONT", "CAPTURE",
+        "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "DOORCREATOR", "WINDOWCREATOR", "STOREFRONT",
+        "TREE", "SHRUB", "GROUNDCOVER", "PLANT", "BOULDER", "PLANTROW", "MASSPLANT", "LAWN", "BED", "PAVING", "GRAVEL", "PATH", "PLANTSCHEDULE", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -331,6 +332,8 @@ public partial class MainWindow : Window
                 case "OPENINGCREATOR": OpenOpeningCreator(); break;
                 case "DOORCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Door); break;
                 case "STOREFRONT": RunStorefront(); break;
+                case "TREE": case "SHRUB": case "GROUNDCOVER": case "PLANT": case "BOULDER": case "PLANTROW": case "MASSPLANT":
+                case "LAWN": case "BED": case "PAVING": case "GRAVEL": case "PATH": case "PLANTSCHEDULE": RunLandscape(cmd); break;
                 case "WINDOWCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Window); break;
                 case "CAPTURE":
                     if (_scanPoints.Count == 0) { Log("Load a scan first (CLOUD). Without one, use the door and window creator to model it by hand."); break; }
@@ -460,6 +463,7 @@ public partial class MainWindow : Window
     private void EndTool()
     {
         _tool = null;
+        Plan.PicksOutline = false;
         ShowToolOptions(null);
         Plan.Picks.Clear();
         Plan.RubberBand = false;
@@ -494,7 +498,7 @@ public partial class MainWindow : Window
 
     private void OnPlanClick(Vec2 m, MouseButton button, ModifierKeys mods)
     {
-        if (button == MouseButton.Right) { if (_tool != null && !DimPlace()) EndTool(); return; }
+        if (button == MouseButton.Right) { if (_tool != null && !LandscapeFinish() && !DimPlace()) EndTool(); return; }
         if (button != MouseButton.Left) return;
         if (_tool == null)
         {
@@ -507,7 +511,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m) || IfcPlaceClick(m) || StorefrontClick(m)) return;
+        if (AnnotateClick(m) || RoofClick(m) || AlignCivilClick(m) || IfcPlaceClick(m) || StorefrontClick(m) || LandscapeClick(m)) return;
         var lvl = CurrentLevel;
         var picks = Plan.Picks;
         switch (_tool)
@@ -1437,6 +1441,7 @@ public partial class MainWindow : Window
 
         if (el is Wall wallEl) ShowWallLayers(wallEl);
         if (el is Storefront sfEl) ShowStorefront(sfEl);
+        if (el is Core.Landscape.Plant plantEl) ShowPlant(plantEl);
         if (el is FamilyInstance opening && _doc.Project.Library.Find(opening.Family) is { Category: Category.Doors or Category.Windows } openingFam)
         {
             bool isDoor = openingFam.Category == Category.Doors;
@@ -1623,7 +1628,7 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Delete: Run("DELETE", Array.Empty<string>()); e.Handled = true; break;
-            case Key.Enter when DimPlace(): e.Handled = true; break;
+            case Key.Enter when LandscapeFinish() || DimPlace(): e.Handled = true; break;
             case Key.F3: Run("SNAP", Array.Empty<string>()); e.Handled = true; break;
             case Key.Z when ctrl: Run("UNDO", Array.Empty<string>()); e.Handled = true; break;
             case Key.Y when ctrl: Run("REDO", Array.Empty<string>()); e.Handled = true; break;

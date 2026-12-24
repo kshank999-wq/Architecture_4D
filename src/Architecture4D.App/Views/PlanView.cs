@@ -29,6 +29,8 @@ public sealed class PlanView : FrameworkElement
     public HashSet<Guid> Selection { get; } = new();
     /// <summary>Points picked so far by the active tool, for the rubber band.</summary>
     public List<Vec2> Picks { get; } = new();
+    /// <summary>Draw every pick joined up (an outline or path being drawn), not just the rubber band from the last one.</summary>
+    public bool PicksOutline { get; set; }
     public bool RubberBand { get; set; }
     public bool RubberRectangle { get; set; }
 
@@ -575,6 +577,8 @@ public sealed class PlanView : FrameworkElement
         }
         var cursor = CurrentSnap is { } cs ? ToScreen(cs.Point) : _mouse;
 
+        if (PicksOutline && Picks.Count > 1)
+            for (int i = 0; i + 1 < Picks.Count; i++) dc.DrawLine(RubberPen, ToScreen(Picks[i]), ToScreen(Picks[i + 1]));
         if (RubberBand && Picks.Count > 0)
         {
             var a = ToScreen(Picks[^1]);

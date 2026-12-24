@@ -33,6 +33,8 @@ public sealed class RenderSettings
     public bool SiteSun { get; set; } = true;
     /// <summary>Light bounces (more for interiors, where light reaches mostly by bouncing); 0 lets the sky kind decide.</summary>
     public int Bounces { get; set; }
+    /// <summary>Photoscanned plant models by Poly Haven id (glTF path), swapped in for the plants' stand-ins.</summary>
+    public Dictionary<string, string> PlantModels { get; set; } = new();
     /// <summary>Outdoors, stand the building on a lawn that runs to the horizon.</summary>
     public bool Ground { get; set; } = true;
     /// <summary>Photographed textures to put on materials, by material name (<see cref="RenderAssets.Textures"/>).</summary>
@@ -103,10 +105,13 @@ public sealed class BlenderCyclesEngine : IRenderEngine
         var work = Path.Combine(Path.GetTempPath(), "a4d-render-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(work);
         var glb = Path.Combine(work, "scene.glb");
-        await File.WriteAllBytesAsync(glb, GltfExporter.ToGlb(scene), ct);
+        // the export's origin (the ground centre), so the script can place the ground and the plants in the same frame
+        var bb = scene.Bounds();
+        var origin = bb.IsEmpty ? Vec3.Zero : new Vec3(bb.Center.X, bb.Center.Y, bb.Min.Z);
+        await File.WriteAllBytesAsync(glb, GltfExporter.ToGlb(scene, origin), ct);
         var script = Path.Combine(work, "render.py");
         var sun = s.Sun != null ? SunPosition.Direction(s.Sun) : scene.SunDirection;
-        await File.WriteAllTextAsync(script, Script(glb, Path.GetFullPath(outputPng), s, sun), ct);
+        await File.WriteAllTextAsync(script, Script(glb, Path.GetFullPath(outputPng), s, sun, origin), ct);
 
         var psi = new ProcessStartInfo(BlenderPath)
         {
@@ -140,8 +145,9 @@ public sealed class BlenderCyclesEngine : IRenderEngine
     }
 
     /// <summary>The Blender Python that builds and renders the scene. Public so it can be inspected and tested.</summary>
-    public static string Script(string glbPath, string outputPng, RenderSettings s, Vec3? sunDirection)
+    public static string Script(string glbPath, string outputPng, RenderSettings s, Vec3? sunDirection, Vec3? origin = null)
     {
+        var o = origin ?? Vec3.Zero;
         var ci = CultureInfo.InvariantCulture;
         string Q(string x) => "r'" + x.Replace("'", "") + "'";
         // Blender is Z-up like the model, and its glTF importer restores that orientation, so model axes pass straight through
@@ -154,6 +160,8 @@ public sealed class BlenderCyclesEngine : IRenderEngine
             OUT = {{Q(outputPng)}}
             CAMERA = {{(s.Camera == null ? "None" : Q(s.Camera))}}
             SUN = {{sunVec}}
+            ORIGIN = ({{o.X.ToString("0.###", ci)}}, {{o.Y.ToString("0.###", ci)}}, {{o.Z.ToString("0.###", ci)}})   # model feet at Blender's origin
+            GRADE = -ORIGIN[2] * 0.3048                                                                           # the level-zero floor, metres
 
             bpy.ops.wm.read_factory_settings(use_empty=True)
             bpy.ops.import_scene.gltf(filepath=GLB)
@@ -246,13 +254,47 @@ public sealed class BlenderCyclesEngine : IRenderEngine
                     lo = mathutils.Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
                     hi = mathutils.Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
                     size = max(hi.x - lo.x, hi.y - lo.y) * 14 + 300
-                    bpy.ops.mesh.primitive_plane_add(size=size, location=((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z - 0.02))
+                    gz = GRADE - 0.0135   # just under a lawn's surface (lawns finish half an inch below grade), so no edge shows
+                    bpy.ops.mesh.primitive_plane_add(size=size, location=((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, gz))
                     ground = bpy.context.active_object; ground.name = 'A4D Ground'
-                    for loop in ground.data.uv_layers.active.data: loop.uv = loop.uv * size   # UVs in feet, like the model's
+                    for loop in ground.data.uv_layers.active.data: loop.uv = loop.uv * (size / 0.3048)   # Blender units are metres; UVs are feet, like the model's
                     gm = bpy.data.materials.new('Grass'); gm.use_nodes = True
                     gb = next(n for n in gm.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
                     gb.inputs['Base Color'].default_value = (0.20, 0.30, 0.12, 1); gb.inputs['Roughness'].default_value = 1.0
                     ground.data.materials.append(gm)
+
+            # plants: swap each stand-in for its species' photoscanned model, scaled to the plant's height
+            PLANTS = {{{string.Join(", ", s.PlantModels.Select(kv => $"'{kv.Key}': {Q(kv.Value)}"))}}}
+            lib = {}
+            for o in [o for o in list(scene.objects) if 'a4d:plantModel' in o.keys()]:
+                mid = o['a4d:plantModel']; path = PLANTS.get(mid)
+                if not path: continue
+                if mid not in lib:
+                    before = set(bpy.data.objects)
+                    bpy.ops.import_scene.gltf(filepath=path)
+                    new = [x for x in bpy.data.objects if x not in before]
+                    coll = bpy.data.collections.new('A4D Plant ' + mid)
+                    for x in new:
+                        for c in list(x.users_collection): c.objects.unlink(x)
+                        coll.objects.link(x)
+                    pts = [x.matrix_world @ mathutils.Vector(c) for x in new if x.type == 'MESH' for c in x.bound_box]
+                    if not pts: continue
+                    lo = mathutils.Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+                    hi = mathutils.Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+                    coll.instance_offset = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)
+                    lib[mid] = (coll, hi - lo)
+                if mid not in lib: continue
+                coll, size = lib[mid]
+                x, y, z = [(float(v) - ORIGIN[i]) * 0.3048 for i, v in enumerate(o['a4d:plantAt'].split(','))]
+                h = float(o['a4d:plantHeight']) * 0.3048; w = float(o['a4d:plantSpread']) * 0.3048
+                k = h / size.z if size.z > 1e-6 else 1.0
+                if max(size.x, size.y) * k > w * 1.6 and max(size.x, size.y) > 1e-6: k = w * 1.6 / max(size.x, size.y)
+                inst = bpy.data.objects.new('A4D Plant', None)
+                inst.instance_type = 'COLLECTION'; inst.instance_collection = coll
+                inst.location = (x, y, z); inst.scale = (k, k, k)
+                inst.rotation_euler = (0, 0, math.radians(float(o.get('a4d:plantRotation', '0'))))
+                scene.collection.objects.link(inst)
+                o.hide_render = True
 
             # photographed textures on the materials that have them; UVs are in feet, so a tile is its real size
             TEX = {{{TextureTable(s.Textures)}}}

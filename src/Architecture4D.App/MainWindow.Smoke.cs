@@ -460,6 +460,29 @@ public partial class MainWindow
         });
         await Step("the storefront in 3D", () => { Run("3D", none); Model3D.ZoomExtents(_doc); });
         await Step("back to plan after the storefront", () => Run("PLAN", none), shot: false);
+        await Step("Landscape: a lawn, a planting bed, a path; trees, a hedge row, a mass planting", () =>
+        {
+            Run("PLAN", none);
+            void Pick(string species) { TypeSelector.SelectedItem = TypeSelector.Items.OfType<TypeChoice>().First(c => c.Type == species); }
+            void L(double x, double y, MouseButton b = MouseButton.Left) => OnPlanClick(new Core.Geometry.Vec2(x, y), b, ModifierKeys.None);
+            int before = _doc.Project.Elements.Count;
+            Run("LAWN", none); L(-40, -40); L(80, -40); L(80, 65); L(-40, 65); L(0, 0, MouseButton.Right); EndTool();
+            Run("BED", none); L(24, -12); L(44, -12); L(44, -2); L(24, -2); L(0, 0, MouseButton.Right); EndTool();
+            Run("PATH", none); L(12, -8); L(12, -38); L(0, 0, MouseButton.Right); EndTool();
+            Run("TREE", none); Pick("oak"); L(-22, 40); Pick("jacaranda"); L(60, -20); EndTool();
+            Run("PLANTROW", none); Pick("boxwood"); L(-6, -10); L(8, -10); EndTool();
+            Run("MASSPLANT", none); Pick("ornamental-grass"); L(25, -11); L(43, -11); L(43, -3); L(25, -3); L(0, 0, MouseButton.Right); EndTool();
+            var plants = _doc.Project.Elements.OfType<Core.Landscape.Plant>().ToList();
+            var areas = _doc.Project.Elements.OfType<Core.Landscape.LandscapeArea>().ToList();
+            if (areas.Count != 3) throw new InvalidOperationException($"{areas.Count} landscape areas, not 3");
+            if (plants.Count(x => x.Species == "boxwood") < 3 || plants.Count(x => x.Species == "ornamental-grass") < 5 || !plants.Any(x => x.Species == "oak"))
+                throw new InvalidOperationException($"planting went wrong: {string.Join(", ", plants.GroupBy(x => x.Species).Select(g => $"{g.Count()} {g.Key}"))}");
+            Select(plants.First(x => x.Species == "oak").Id);
+            if (!PropertiesPanel.Children.OfType<MiniModelView>().Any()) throw new InvalidOperationException("no 3D plant in Properties");
+        });
+        await Step("the landscape in 3D", () => { Run("3D", none); Model3D.ZoomExtents(_doc); });
+        await Step("the planting schedule", () => { Run("PLAN", none); Run("PLANTSCHEDULE", none); });
+        await Step("back to plan after the landscape", () => Run("PLAN", none), shot: false);
         await Dialog("door creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Door));
         await Dialog("window creator", () => DoorWindowCreatorWindow.NewOf(this, _doc, Core.Openings.OpeningKind.Window));
         await Step("A starts the selection arrow; a crossing box selects the walls it touches", () =>

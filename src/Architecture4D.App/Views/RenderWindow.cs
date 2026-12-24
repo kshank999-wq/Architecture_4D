@@ -32,6 +32,7 @@ public sealed class RenderWindow : Window
     private readonly CheckBox _siteSun = new() { Content = "Add the site's sun (crisp shadows from the real sun position)", IsChecked = true };
     private readonly CheckBox _textures = new() { Content = "Realistic textures (brick, stucco, siding, wood, tile, stone, roofing, lawn)", IsChecked = true };
     private readonly CheckBox _ground = new() { Content = "Ground: a lawn to the horizon", IsChecked = true };
+    private readonly CheckBox _plants = new() { Content = "Photoreal plants: photoscanned trees, shrubs and grasses (large downloads, once each)", IsChecked = true };
     private readonly ComboBox _quality = new() { ItemsSource = new[] { "Draft (fast)", "Good", "High", "Final (slow)" }, SelectedIndex = 1 };
     private readonly TextBlock _skyNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock _sunInfo = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
@@ -93,6 +94,7 @@ public sealed class RenderWindow : Window
         form.Children.Add(_siteSun);
         form.Children.Add(_textures);
         form.Children.Add(_ground);
+        form.Children.Add(_plants);
         form.Children.Add(new TextBlock { Text = "Skies and textures: " + RenderAssets.Source + ", downloaded once on first use.", TextWrapping = TextWrapping.Wrap, FontSize = 10.5, Foreground = (Brush)owner.FindResource("TextSubtleBrush"), Margin = new Thickness(0, 4, 0, 0) });
         form.Children.Add(new TextBlock { Text = "Sun", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
         Field("Latitude, longitude (degrees)", Pair(_lat, _lon));
@@ -114,7 +116,7 @@ public sealed class RenderWindow : Window
         form.Children.Add(_status);
 
         foreach (var tb in new[] { _lat, _lon, _date, _time, _utc }) tb.TextChanged += (_, _) => UpdateSun();
-        foreach (var cb in new[] { _siteSun, _textures, _ground })
+        foreach (var cb in new[] { _siteSun, _textures, _ground, _plants })
         {
             cb.Foreground = Foreground;
             cb.Content = new TextBlock { Text = (string)cb.Content, TextWrapping = TextWrapping.Wrap };
@@ -203,6 +205,16 @@ public sealed class RenderWindow : Window
                 {
                     _status.Text = $"Getting textures… {++i} of {wanted.Count} ({t!.Name})";
                     settings.Textures[m] = await RenderAssets.EnsureTextureAsync(t, _cts.Token);
+                }
+            }
+            if (_plants.IsChecked == true)
+            {
+                var models = Scene.From(_doc).Objects.Select(o => o.Properties.GetValueOrDefault("a4d:plantModel")).Where(x => x != null).Distinct().ToList();
+                int i = 0;
+                foreach (var id in models)
+                {
+                    _status.Text = $"Getting plant models… {++i} of {models.Count} ({id}); the first time can take a few minutes.";
+                    settings.PlantModels[id!] = await RenderAssets.EnsurePlantModelAsync(id!, _cts.Token);
                 }
             }
         }
