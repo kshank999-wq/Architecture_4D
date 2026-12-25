@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -410,7 +411,9 @@ public partial class MainWindow
         {
             Run("WHATSNEW", none);
             var w = OwnedWindows.OfType<Window>().Last();
-            if (w.Content is not TextBox tb || !tb.Text.Contains("Version 1.0.1")) throw new InvalidOperationException("the release notes are not in the program");
+            var current = Assembly.GetExecutingAssembly().GetName().Version!;
+            if (w.Content is not TextBox tb || !tb.Text.Contains($"Version {current.Major}.{current.Minor}.{current.Build}") || !tb.Text.Contains("Version 1.0.1"))
+                throw new InvalidOperationException("the release notes are not in the program (this version's and every earlier one)");
             Shot(w, "what's new");
             w.Close();
         }, shot: false);

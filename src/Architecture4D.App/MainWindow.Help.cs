@@ -34,7 +34,7 @@ public partial class MainWindow
             return (version: Version.TryParse(v, out var pv) ? pv : new Version(0, 0), v, text: r.ReadToEnd().Trim());
         }).OrderByDescending(x => x.version).ToList();
         string body = notes.Count == 0 ? "No release notes in this build."
-            : string.Join("\n\n", notes.Take(5).Select(x => $"Version {x.v}\n{new string('─', 24)}\n{x.text}"));
+            : string.Join("\n\n", notes.Select(x => $"Version {x.v}\n{new string('─', 24)}\n{x.text}"));
         var w = new Window
         {
             Owner = this, Title = "What's New in Architecture 4D", Width = 680, Height = 560, WindowStartupLocation = WindowStartupLocation.CenterOwner,
