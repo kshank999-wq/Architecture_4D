@@ -834,6 +834,12 @@
                                     <TextBlock Text="Sheet" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="NORTHARROW" ToolTip="North Arrow: the office's north arrow style and the company name in its middle, for every plan and site plan, turned to true north" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="NorthArrow" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="North Arrow" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
                             <Button Style="{StaticResource RibbonIconButton}" Tag="SHEETSET" ToolTip="A plan sheet per storey and a schedule sheet" Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchSheetSet" Width="26" Height="26" Margin="0,2,0,4"/>

@@ -76,6 +76,15 @@ public partial class MainWindow
     /// <summary>When a linked Civil Survey 4D drawing has a project center and this project has none, take it, so both programs share one.</summary>
     private void AdoptCivilCenter(Core.Interop.CivilData data)
     {
+        // Civil's project north comes with its center. It is said beside this project's, never applied: turning
+        // the model on the survey is ALIGNCIVIL's to do, on purpose.
+        if (data.ProjectNorth is { } pn)
+        {
+            double ours = Core.Interop.CoordinationPackage.ProjectNorthOf(_doc.Project.Location);
+            double off = Math.Abs(((pn - ours) % 360 + 540) % 360 - 180);
+            if (off > 1e-4)
+                Log($"the Civil Survey 4D drawing's project north is {pn:0.####}° clockwise; this model's is {ours:0.####}° ({off:0.####}° apart). ALIGNCIVIL turns the model onto the survey.");
+        }
         if (_doc.Project.Location.Center != null || data.ProjectCenter is not { } c) return;
         _doc.Edit("project center from civil", p => { p.Location.SetCenterFromSurvey(c.survey.X, c.survey.Y); p.Location.CenterName = c.name; });
         Log($"took the project center from the Civil Survey 4D drawing: {c.name} at E {Coordinates.N(c.survey.X)}, N {Coordinates.N(c.survey.Y)}");

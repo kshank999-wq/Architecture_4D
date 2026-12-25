@@ -2877,6 +2877,61 @@ static bool Inside(IReadOnlyList<Vec2> poly, Vec2 q)
     return false;
 }
 
+Section("North arrows: the office's style and company name, turned to true north; project north with the shared center");
+{
+    foreach (var style in Enum.GetValues<Architecture4D.Core.Sheets.NorthArrowStyle>())
+    {
+        var d = new Architecture4D.Core.Sheets.SheetDrawing();
+        Architecture4D.Core.Sheets.NorthArrows.Draw(d, new Vec2(10, 10), 0, style, "Acme Engineering");
+        Check($"the {Architecture4D.Core.Sheets.NorthArrows.Describe(style)} says N above its centre", d.Texts.Any(t => t.Text == "N" && t.At.Y > 10));
+        Check($"  and carries the company's name in its middle", string.Join(" ", d.Texts.Where(t => t.Text != "N").Select(t => t.Text)) == "ACME ENGINEERING" &&
+              d.Texts.Where(t => t.Text != "N").All(t => Math.Abs(t.At.X - 10) < 1e-9 && Math.Abs(t.At.Y - 10) < 0.15));
+    }
+    var turned = new Architecture4D.Core.Sheets.SheetDrawing();
+    Architecture4D.Core.Sheets.NorthArrows.Draw(turned, new Vec2(10, 10), 90, Architecture4D.Core.Sheets.NorthArrowStyle.Survey, null);
+    var nn = turned.Texts.Single(t => t.Text == "N");
+    Check("turned 90 anticlockwise, the N is to the west of the centre", nn.At.X < 9.6 && Math.Abs(nn.At.Y - 10) < 0.1 && Math.Abs(nn.Angle - 90) < 1e-9);
+    Check("a long company name breaks onto two lines", Architecture4D.Core.Sheets.NorthArrows.Lines("Western Regional Surveying and Engineering", 0.1).Count() == 2);
+
+    var hadPath = Architecture4D.Core.Preferences.OfficePreferences.Path;
+    try
+    {
+        Architecture4D.Core.Preferences.OfficePreferences.Path = Tmp("preferences.json");
+        File.Delete(Architecture4D.Core.Preferences.OfficePreferences.Path);
+        new Architecture4D.Core.Preferences.OfficePreferences { NorthArrowStyle = "CompassRose", CompanyName = "Acme" }.Save();
+        var back = Architecture4D.Core.Preferences.OfficePreferences.Load();
+        Check("the north arrow and company name are kept in the office preferences", back.Style == Architecture4D.Core.Sheets.NorthArrowStyle.CompassRose && back.CompanyName == "Acme");
+        var doc = new Document(SampleProject.House());
+        doc.Edit("sheet set", p => Architecture4D.Core.Sheets.SheetLayout.DefaultSet(doc));
+        var plan = Architecture4D.Core.Sheets.SheetRenderer.Render(doc, doc.Project.Sheets.First(x => x.Number == "A-101"));
+        Check("a plan sheet carries the office's arrow with its name", plan.Texts.Any(t => t.Text == "ACME") && plan.Texts.Any(t => t.Text == "N"));
+    }
+    finally
+    {
+        Architecture4D.Core.Preferences.OfficePreferences.Path = hadPath;
+        Architecture4D.Core.Preferences.OfficePreferences.Current = new();
+    }
+
+    // Project north travels with the shared center, both ways.
+    var house = SampleProject.House();
+    house.Location.AngleToNorth = -30;
+    house.Location.Center = new Vec2(10, 12);
+    var pkg = CoordinationPackage.Build(house);
+    Check("the package's project center carries project north, clockwise", pkg.ProjectCenter != null && Math.Abs(pkg.ProjectCenter.ProjectNorth - 30) < 1e-9);
+    var cs = Tmp("center-north.cs4d");
+    File.WriteAllText(cs, """
+        { "Version": 1, "Units": "Feet", "Points": [], "Surfaces": [], "Solids": [], "PointClouds": [], "Annotations": [],
+          "ProjectCenter": { "Name": "Site Center", "North": 2025, "East": 5040, "Elevation": 412.5, "ProjectNorth": 33.69 } }
+        """);
+    var civil = CivilSurveyReader.Read(cs);
+    Check("a civil drawing's project north is read with its center", civil.ProjectCenter is { } pcen && pcen.survey.X == 5040 && civil.ProjectNorth is { } pnn && Math.Abs(pnn - 33.69) < 1e-9);
+    File.WriteAllText(cs, """
+        { "Version": 1, "Units": "Feet", "Points": [], "Surfaces": [], "Solids": [], "PointClouds": [], "Annotations": [],
+          "ProjectCenter": { "Name": "Site Center", "North": 2025, "East": 5040, "Elevation": 412.5 } }
+        """);
+    Check("  and a center without one still reads", CivilSurveyReader.Read(cs) is { ProjectCenter: not null, ProjectNorth: null });
+}
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 foreach (var f in failures) Console.WriteLine("  - " + f);
 return failed == 0 ? 0 : 1;
