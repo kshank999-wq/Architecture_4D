@@ -1,0 +1,181 @@
+{
+  "name": "Light - Pendant",
+  "category": "LightingFixtures",
+  "description": "Pendant on a cord with a dome or globe shade; place at the ceiling, set the drop.",
+  "tags": [
+    "light",
+    "pendant",
+    "decorative",
+    "kitchen island",
+    "dining"
+  ],
+  "parameters": [
+    {
+      "name": "Type Mark",
+      "kind": "Text",
+      "isType": true,
+      "default": "P",
+      "group": "Identity"
+    },
+    {
+      "name": "Lumens",
+      "kind": "Number",
+      "isType": true,
+      "default": "800",
+      "group": "Photometrics",
+      "min": 0
+    },
+    {
+      "name": "Watts",
+      "kind": "Number",
+      "isType": true,
+      "default": "9",
+      "group": "Electrical",
+      "min": 0
+    },
+    {
+      "name": "CCT",
+      "kind": "Number",
+      "isType": true,
+      "default": "2700",
+      "group": "Photometrics",
+      "min": 1500,
+      "max": 10000
+    },
+    {
+      "name": "Beam Angle",
+      "kind": "Angle",
+      "isType": true,
+      "default": "140",
+      "group": "Photometrics",
+      "min": 1,
+      "max": 360
+    },
+    {
+      "name": "Efficacy",
+      "kind": "Number",
+      "formula": "Lumens / max(Watts, 0.001)",
+      "group": "Photometrics"
+    },
+    {
+      "name": "Finish",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Drop",
+      "kind": "Length",
+      "default": "2'",
+      "group": "Constraints"
+    },
+    {
+      "name": "Shade Diameter",
+      "kind": "Length",
+      "isType": true,
+      "default": "12\""
+    },
+    {
+      "name": "Globe",
+      "kind": "Boolean",
+      "isType": true,
+      "default": "false",
+      "group": "Construction"
+    },
+    {
+      "name": "Shade Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Brass",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "12\" Dome Brass": {},
+    "10\" Globe": {
+      "Globe": "true",
+      "Shade Diameter": "10\"",
+      "Shade Material": "Glass - Frosted",
+      "Beam Angle": "300"
+    },
+    "18\" Dome Black": {
+      "Shade Diameter": "18\"",
+      "Shade Material": "Aluminum - Anodized Black",
+      "Lumens": "1500",
+      "Watts": "16"
+    }
+  },
+  "parts": [
+    {
+      "name": "Canopy",
+      "shape": "cylinder",
+      "material": "=Finish",
+      "x": "0",
+      "y": "0",
+      "z": "-1\"",
+      "radius": "2 1/2\"",
+      "height": "1\""
+    },
+    {
+      "name": "Cord",
+      "shape": "cylinder",
+      "material": "Aluminum - Anodized Black",
+      "x": "0",
+      "y": "0",
+      "z": "-Drop",
+      "radius": "1/8\"",
+      "height": "Drop - 1\""
+    },
+    {
+      "name": "Shade",
+      "shape": "cylinder",
+      "material": "=Shade Material",
+      "x": "0",
+      "y": "0",
+      "z": "-Drop - [Shade Diameter]/3",
+      "radius": "[Shade Diameter]/2",
+      "height": "[Shade Diameter]/3",
+      "visible": "not(Globe)"
+    },
+    {
+      "name": "Globe",
+      "shape": "sphere",
+      "material": "=Shade Material",
+      "x": "0",
+      "y": "0",
+      "z": "-Drop - [Shade Diameter]/2",
+      "radius": "[Shade Diameter]/2",
+      "visible": "Globe"
+    },
+    {
+      "name": "Lamp",
+      "shape": "sphere",
+      "material": "Lamp Lens",
+      "x": "0",
+      "y": "0",
+      "z": "-Drop - [Shade Diameter]/4",
+      "radius": "1 1/2\"",
+      "visible": "not(Globe)"
+    }
+  ],
+  "plan": [
+    {
+      "type": "circle",
+      "x": "0",
+      "y": "0",
+      "r": "[Shade Diameter]/2",
+      "style": "Hidden"
+    }
+  ],
+  "light": {
+    "lumens": "Lumens",
+    "cct": "CCT",
+    "beamAngle": "[Beam Angle]",
+    "shape": "Spot",
+    "z": "-Drop - [Shade Diameter]/4"
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

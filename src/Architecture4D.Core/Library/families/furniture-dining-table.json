@@ -1,0 +1,154 @@
+{
+  "name": "Furniture - Dining Table",
+  "category": "Furniture",
+  "description": "Four-leg table; every size, thickness and material is a parameter.",
+  "tags": [
+    "table",
+    "dining",
+    "furniture"
+  ],
+  "parameters": [
+    {
+      "name": "Length",
+      "kind": "Length",
+      "isType": true,
+      "default": "6'",
+      "min": 2.0
+    },
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "40\"",
+      "min": 1.5
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "30\""
+    },
+    {
+      "name": "Top Thickness",
+      "kind": "Length",
+      "isType": true,
+      "default": "1 1/4\""
+    },
+    {
+      "name": "Leg Size",
+      "kind": "Length",
+      "isType": true,
+      "default": "3\""
+    },
+    {
+      "name": "Leg Inset",
+      "kind": "Length",
+      "isType": true,
+      "default": "3\""
+    },
+    {
+      "name": "Apron",
+      "kind": "Length",
+      "isType": true,
+      "default": "3 1/2\""
+    },
+    {
+      "name": "Top Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Walnut",
+      "group": "Materials"
+    },
+    {
+      "name": "Leg Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Walnut",
+      "group": "Materials"
+    },
+    {
+      "name": "Seats",
+      "kind": "Integer",
+      "formula": "2*rounddown(Length / 2') + 2",
+      "group": "Identity"
+    }
+  ],
+  "types": {
+    "60\" x 36\"": {
+      "Length": "5'",
+      "Width": "36\""
+    },
+    "72\" x 40\"": {},
+    "96\" x 42\"": {
+      "Length": "8'",
+      "Width": "42\""
+    },
+    "72\" x 40\" Oak/Black": {
+      "Top Material": "Wood - Oak",
+      "Leg Material": "Aluminum - Anodized Black"
+    }
+  },
+  "parts": [
+    {
+      "name": "Top",
+      "shape": "box",
+      "material": "=Top Material",
+      "x": "-Length/2",
+      "y": "-Width/2",
+      "z": "Height - [Top Thickness]",
+      "sx": "Length",
+      "sy": "Width",
+      "sz": "[Top Thickness]",
+      "cut": true
+    },
+    {
+      "name": "Leg",
+      "shape": "box",
+      "material": "=Leg Material",
+      "x": "-Length/2 + [Leg Inset] + mod(i,2)*(Length - 2*[Leg Inset] - [Leg Size])",
+      "y": "-Width/2 + [Leg Inset] + rounddown(i/2)*(Width - 2*[Leg Inset] - [Leg Size])",
+      "z": "0",
+      "sx": "[Leg Size]",
+      "sy": "[Leg Size]",
+      "sz": "Height - [Top Thickness]",
+      "repeat": "4"
+    },
+    {
+      "name": "Apron",
+      "shape": "box",
+      "material": "=Leg Material",
+      "x": "-Length/2 + [Leg Inset] + [Leg Size]",
+      "y": "-Width/2 + [Leg Inset] + [Leg Size]/2 - 3/8\"",
+      "z": "Height - [Top Thickness] - [Apron]",
+      "sx": "Length - 2*[Leg Inset] - 2*[Leg Size]",
+      "sy": "3/4\"",
+      "sz": "[Apron]",
+      "cut": true
+    },
+    {
+      "name": "Apron",
+      "shape": "box",
+      "material": "=Leg Material",
+      "x": "-Length/2 + [Leg Inset] + [Leg Size]",
+      "y": "Width/2 - [Leg Inset] - [Leg Size]/2 - 3/8\"",
+      "z": "Height - [Top Thickness] - [Apron]",
+      "sx": "Length - 2*[Leg Inset] - 2*[Leg Size]",
+      "sy": "3/4\"",
+      "sz": "[Apron]",
+      "cut": true
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-Length/2",
+      "y": "-Width/2",
+      "sx": "Length",
+      "sy": "Width",
+      "style": "Projection"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

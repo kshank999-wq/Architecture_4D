@@ -1,0 +1,175 @@
+{
+  "name": "Door - Pocket",
+  "category": "Doors",
+  "host": "Wall",
+  "description": "Single pocket door sliding into the wall; the pocket frame needs 2x the width of clear wall.",
+  "tags": [
+    "door",
+    "pocket",
+    "sliding",
+    "interior"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "3'",
+      "min": 1.0,
+      "max": 12.0
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "6'-8\"",
+      "min": 5.0,
+      "max": 12.0
+    },
+    {
+      "name": "Leaf Thickness",
+      "kind": "Length",
+      "isType": true,
+      "default": "1 3/4\""
+    },
+    {
+      "name": "Frame Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "2\""
+    },
+    {
+      "name": "Leaf Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Oak",
+      "group": "Materials"
+    },
+    {
+      "name": "Frame Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Hardware Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Stainless Steel",
+      "group": "Materials"
+    },
+    {
+      "name": "Rough Width",
+      "kind": "Length",
+      "formula": "Width + 2*[Frame Width] + 1/2\"",
+      "group": "Rough Opening"
+    },
+    {
+      "name": "Rough Height",
+      "kind": "Length",
+      "formula": "Height + [Frame Width] + 1/4\"",
+      "group": "Rough Opening"
+    },
+    {
+      "name": "Fire Rating",
+      "kind": "Text",
+      "isType": true,
+      "default": "",
+      "group": "Identity"
+    }
+  ],
+  "types": {
+    "30\" x 80\"": {
+      "Width": "2'-6\""
+    },
+    "32\" x 80\"": {
+      "Width": "2'-8\""
+    },
+    "36\" x 80\"": {
+      "Width": "3'"
+    }
+  },
+  "parts": [
+    {
+      "name": "Jamb",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 - [Frame Width]",
+      "y": "-HostThickness/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "HostThickness",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Jamb",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2",
+      "y": "-HostThickness/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "HostThickness",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Head",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "-HostThickness/2",
+      "z": "Height",
+      "sx": "Width",
+      "sy": "HostThickness",
+      "sz": "[Frame Width]"
+    },
+    {
+      "name": "Leaf",
+      "shape": "box",
+      "material": "=Leaf Material",
+      "x": "-Width/2 + 1\"",
+      "y": "-[Leaf Thickness]/2",
+      "z": "1/2\"",
+      "sx": "Width",
+      "sy": "[Leaf Thickness]",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Edge Pull",
+      "shape": "box",
+      "material": "=Hardware Material",
+      "x": "Width/2 - 1/2\"",
+      "y": "-[Leaf Thickness]/2 - 1/8\"",
+      "z": "3'",
+      "sx": "1/2\"",
+      "sy": "[Leaf Thickness] + 1/4\"",
+      "sz": "4\""
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-Width/2 + 1\"",
+      "y": "-[Leaf Thickness]/2",
+      "sx": "Width",
+      "sy": "[Leaf Thickness]"
+    },
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "0",
+      "x2": "-Width*1.5",
+      "y2": "0",
+      "style": "Hidden"
+    }
+  ],
+  "opening": {
+    "width": "[Rough Width]",
+    "height": "[Rough Height]",
+    "sill": "0"
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

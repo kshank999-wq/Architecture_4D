@@ -1,0 +1,95 @@
+{
+  "name": "Plumbing - Water Closet",
+  "category": "PlumbingFixtures",
+  "description": "Floor-mounted toilet; back against the wall at +Y.",
+  "tags": [
+    "toilet",
+    "water closet",
+    "WC",
+    "bathroom",
+    "plumbing"
+  ],
+  "parameters": [
+    {
+      "name": "Bowl Length",
+      "kind": "Length",
+      "isType": true,
+      "default": "28\""
+    },
+    {
+      "name": "Rough In",
+      "kind": "Length",
+      "isType": true,
+      "default": "12\""
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Porcelain - White",
+      "group": "Materials"
+    },
+    {
+      "name": "Utility Service",
+      "kind": "Text",
+      "isType": true,
+      "default": "Sanitary",
+      "group": "Utility"
+    }
+  ],
+  "types": {
+    "Elongated": {},
+    "Round": {
+      "Bowl Length": "26\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Tank",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-10\"",
+      "y": "[Bowl Length] - 9\"",
+      "z": "15\"",
+      "sx": "20\"",
+      "sy": "8\"",
+      "sz": "15\""
+    },
+    {
+      "name": "Bowl",
+      "shape": "cylinder",
+      "material": "=Material",
+      "x": "0",
+      "y": "[Bowl Length] - 16\"",
+      "z": "0",
+      "radius": "7\"",
+      "height": "15\""
+    },
+    {
+      "name": "Seat",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-7 1/2\"",
+      "y": "[Bowl Length] - 24\"",
+      "z": "15\"",
+      "sx": "15\"",
+      "sy": "17\"",
+      "sz": "1\""
+    },
+    {
+      "name": "Pedestal",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-5\"",
+      "y": "[Bowl Length] - 15\"",
+      "z": "0",
+      "sx": "10\"",
+      "sy": "6\"",
+      "sz": "14\""
+    }
+  ],
+  "frontClearance": "21\"",
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

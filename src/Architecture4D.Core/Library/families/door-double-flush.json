@@ -1,0 +1,218 @@
+{
+  "name": "Door - Double Flush",
+  "category": "Doors",
+  "host": "Wall",
+  "description": "Pair of swing doors meeting at the centre.",
+  "tags": [
+    "door",
+    "double",
+    "pair",
+    "french"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "3'",
+      "min": 1.0,
+      "max": 12.0
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "6'-8\"",
+      "min": 5.0,
+      "max": 12.0
+    },
+    {
+      "name": "Leaf Thickness",
+      "kind": "Length",
+      "isType": true,
+      "default": "1 3/4\""
+    },
+    {
+      "name": "Frame Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "2\""
+    },
+    {
+      "name": "Leaf Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Oak",
+      "group": "Materials"
+    },
+    {
+      "name": "Frame Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Hardware Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Stainless Steel",
+      "group": "Materials"
+    },
+    {
+      "name": "Fire Rating",
+      "kind": "Text",
+      "isType": true,
+      "default": "",
+      "group": "Identity"
+    },
+    {
+      "name": "Rough Width",
+      "kind": "Length",
+      "formula": "Width + 2*[Frame Width] + 1/2\"",
+      "group": "Rough Opening"
+    },
+    {
+      "name": "Rough Height",
+      "kind": "Length",
+      "formula": "Height + [Frame Width] + 1/4\"",
+      "group": "Rough Opening"
+    }
+  ],
+  "types": {
+    "60\" x 80\"": {
+      "Width": "5'",
+      "Height": "6'-8\""
+    },
+    "72\" x 80\"": {
+      "Width": "6'",
+      "Height": "6'-8\""
+    },
+    "72\" x 84\" Glazed": {
+      "Width": "6'",
+      "Height": "7'",
+      "Leaf Material": "Glass"
+    }
+  },
+  "parts": [
+    {
+      "name": "Jamb",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 - [Frame Width]",
+      "y": "-HostThickness/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "HostThickness",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Jamb",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2",
+      "y": "-HostThickness/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "HostThickness",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Head",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "-HostThickness/2",
+      "z": "Height",
+      "sx": "Width",
+      "sy": "HostThickness",
+      "sz": "[Frame Width]"
+    },
+    {
+      "name": "Leaf",
+      "shape": "box",
+      "material": "=Leaf Material",
+      "x": "-Width/2",
+      "y": "-[Leaf Thickness]/2",
+      "z": "0",
+      "sx": "Width/2 - 1/16\"",
+      "sy": "[Leaf Thickness]",
+      "sz": "Height - 1/2\""
+    },
+    {
+      "name": "Leaf",
+      "shape": "box",
+      "material": "=Leaf Material",
+      "x": "1/16\"",
+      "y": "-[Leaf Thickness]/2",
+      "z": "0",
+      "sx": "Width/2 - 1/16\"",
+      "sy": "[Leaf Thickness]",
+      "sz": "Height - 1/2\""
+    },
+    {
+      "name": "Pull",
+      "shape": "cylinder",
+      "material": "=Hardware Material",
+      "x": "-2.5\"",
+      "y": "-[Leaf Thickness]/2 - 2.5\"",
+      "z": "3'",
+      "radius": "1/2\"",
+      "height": "[Leaf Thickness] + 5\"",
+      "axis": "y"
+    },
+    {
+      "name": "Pull",
+      "shape": "cylinder",
+      "material": "=Hardware Material",
+      "x": "2.5\"",
+      "y": "-[Leaf Thickness]/2 - 2.5\"",
+      "z": "3'",
+      "radius": "1/2\"",
+      "height": "[Leaf Thickness] + 5\"",
+      "axis": "y"
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-Width/2",
+      "y": "-HostThickness/2 - Width/2",
+      "sx": "[Leaf Thickness]",
+      "sy": "Width/2"
+    },
+    {
+      "type": "rect",
+      "x": "Width/2 - [Leaf Thickness]",
+      "y": "-HostThickness/2 - Width/2",
+      "sx": "[Leaf Thickness]",
+      "sy": "Width/2"
+    },
+    {
+      "type": "arc",
+      "x": "-Width/2",
+      "y": "-HostThickness/2",
+      "r": "Width/2",
+      "start": "0",
+      "sweep": "-90",
+      "style": "Swing"
+    },
+    {
+      "type": "arc",
+      "x": "Width/2",
+      "y": "-HostThickness/2",
+      "r": "Width/2",
+      "start": "180",
+      "sweep": "90",
+      "style": "Swing"
+    }
+  ],
+  "opening": {
+    "width": "[Rough Width]",
+    "height": "[Rough Height]",
+    "sill": "0"
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

@@ -1,0 +1,16 @@
+<Project>
+  <!--
+    Same arrangement as Civil Survey 4D: when the source lives on Google Drive, Drive's file-stream
+    sync holds memory-mapped locks that break MSBuild's CreateAppHost step. On Windows the build
+    output goes to local disk instead. Elsewhere (CI, Linux core builds) the default layout is kept.
+  -->
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(LOCALAPPDATA)\Architecture4D\artifacts</ArtifactsPath>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

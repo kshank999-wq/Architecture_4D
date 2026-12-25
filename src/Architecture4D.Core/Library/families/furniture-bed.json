@@ -1,0 +1,142 @@
+{
+  "name": "Furniture - Bed",
+  "category": "Furniture",
+  "description": "Platform bed with headboard against +Y. Mattress sizes by type.",
+  "tags": [
+    "bed",
+    "bedroom",
+    "queen",
+    "king",
+    "furniture"
+  ],
+  "parameters": [
+    {
+      "name": "Mattress Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "60\""
+    },
+    {
+      "name": "Mattress Length",
+      "kind": "Length",
+      "isType": true,
+      "default": "80\""
+    },
+    {
+      "name": "Mattress Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "10\""
+    },
+    {
+      "name": "Platform Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "12\""
+    },
+    {
+      "name": "Headboard Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "48\""
+    },
+    {
+      "name": "Frame Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Oak",
+      "group": "Materials"
+    },
+    {
+      "name": "Bedding",
+      "kind": "Material",
+      "isType": true,
+      "default": "Fabric - Linen",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "Twin": {
+      "Mattress Width": "38\"",
+      "Mattress Length": "75\""
+    },
+    "Full": {
+      "Mattress Width": "54\"",
+      "Mattress Length": "75\""
+    },
+    "Queen": {},
+    "King": {
+      "Mattress Width": "76\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Platform",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-[Mattress Width]/2 - 1\"",
+      "y": "-[Mattress Length]/2",
+      "z": "0",
+      "sx": "[Mattress Width] + 2\"",
+      "sy": "[Mattress Length] + 1\"",
+      "sz": "[Platform Height]",
+      "cut": true
+    },
+    {
+      "name": "Mattress",
+      "shape": "box",
+      "material": "=Bedding",
+      "x": "-[Mattress Width]/2",
+      "y": "-[Mattress Length]/2",
+      "z": "[Platform Height]",
+      "sx": "[Mattress Width]",
+      "sy": "[Mattress Length]",
+      "sz": "[Mattress Height]"
+    },
+    {
+      "name": "Headboard",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-[Mattress Width]/2 - 1\"",
+      "y": "[Mattress Length]/2 + 1\"",
+      "z": "0",
+      "sx": "[Mattress Width] + 2\"",
+      "sy": "2\"",
+      "sz": "[Headboard Height]",
+      "cut": true
+    },
+    {
+      "name": "Pillow",
+      "shape": "box",
+      "material": "=Bedding",
+      "x": "-[Mattress Width]/2 + 3\" + i*([Mattress Width]/2)",
+      "y": "[Mattress Length]/2 - 18\"",
+      "z": "[Platform Height] + [Mattress Height]",
+      "sx": "[Mattress Width]/2 - 6\"",
+      "sy": "14\"",
+      "sz": "5\"",
+      "repeat": "if([Mattress Width] > 40\", 2, 1)"
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-[Mattress Width]/2 - 1\"",
+      "y": "-[Mattress Length]/2",
+      "sx": "[Mattress Width] + 2\"",
+      "sy": "[Mattress Length] + 3\"",
+      "style": "Projection"
+    },
+    {
+      "type": "line",
+      "x1": "-[Mattress Width]/2",
+      "y1": "[Mattress Length]/2 - 18\"",
+      "x2": "[Mattress Width]/2",
+      "y2": "[Mattress Length]/2 - 18\"",
+      "style": "Projection"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

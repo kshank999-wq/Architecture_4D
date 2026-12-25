@@ -1,0 +1,164 @@
+{
+  "name": "Door - Overhead Sectional",
+  "category": "Doors",
+  "host": "Wall",
+  "description": "Sectional garage door; panels repeat to the door height.",
+  "tags": [
+    "door",
+    "garage",
+    "overhead",
+    "sectional",
+    "exterior"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "9'",
+      "min": 6.0,
+      "max": 20.0
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "7'"
+    },
+    {
+      "name": "Frame Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "3 1/2\""
+    },
+    {
+      "name": "Panel Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "21\""
+    },
+    {
+      "name": "Panel Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Frame Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Fire Rating",
+      "kind": "Text",
+      "isType": true,
+      "default": "",
+      "group": "Identity"
+    },
+    {
+      "name": "Panels",
+      "kind": "Integer",
+      "formula": "roundup(Height / [Panel Height])",
+      "group": "Construction"
+    },
+    {
+      "name": "Rough Width",
+      "kind": "Length",
+      "formula": "Width",
+      "group": "Rough Opening"
+    },
+    {
+      "name": "Rough Height",
+      "kind": "Length",
+      "formula": "Height",
+      "group": "Rough Opening"
+    }
+  ],
+  "types": {
+    "9' x 7'": {},
+    "16' x 7'": {
+      "Width": "16'"
+    },
+    "18' x 8'": {
+      "Width": "18'",
+      "Height": "8'",
+      "Panel Height": "24\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Panel",
+      "shape": "box",
+      "material": "=Panel Material",
+      "x": "-Width/2",
+      "y": "HostThickness/2 - 2\"",
+      "z": "i*Height/Panels + 1/4\"",
+      "sx": "Width",
+      "sy": "1 3/4\"",
+      "sz": "Height/Panels - 1/2\"",
+      "repeat": "Panels"
+    },
+    {
+      "name": "Trim",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 - [Frame Width]",
+      "y": "HostThickness/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "3/4\"",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Trim",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2",
+      "y": "HostThickness/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "3/4\"",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Trim",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "HostThickness/2",
+      "z": "Height",
+      "sx": "Width",
+      "sy": "3/4\"",
+      "sz": "[Frame Width]"
+    }
+  ],
+  "plan": [
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "HostThickness/2 - 1\"",
+      "x2": "Width/2",
+      "y2": "HostThickness/2 - 1\"",
+      "style": "Projection"
+    },
+    {
+      "type": "rect",
+      "x": "-Width/2",
+      "y": "-HostThickness/2 - Height",
+      "sx": "Width",
+      "sy": "Height",
+      "style": "Hidden"
+    }
+  ],
+  "opening": {
+    "width": "[Rough Width]",
+    "height": "[Rough Height]",
+    "sill": "0"
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

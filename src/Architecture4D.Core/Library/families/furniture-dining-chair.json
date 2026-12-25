@@ -1,0 +1,173 @@
+{
+  "name": "Furniture - Dining Chair",
+  "category": "Furniture",
+  "description": "Side chair with an angled back. Faces -Y (the front is at -Y).",
+  "tags": [
+    "chair",
+    "dining",
+    "seating",
+    "furniture"
+  ],
+  "parameters": [
+    {
+      "name": "Seat Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "18\""
+    },
+    {
+      "name": "Seat Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "18\""
+    },
+    {
+      "name": "Seat Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "18\""
+    },
+    {
+      "name": "Back Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "16\""
+    },
+    {
+      "name": "Back Angle",
+      "kind": "Angle",
+      "isType": true,
+      "default": "8"
+    },
+    {
+      "name": "Leg Size",
+      "kind": "Length",
+      "isType": true,
+      "default": "1 1/4\""
+    },
+    {
+      "name": "Frame Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Walnut",
+      "group": "Materials"
+    },
+    {
+      "name": "Seat Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Fabric - Linen",
+      "group": "Materials"
+    },
+    {
+      "name": "Upholstered",
+      "kind": "Boolean",
+      "isType": true,
+      "default": "true",
+      "group": "Construction"
+    }
+  ],
+  "types": {
+    "Upholstered Linen": {},
+    "Leather": {
+      "Seat Material": "Leather - Cognac"
+    },
+    "All Wood": {
+      "Upholstered": "false",
+      "Seat Material": "Wood - Walnut"
+    }
+  },
+  "parts": [
+    {
+      "name": "Leg",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-[Seat Width]/2 + 0 + mod(i,2)*([Seat Width] - 2*0 - [Leg Size])",
+      "y": "-[Seat Depth]/2 + 0 + rounddown(i/2)*([Seat Depth] - 2*0 - [Leg Size])",
+      "z": "0",
+      "sx": "[Leg Size]",
+      "sy": "[Leg Size]",
+      "sz": "[Seat Height] - 1\"",
+      "repeat": "4"
+    },
+    {
+      "name": "Seat Frame",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-[Seat Width]/2",
+      "y": "-[Seat Depth]/2",
+      "z": "[Seat Height] - 1 1/2\"",
+      "sx": "[Seat Width]",
+      "sy": "[Seat Depth]",
+      "sz": "3/4\""
+    },
+    {
+      "name": "Cushion",
+      "shape": "box",
+      "material": "=Seat Material",
+      "x": "-[Seat Width]/2 + 1/2\"",
+      "y": "-[Seat Depth]/2 + 1/2\"",
+      "z": "[Seat Height] - 3/4\"",
+      "sx": "[Seat Width] - 1\"",
+      "sy": "[Seat Depth] - 1\"",
+      "sz": "if(Upholstered, 2\", 3/4\")"
+    },
+    {
+      "name": "Back",
+      "shape": "box",
+      "material": "=Seat Material",
+      "x": "-[Seat Width]/2",
+      "y": "[Seat Depth]/2 - 1\"",
+      "z": "[Seat Height] + 2\"",
+      "sx": "[Seat Width]",
+      "sy": "1\"",
+      "sz": "[Back Height]",
+      "rotX": "-[Back Angle]"
+    },
+    {
+      "name": "Back Post",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-[Seat Width]/2",
+      "y": "[Seat Depth]/2 - [Leg Size]",
+      "z": "[Seat Height] - 1\"",
+      "sx": "[Leg Size]",
+      "sy": "[Leg Size]",
+      "sz": "[Back Height] + 3\"",
+      "rotX": "-[Back Angle]"
+    },
+    {
+      "name": "Back Post",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "[Seat Width]/2 - [Leg Size]",
+      "y": "[Seat Depth]/2 - [Leg Size]",
+      "z": "[Seat Height] - 1\"",
+      "sx": "[Leg Size]",
+      "sy": "[Leg Size]",
+      "sz": "[Back Height] + 3\"",
+      "rotX": "-[Back Angle]"
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-[Seat Width]/2",
+      "y": "-[Seat Depth]/2",
+      "sx": "[Seat Width]",
+      "sy": "[Seat Depth]",
+      "style": "Projection"
+    },
+    {
+      "type": "line",
+      "x1": "-[Seat Width]/2",
+      "y1": "[Seat Depth]/2 + 1\"",
+      "x2": "[Seat Width]/2",
+      "y2": "[Seat Depth]/2 + 1\"",
+      "style": "Projection"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}
