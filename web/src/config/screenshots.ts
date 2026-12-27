@@ -20,4 +20,13 @@ export interface Screenshot {
   height: number;
 }
 
-export const SCREENSHOTS: Screenshot[] = [];
+export const SCREENSHOTS: Screenshot[] = [
+  ["house-3d.webp", "The sample house in the 3D view, with the project browser listing its views, schedules and sheets", "The building model in 3D."],
+  ["elevations.webp", "A sheet with the house's four exterior elevations, hidden lines removed, with level marks", "Elevations on a sheet, drawn from the model."],
+  ["storefront-3d.webp", "The house in 3D with a storefront set into its south wall, and the storefront's own 3D view in Properties", "Storefront and curtain wall, set into a wall."],
+  ["landscape-3d.webp", "The house on a lawn in 3D with trees, a hedge, a planting bed and a path, a coast live oak selected in Properties", "Landscape: planting around the building."],
+  ["irrigation.webp", "Irrigation laid out around the house in plan: heads with their coverage, drip, tree bubblers, valves, laterals and the mainline", "Irrigation: heads, drip and pipes sized for their flow."],
+  ["coordinates.webp", "The Collaborate tab with Coordinates, Set Center and Zoom to Center, and the project center marked in the plan, its survey coordinates in Properties", "Coordinates: a project center over the survey."],
+  ["site-plan.webp", "The house over the linked civil drawing in plan, with the civil linework and its labels lettered in feet and inches", "Linked to the civil site."],
+  ["clash.webp", "The clash issues list, with each issue's elements, depth, severity and status", "Clash checks with the civil utilities and the structure."],
+].map(([file, alt, caption]) => ({ file, alt, caption, width: 1028, height: 749 }));

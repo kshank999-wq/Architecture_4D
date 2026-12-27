@@ -102,8 +102,31 @@ The sample house, exported to glTF and viewed in three.js:
   - IFC4, with storeys, spaces, openings and property sets;
   - glTF/GLB, with PBR materials, glass, real light fixtures and BIM data;
   - OBJ.
-- **Photoreal rendering** through Blender Cycles, with a sun computed from the site and date. The
-  glTF also opens in Twinmotion, Unreal, D5, Enscape, KeyShot and others. See `docs/RENDERING.md`.
+- **Photoreal rendering** through Blender Cycles, with a sun computed from the site and date, a
+  library of 21 photographed skies (day, overcast, sunset, night and interior light) and a moon for
+  night scenes, photographed textures at their real size, and plants rendered as photoscanned models
+  of their species. The glTF also opens in Twinmotion, Unreal, D5, Enscape, KeyShot and others. See
+  `docs/RENDERING.md`.
+- **Storefront and curtain wall (Architecture ▸ Openings ▸ Storefront):** aluminum jambs, head, sill,
+  mullions and glass in storefront or curtain wall framing. Click a glass bay to drop in a door
+  (single or pair, narrow, medium or wide stile) and the glass re-divides into equal bays; set it into
+  a wall, which cuts its opening, or along its own line.
+- **Landscape (Planting, Grading and Irrigation tabs):**
+  - trees, shrubs, grasses, groundcovers and boulders from a library of 33 species with botanical
+    names, sizes and water use; rows and hedges, mass planting, lawns, planting beds, paving, gravel
+    and paths; a planting schedule with quantities and the cubic yards to order;
+  - grading: the existing ground from survey points or a CSV, with contours; pads that cut and fill
+    out to the existing grade at a slope; spot elevations, slope arrows and an earthwork schedule;
+    plants, lawns, beds, paths and sprinklers sit on the finished grade;
+  - irrigation: sprays, rotary nozzles, rotors, bubblers and emitters with coverage and flow; head
+    layout head to head, drip lines, tree bubblers; laterals, mainline, valves, controller and
+    backflow; pipes sized for their flow and each zone checked; an irrigation schedule.
+- **Coordinates (Collaborate tab):** the survey stays the one coordinate system, shared with Civil
+  Survey 4D. A project center is the working center: plans, elevations, sections and site plans centre
+  on it, so sheets line up, and positions read in survey coordinates or from the center. The center
+  and the building's rotation (project north) are shared with Civil Survey 4D both ways.
+- **North arrows (NORTHARROW):** six styles with the company name in the middle, kept as an office
+  preference, drawn on every plan and site plan turned to true north.
 - **Link CAD (Civil Survey 4D).** The two programs link each other's files the way AutoCAD XRefs
   do; they share no code. Both work in the same survey coordinates, through the project's survey
   point. The Link CAD menu (Collaborate tab) does the following:
