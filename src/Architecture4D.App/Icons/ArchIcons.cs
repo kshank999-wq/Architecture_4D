@@ -307,6 +307,24 @@ public partial class VxIcon
                 P("M14.5,14.5 L21,21", null, Ink, 2.2);
                 AddDot(new Point(10, 10), F("#FF4FC3F7"), 2.2);
                 return true;
+            case "ArchDetails":
+                P("M3,3 L21,3 L21,21 L3,21 Z", PaperFil, EdgeDeep, 1.0);
+                P("M6,6 L10,6 L10,18 L6,18 Z", null, Ink, 1.2);
+                P("M6,6 L10,18 M10,6 L6,18", null, Ink, 0.6);
+                P("M10,10 L18,10 M10,14 L18,14", null, Accent, 1.2);
+                AddDot(new Point(10, 10), Accent, 1); AddDot(new Point(10, 14), Accent, 1);
+                return true;
+            case "ArchWallDetail":
+                P("M4,3 L4,21 M8,3 L8,21 M11,3 L11,21", null, Ink, 1.2);
+                P("M8,5 L11,8 M8,9 L11,12 M8,13 L11,16 M8,17 L11,20", null, EdgeDeep, 0.7);
+                P("M11,7 L20,7 M11,13 L20,13", null, Accent, 1.2);
+                return true;
+            case "ArchBidSchedule":
+                P("M4,3 L20,3 L20,21 L4,21 Z", PaperFil, EdgeDeep, 1.0);
+                P("M4,7 L20,7 M4,11 L20,11 M4,15 L20,15 M11,3 L11,21", null, EdgeDeep, 0.7);
+                P("M13,18.5 L18,18.5", null, Accent, 1.8);
+                P("M15.5,16 L15.5,21", null, Accent, 1.8);
+                return true;
             case "ArchSheetDesigner":
                 P("M3,4 L21,4 L21,20 L3,20 Z", PaperFil, EdgeDeep, 1.0);
                 P("M16,4 L16,20 M16,9 L21,9 M16,13 L21,13 M16,17 L21,17", null, Ink, 0.9);

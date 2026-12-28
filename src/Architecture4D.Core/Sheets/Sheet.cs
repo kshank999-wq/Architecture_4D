@@ -84,11 +84,11 @@ public sealed record DrawingScale(string Label, double FeetPerInch)
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ViewportKind { Plan, Schedule, Elevation, Section, SitePlan }
+public enum ViewportKind { Plan, Schedule, Elevation, Section, SitePlan, Detail }
 
 /// <summary>What a schedule viewport shows.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ScheduleKind { Doors, Windows, Rooms, Lighting, Furniture, Framing }
+public enum ScheduleKind { Doors, Windows, Rooms, Lighting, Furniture, Framing, Bid }
 
 /// <summary>
 /// A view placed on a sheet (DOC-01, DOC-03): a floor plan of a level, an exterior elevation, a
@@ -102,6 +102,8 @@ public sealed class Viewport
     public ViewportKind Kind { get; set; }
     /// <summary>Plan: the level shown.</summary>
     public Guid? LevelId { get; set; }
+    /// <summary>Detail: the project detail shown.</summary>
+    public Guid? DetailId { get; set; }
     public ScheduleKind? Schedule { get; set; }
     /// <summary>Elevation: the side of the building shown.</summary>
     public Views.ViewDirection? Direction { get; set; }

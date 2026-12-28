@@ -354,7 +354,7 @@ public static class WallSection
     }
 
     /// <summary>Batt insulation's zigzag, across the band whichever way it runs.</summary>
-    private static void Batt(SectionDrawing d, double x0, double y0, double x1, double y1)
+    internal static void Batt(SectionDrawing d, double x0, double y0, double x1, double y1)
     {
         double w = x1 - x0, h = y1 - y0;
         bool vertical = h >= w;
@@ -369,7 +369,7 @@ public static class WallSection
         }
     }
 
-    private static void Diagonal(SectionDrawing d, double x0, double y0, double x1, double y1, double spacing, string stroke)
+    internal static void Diagonal(SectionDrawing d, double x0, double y0, double x1, double y1, double spacing, string stroke)
     {
         double w = x1 - x0, h = y1 - y0;
         for (double k = -h; k < w; k += spacing)
@@ -382,7 +382,7 @@ public static class WallSection
     }
 
     /// <summary>Concrete's aggregate dots, kept out of a notch (the slab beside a footing) when one is given.</summary>
-    private static void Stipple(SectionDrawing d, double x0, double y0, double x1, double y1, double notchY, double notchX)
+    internal static void Stipple(SectionDrawing d, double x0, double y0, double x1, double y1, double notchY, double notchX)
     {
         var rnd = new Random(7);
         int n = (int)Math.Clamp((x1 - x0) * (y1 - y0) / 9, 6, 400);
@@ -394,19 +394,19 @@ public static class WallSection
         }
     }
 
-    private static void X(SectionDrawing d, double x0, double y0, double x1, double y1)
+    internal static void X(SectionDrawing d, double x0, double y0, double x1, double y1)
     {
         d.Add(new SectionLine(x0, y0, x1, y1, "#6B5030", 0.6));
         d.Add(new SectionLine(x0, y1, x1, y0, "#6B5030", 0.6));
     }
 
-    private static void Grade(SectionDrawing d, double x0, double x1, double y)
+    internal static void Grade(SectionDrawing d, double x0, double x1, double y)
     {
         d.Add(new SectionLine(x0, y, x1, y, "#5A4A30", 1.6));
         for (double x = x0; x + 2 <= x1; x += 3) d.Add(new SectionLine(x, y, x + 2, y - 2, "#8A7A5A", 0.6));
     }
 
-    private static void Break(SectionDrawing d, double x0, double x1, double y)
+    internal static void Break(SectionDrawing d, double x0, double x1, double y)
     {
         double m = (x0 + x1) / 2;
         d.Add(new SectionLine(x0 - 2, y, m - 1, y, "#202020", 0.8));

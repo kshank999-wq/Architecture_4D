@@ -158,6 +158,7 @@ public static class SheetRenderer
                 case ViewportKind.Plan: DrawPlan(doc, sheet, vp, paper, d); break;
                 case ViewportKind.SitePlan: DrawSitePlan(doc, vp, paper, d); break;
                 case ViewportKind.Elevation: case ViewportKind.Section: DrawProjected(doc, vp, d); break;
+                case ViewportKind.Detail: DrawDetail(doc, vp, d); break;
                 default: DrawSchedule(doc, vp, paper, d); break;
             }
         }
@@ -202,6 +203,13 @@ public static class SheetRenderer
         {
             if (Projected(doc, vp) is not { } pv) return (1, 1);
             return ((pv.max.X - pv.min.X) / vp.FeetPerInch, (pv.max.Y - pv.min.Y) / vp.FeetPerInch);
+        }
+        if (vp.Kind == ViewportKind.Detail)
+        {
+            if (doc.Project.Details.FirstOrDefault(x => x.Id == vp.DetailId) is not { } det) return (1, 1);
+            var (x0, y0, x1, y1) = det.Extents();
+            double s = 1 / (vp.FeetPerInch * 12);
+            return ((x1 - x0) * s + 0.3, (y1 - y0) * s + 0.3);
         }
         if (vp.Kind == ViewportKind.SitePlan)
         {
@@ -485,6 +493,49 @@ public static class SheetRenderer
         ViewTitle(d, vp, box, string.IsNullOrWhiteSpace(vp.Title) ? DefaultTitle(vp) : vp.Title, DrawingScale.LabelFor(k));
     }
 
+    /// <summary>A detail at its scale: its linework weighted as drawn, its notes at their paper size, and its view title.</summary>
+    private static void DrawDetail(Document doc, Viewport vp, SheetDrawing d)
+    {
+        var box = SheetRect.Around(vp.Center, Size(doc, vp, SheetSize.Standard[0]).w, Size(doc, vp, SheetSize.Standard[0]).h);
+        d.Viewports[vp.Id] = box;
+        if (doc.Project.Details.FirstOrDefault(x => x.Id == vp.DetailId) is not { } det)
+        {
+            d.Texts.Add(new SheetText(vp.Center, "(detail deleted)", 8, TextAlign.Center, Gray: 0.5));
+            return;
+        }
+        RenderDetail(det, vp.Center, vp.FeetPerInch, d);
+        ViewTitle(d, vp, box, string.IsNullOrWhiteSpace(vp.Title) ? det.Name.ToUpperInvariant() : vp.Title, DrawingScale.LabelFor(vp.FeetPerInch));
+    }
+
+    /// <summary>A detail's linework and notes centred on a point of the sheet at a scale.</summary>
+    public static void RenderDetail(Details.Detail det, Vec2 center, double feetPerInch, SheetDrawing d)
+    {
+        var (x0, y0, x1, y1) = det.Extents();
+        double s = 1 / (feetPerInch * 12), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        Vec2 S(double x, double y) => center + new Vec2((x - cx) * s, (y - cy) * s);
+        foreach (var l in det.Lines)
+            d.Lines.Add(new SheetLine(new[] { S(l.X0, l.Y0), S(l.X1, l.Y1) }, false, l.Weight * 1.4, l.Dashed));
+        foreach (var t in det.Texts)
+        {
+            var align = t.Anchor switch { Views.TextAnchor.Right => TextAlign.Right, Views.TextAnchor.Center => TextAlign.Center, _ => TextAlign.Left };
+            d.Texts.Add(new SheetText(S(t.X, t.Y), t.Text, t.Size, align, t.Bold));
+        }
+    }
+
+    /// <summary>One detail on a sheet of its own size, with its title, for a picture or a PDF of it alone.</summary>
+    public static SheetDrawing DetailDrawing(Details.Detail det, double? feetPerInch = null)
+    {
+        double fpi = feetPerInch ?? det.FeetPerInch;
+        var (x0, y0, x1, y1) = det.Extents();
+        double w = (x1 - x0) / (fpi * 12) + 1.0, h = (y1 - y0) / (fpi * 12) + 1.6;
+        var d = new SheetDrawing { Number = "", Title = det.Name, Width = w, Height = h, DrawingArea = new SheetRect(0, 0, w, h) };
+        var c = new Vec2(w / 2, h - 0.5 - (y1 - y0) / (fpi * 12) / 2);
+        RenderDetail(det, c, fpi, d);
+        var vp = new Viewport { Kind = ViewportKind.Detail, FeetPerInch = fpi, Number = 1 };
+        ViewTitle(d, vp, SheetRect.Around(c, (x1 - x0) / (fpi * 12), (y1 - y0) / (fpi * 12)), det.Name.ToUpperInvariant(), DrawingScale.LabelFor(fpi));
+        return d;
+    }
+
     private static void ViewTitle(SheetDrawing d, Viewport vp, SheetRect box, string title, string scale)
     {
         double y = box.Y0 - 0.3, x = box.X0 + 0.25;
@@ -511,6 +562,7 @@ public static class SheetRenderer
         ScheduleKind.Rooms => Schedules.Schedules.Rooms(doc),
         ScheduleKind.Lighting => Schedules.Schedules.Lighting(doc),
         ScheduleKind.Framing => Schedules.Schedules.FramingTakeoff(doc),
+        ScheduleKind.Bid => Schedules.BidSchedule.Build(doc),
         _ => Schedules.Schedules.Furniture(doc),
     };
 

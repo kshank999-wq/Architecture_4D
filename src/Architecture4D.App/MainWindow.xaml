@@ -866,6 +866,40 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Details" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DETAILS" ToolTip="Details library: wall sections of every wall type, footings, floor framing, connections, eave, ceiling, head, sill, jamb, threshold, stair. Add to the project and the detail sheets; save to the office library; export DXF, SVG or a picture." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchDetails" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Details" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WALLDETAIL" ToolTip="The selected wall's section as a labelled linework detail, added to the detail sheet" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchWallDetail" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Wall Section" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DETAILSHEET" ToolTip="Place every detail not yet on a sheet on the detail sheets (A-501...)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchDetails" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Detail Sheet" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="BIDSCHEDULE" ToolTip="Everything in the drawings by trade, with quantities and what to order: concrete, framing, sheathing, insulation, roofing, doors, windows, gypsum board, flooring, paint, fixtures, landscape, irrigation. Export CSV." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchBidSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Bid Schedule" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="BIDSHEET" ToolTip="The bid schedule on a schedule sheet (A-6..)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchBidSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Bid Sheet" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="Title Block" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="SHEETDESIGNER" ToolTip="Sheet Designer: draw a title block template - border, zones, lines, boxes, text, fields, viewport frames, revision block, north arrow, scale bar. The same designer and files as Civil Survey 4D." Click="Ribbon_Click">

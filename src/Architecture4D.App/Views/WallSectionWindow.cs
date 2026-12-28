@@ -42,6 +42,15 @@ public sealed class WallSectionWindow : Window
             if (dlg.ShowDialog(this) == true) File.WriteAllText(dlg.FileName, SectionSvg.Write(section));
         };
         bar.Children.Add(export);
+        if (owner is MainWindow main)
+        {
+            var asDetail = new Button { Content = "Add to Details", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Labelled linework in the project's details, placed on the detail sheet" };
+            asDetail.Click += (_, _) => main.AddWallSectionDetail(asm);
+            bar.Children.Add(asDetail);
+            var lines = new Button { Content = "Export Linework…", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0), ToolTip = "DXF for CAD, SVG, or a PNG/JPEG picture of the labelled detail" };
+            lines.Click += (_, _) => main.ExportWallSectionDetail(asm, this);
+            bar.Children.Add(lines);
+        }
         if (editInBuilder != null)
         {
             var edit = new Button { Content = "Edit in Wall Builder…", Padding = new Thickness(10, 2, 10, 2) };

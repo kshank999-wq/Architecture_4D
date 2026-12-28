@@ -2370,6 +2370,56 @@ Section("Ceilings and floors: heights from their level, joists, the structure ab
     Check("  labelled UP and DN with the crs", Architecture4D.Core.Annotation.Annotator.Draw(cfp, cl1.Id, 48).Texts.Any(t => t.Text == $"UP {crs}R") && Architecture4D.Core.Annotation.Annotator.Draw(cfp, cupper.Id, 48).Texts.Any(t => t.Text == $"DN {crs}R"));
 }
 
+Section("Details library, detail sheets, wall section linework, bid schedule");
+{
+    var dp = SampleProject.House();
+    var dd = new Document(dp);
+    var std = Architecture4D.Core.Details.StandardDetails.All(dp);
+    Check("standard details: a wall section of every wall type and the standard connections", std.Count(d => d.Category == "Wall Sections") == dp.Assemblies.Count(a => a.Category == Category.Walls) && std.Count >= 15);
+    Check("  each labelled linework in capitals", std.All(d => d.Lines.Count > 10 && d.Texts.Count >= 3 && d.Texts.All(t => t.Text == t.Text.ToUpperInvariant())));
+    var dext = dp.Elements.OfType<Wall>().First();
+    var ws = Architecture4D.Core.Details.StandardDetails.WallSection(dp, dp.Assembly(dext.Assembly)!);
+    Check("a wall's section names every layer", dp.Assembly(dext.Assembly)!.Layers.All(l => ws.Texts.Any(t => t.Text.StartsWith(l.DisplayName.ToUpperInvariant()))) && ws.FeetPerInch == 1);
+    var dxf = Architecture4D.Core.Details.DetailExport.Dxf(ws);
+    Check("  as DXF: lines and notes on detail layers, ending in EOF", dxf.Contains("\nLINE\n") && dxf.Contains("\nTEXT\n") && dxf.Contains("A-DETL-NOTE") && dxf.Contains("A-DETL-MCUT") && dxf.TrimEnd().EndsWith("EOF"));
+    Check("  as SVG", Architecture4D.Core.Details.DetailExport.Svg(ws).Contains("<line") && Architecture4D.Core.Details.DetailExport.Svg(ws).Contains("WALL SECTION"));
+    var back = Architecture4D.Core.Details.DetailFiles.FromJson(Architecture4D.Core.Details.DetailFiles.ToJson(ws));
+    Check("  a detail file reads back the same", back.Lines.Count == ws.Lines.Count && back.Texts.Count == ws.Texts.Count && back.Name == ws.Name);
+    var folder = Path.Combine(Path.GetTempPath(), "a4d-details-" + Guid.NewGuid().ToString("N"));
+    Architecture4D.Core.Details.DetailFiles.Save(ws, folder);
+    Check("  saved to a library folder and listed", Architecture4D.Core.Details.DetailFiles.Library(folder).Single().Name == ws.Name);
+    Directory.Delete(folder, true);
+
+    Architecture4D.Core.Details.Detail added = ws;
+    dd.Edit("detail", _ => added = Architecture4D.Core.Sheets.SheetLayout.AddToProject(dd, ws));
+    var a501 = dp.Sheets.Single(s => s.Number == "A-501");
+    Check("added to the project, it goes onto detail sheet A-501 at its scale", dp.Details.Count == 1 && a501.Viewports.Single().DetailId == added.Id && a501.Viewports[0].FeetPerInch == 1);
+    dd.Edit("more", _ => { foreach (var d in std.Skip(1)) Architecture4D.Core.Sheets.SheetLayout.AddToProject(dd, d.Copy()); });
+    var dsheets = dp.Sheets.Where(s => s.Number.StartsWith("A-5")).ToList();
+    Check("  more details fill the sheet and run on to the next, without overlaps", dsheets.Count >= 2 && dsheets.All(s => Architecture4D.Core.Sheets.SheetLayout.Issues(dd, s).Count == 0), string.Join("; ", dsheets.SelectMany(s => Architecture4D.Core.Sheets.SheetLayout.Issues(dd, s))));
+    var drawn = Architecture4D.Core.Sheets.SheetRenderer.Render(dd, a501);
+    Check("  drawn with its title and scale", drawn.Texts.Any(t => t.Text == added.Name.ToUpperInvariant()) && drawn.Texts.Any(t => t.Text == "SCALE: " + Architecture4D.Core.Sheets.DrawingScale.LabelFor(1)));
+    Check("  and saved with the project", Project.FromJson(dp.ToJson()).Details.Count == dp.Details.Count);
+    dd.Undo(); dd.Undo();
+    dp = dd.Project;
+    Check("  undone, it leaves the project and the sheet", dp.Details.Count == 0 && !dp.Sheets.Any(s => s.Number.StartsWith("A-5") && s.Viewports.Count > 0));
+
+    var bid = Architecture4D.Core.Schedules.BidSchedule.Build(dd);
+    string Row(string start) => string.Join(" | ", bid.Rows.FirstOrDefault(r => r[1].StartsWith(start)) ?? new List<string>());
+    Check("bid schedule: grouped by trade in MasterFormat order", bid.Rows.Select(r => r[0]).SequenceEqual(bid.Rows.Select(r => r[0]).OrderBy(x => x, StringComparer.Ordinal)) && bid.Rows.Select(r => r[0]).Distinct().Count() >= 12);
+    Check("  concrete in cubic yards", bid.Rows.Any(r => r[0].StartsWith("03") && r[3] == "CY"));
+    Check("  studs counted by size", bid.Rows.Any(r => r[1] == "2x6 studs" && r[3] == "EA"), string.Join(", ", bid.Rows.Where(r => r[0].StartsWith("06 11")).Select(r => r[1])));
+    Check("  gypsum board in 4x8 sheets", Row("Gypsum Board").Contains("sheets 4x8"));
+    Check("  paint in gallons, walls and ceilings", bid.Rows.Count(r => r[0].StartsWith("09 91") && r[4].EndsWith(" gal")) >= 2);
+    Check("  roofing in squares", bid.Rows.Any(r => r[0].StartsWith("07 30") && r[4].EndsWith("squares")));
+    Check("  every door and window by type", bid.Rows.Where(r => r[0].StartsWith("08")).Sum(r => int.Parse(r[2])) == dp.Elements.OfType<FamilyInstance>().Count(f => f.Category is Category.Doors or Category.Windows));
+    Check("  fixtures and lighting", bid.Rows.Any(r => r[0].StartsWith("22")) && bid.Rows.Any(r => r[0].StartsWith("26")));
+    Check("  as CSV", bid.ToCsv().Split('\n').Length > bid.Rows.Count);
+    var bs = Architecture4D.Core.Sheets.SheetLayout.AddSheet(dp, "A-699", "Bid");
+    Architecture4D.Core.Sheets.SheetLayout.AddSchedule(dd, bs, Architecture4D.Core.Sheets.ScheduleKind.Bid);
+    Check("  on a schedule sheet", Architecture4D.Core.Sheets.SheetRenderer.Render(dd, bs).Texts.Any(t => t.Text == "BID SCHEDULE"));
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

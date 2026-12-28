@@ -350,6 +350,30 @@ public partial class MainWindow
             RefreshAll();
             if (_layersButton != null) _layersButton.IsChecked = true;
         });
+        await Step("Details: a wall's section and the standard eave detail onto the detail sheet, exported as DXF and a picture", () =>
+        {
+            var wall = _doc.Project.Elements.OfType<Wall>().First();
+            Select(wall.Id);
+            Run("WALLDETAIL", Array.Empty<string>());
+            var eave = Core.Details.StandardDetails.Eave();
+            _doc.Edit("eave", _ => Core.Sheets.SheetLayout.AddToProject(_doc, eave));
+            var sheet = _doc.Project.Sheets.First(s => s.Number.StartsWith("A-5"));
+            if (sheet.Viewports.Count(v => v.Kind == Core.Sheets.ViewportKind.Detail) < 2) throw new InvalidOperationException("the details are not on the detail sheet");
+            Run("EXPORTDETAIL", new[] { Path.Combine(SmokeFolder!, "wall-section.dxf") });
+            Run("EXPORTDETAIL", new[] { Path.Combine(SmokeFolder!, "wall-section.png") });
+            if (!File.ReadAllText(Path.Combine(SmokeFolder!, "wall-section.dxf")).Contains("A-DETL-NOTE") || new FileInfo(Path.Combine(SmokeFolder!, "wall-section.png")).Length < 2000) throw new InvalidOperationException("the exports are empty");
+            _sheetId = sheet.Id;
+            ViewTabs.SelectedIndex = 2;
+            RefreshAll();
+        });
+        await Dialog("details library", () => { ViewTabs.SelectedIndex = 0; return new DetailsWindow(this, () => _doc.Project, _ => { }, _ => { }, _ => { }, _ => { }, (_, _) => { }); });
+        await Step("Bid schedule window and sheet", () =>
+        {
+            Run("BIDSCHEDULE", Array.Empty<string>());
+            Run("BIDSHEET", Array.Empty<string>());
+            if (!_doc.Project.Sheets.Any(s => s.Viewports.Any(v => v.Schedule == Core.Sheets.ScheduleKind.Bid))) throw new InvalidOperationException("no bid schedule sheet");
+        });
+        foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "bid " + w.Title); w.Close(); }
         await Step("Layers back to a floor plan", () =>
         {
             if (_layersButton != null) _layersButton.IsChecked = false;

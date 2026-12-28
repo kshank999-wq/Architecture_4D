@@ -27,7 +27,7 @@ public static class SheetLayout
     public static string TemplateFor(string number)
     {
         var n = number.ToUpperInvariant();
-        return n.StartsWith("A-0") ? "A-TITLE" : n.StartsWith("A-2") ? "A-ELEV" : n.StartsWith("A-3") ? "A-SECT" : n.StartsWith("A-6") ? "A-SCHED" : "A-PLAN";
+        return n.StartsWith("A-0") ? "A-TITLE" : n.StartsWith("A-2") ? "A-ELEV" : n.StartsWith("A-3") || n.StartsWith("A-5") ? "A-SECT" : n.StartsWith("A-6") ? "A-SCHED" : "A-PLAN";
     }
 
     /// <summary>The next free number in a series: A-101, A-102... for prefix "A-1".</summary>
@@ -242,8 +242,59 @@ public static class SheetLayout
         return issues;
     }
 
+    /// <summary>
+    /// Puts a project detail on the detail sheets: the first free spot, top-left first, on the last detail
+    /// sheet (A-501, A-502...), or a new one when it is full. Returns the viewport.
+    /// </summary>
+    public static Viewport AddDetail(Document doc, Details.Detail detail, string size = "ARCH D (24 x 36)")
+    {
+        var p = doc.Project;
+        var vp = new Viewport { Kind = ViewportKind.Detail, DetailId = detail.Id, FeetPerInch = detail.FeetPerInch };
+        var sheets = p.Sheets.Where(s => s.Number.StartsWith("A-5", StringComparison.OrdinalIgnoreCase)).OrderBy(s => s.Number).ToList();
+        foreach (var sheet in sheets.TakeLast(1))
+            if (Spot(doc, sheet, vp) is { } at) { vp.Center = at; vp.Number = NextViewNumber(sheet); sheet.Viewports.Add(vp); return vp; }
+        var fresh = AddSheet(p, NextNumber(p, "A-5"), "Details", size);
+        vp.Number = 1;
+        vp.Center = Spot(doc, fresh, vp) ?? SheetRenderer.DrawingArea(fresh).Center;
+        fresh.Viewports.Add(vp);
+        return vp;
+    }
+
+    /// <summary>Where a viewport fits on a sheet without overlapping anything: tried at the drawing area's corner and beside and below each view.</summary>
+    private static Vec2? Spot(Document doc, Sheet sheet, Viewport vp)
+    {
+        var area = SheetRenderer.DrawingArea(sheet);
+        var (w, h) = SheetRenderer.Size(doc, vp, sheet.Paper);
+        double hh = h + Gap;
+        var boxes = sheet.Viewports.Select(v => Outer(doc, v, sheet.Paper)).ToList();
+        var corners = new List<Vec2> { new(area.X0, area.Y1) };
+        foreach (var b in boxes) { corners.Add(new(b.X1 + Gap, b.Y1)); corners.Add(new(b.X0, b.Y0 - Gap)); corners.Add(new(area.X0, b.Y0 - Gap)); }
+        foreach (var c in corners.OrderByDescending(c => Math.Round(c.Y, 3)).ThenBy(c => c.X))
+        {
+            var box = new SheetRect(c.X, c.Y - hh, c.X + w, c.Y);
+            if (!box.Inside(area) || boxes.Any(b => b.Overlaps(box))) continue;
+            return new Vec2(c.X + w / 2, c.Y - h / 2);
+        }
+        return null;
+    }
+
+    /// <summary>Adds a detail to the project, and to the detail sheets when the project places them by itself.</summary>
+    public static Details.Detail AddToProject(Document doc, Details.Detail detail)
+    {
+        var p = doc.Project;
+        if (p.Details.Any(x => x.Id == detail.Id)) detail = detail.Copy();
+        // a name the project does not have yet
+        string name = detail.Name; int n = 2;
+        while (p.Details.Any(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) name = $"{detail.Name} ({n++})";
+        detail.Name = name;
+        p.Details.Add(detail);
+        if (p.AutoDetailSheets) AddDetail(doc, detail);
+        return detail;
+    }
+
     public static string Name(Document doc, Viewport v) =>
         !string.IsNullOrWhiteSpace(v.Title) ? v.Title
+        : v.Kind == ViewportKind.Detail ? (doc.Project.Details.FirstOrDefault(d => d.Id == v.DetailId)?.Name ?? "detail")
         : v.Kind == ViewportKind.Schedule ? $"{v.Schedule} schedule"
         : v.Kind == ViewportKind.Elevation ? $"{(v.Direction ?? Views.ViewDirection.South).ToString().ToLowerInvariant()} elevation"
         : v.Kind == ViewportKind.Section ? $"section {v.Number}"

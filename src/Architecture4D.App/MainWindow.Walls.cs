@@ -118,7 +118,11 @@ public partial class MainWindow
         builder.Click += (_, _) => OpenWallBuilder(asm);
         var section = new Button { Content = "Section View", Padding = new Thickness(8, 1, 8, 1), FontSize = 11 };
         section.Click += (_, _) => OpenWallSection();
-        buttons.Children.Add(builder); buttons.Children.Add(section);
+        var asDetail = new Button { Content = "Section → Detail", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0), FontSize = 11, ToolTip = "Add this wall type's section to the project's details, labelled linework, and to the detail sheet" };
+        asDetail.Click += (_, _) => Run("WALLDETAIL", Array.Empty<string>());
+        var exportDetail = new Button { Content = "Export Section…", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0), FontSize = 11, ToolTip = "The section as labelled linework: DXF for CAD, SVG, or a PNG/JPEG picture" };
+        exportDetail.Click += (_, _) => Run("EXPORTDETAIL", Array.Empty<string>());
+        buttons.Children.Add(builder); buttons.Children.Add(section); buttons.Children.Add(asDetail); buttons.Children.Add(exportDetail);
         PropertiesPanel.Children.Add(buttons);
 
         bool framed = Core.Framing.WallFraming.StudDepth(asm) != null;

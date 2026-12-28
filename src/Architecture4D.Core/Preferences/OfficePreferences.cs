@@ -14,6 +14,8 @@ public sealed class OfficePreferences
 
     /// <summary>The company's name, set in the middle of the north arrow. Blank for none.</summary>
     public string CompanyName { get; set; } = "";
+    /// <summary>A shared office details library folder; blank uses Documents\Architecture 4D\Library\Details.</summary>
+    public string DetailsFolder { get; set; } = "";
 
     public static string Path { get; set; } = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Architecture4D", "preferences.json");
