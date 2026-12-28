@@ -17,13 +17,13 @@ public sealed class NorthArrowWindow : Window
     private readonly ComboBox _style = new() { Width = 220 };
     private readonly TextBox _company = new() { Width = 220 };
     private readonly Slider _turn = new() { Minimum = -180, Maximum = 180, Width = 220 };
-    private readonly Canvas _preview = new() { Width = 180, Height = 180, Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF7, 0xF2)), ClipToBounds = true };
+    private readonly Canvas _preview = new() { Width = 300, Height = 300, Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF7, 0xF2)), ClipToBounds = true };
 
     public NorthArrowWindow(Window owner)
     {
         Owner = owner;
         Title = "North Arrow";
-        Width = 520; SizeToContent = SizeToContent.Height;
+        Width = 660; SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
         Background = (Brush)owner.FindResource("PanelBrush");
@@ -72,14 +72,18 @@ public sealed class NorthArrowWindow : Window
         Draw();
     }
 
-    /// <summary>The arrow as a sheet draws it: the same lines and lettering, at 80 pixels to the inch.</summary>
+    /// <summary>
+    /// The arrow as a sheet draws it: the same lines and lettering, at 125 pixels to the inch - large enough that the
+    /// company name is drawn at its own size rather than held up to the smallest readable one, which in a small
+    /// preview made it wider than the disc it sits in.
+    /// </summary>
     private void Draw()
     {
         _preview.Children.Clear();
         if (_style.SelectedItem is not ComboBoxItem { Tag: NorthArrowStyle style }) return;
         var d = new SheetDrawing();
-        NorthArrows.Draw(d, new Vec2(1.125, 1.05), _turn.Value, style, _company.Text, 0.75);
-        const double k = 80;
+        NorthArrows.Draw(d, new Vec2(1.2, 1.1), _turn.Value, style, _company.Text, 0.75);
+        const double k = 125;
         Point S(Vec2 v) => new(v.X * k, _preview.Height - v.Y * k);
         var ink = new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x35));
         foreach (var l in d.Lines)

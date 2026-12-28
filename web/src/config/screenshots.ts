@@ -30,3 +30,9 @@ export const SCREENSHOTS: Screenshot[] = [
   ["site-plan.webp", "The house over the linked civil drawing in plan, with the civil linework and its labels lettered in feet and inches", "Linked to the civil site."],
   ["clash.webp", "The clash issues list, with each issue's elements, depth, severity and status", "Clash checks with the civil utilities and the structure."],
 ].map(([file, alt, caption]) => ({ file, alt, caption, width: 1028, height: 749 }));
+
+/** The North Arrow window, captured at its own smaller size. */
+SCREENSHOTS.push(...[
+  ["north-arrow-compass.webp", "The North Arrow window with the compass rose chosen and Acme Engineering typed as the company name, its preview showing the eight-point rose with the name in a white disc at its centre", "North arrows: your company name in the middle of the office's arrow."],
+  ["north-arrow-modern.webp", "The North Arrow window with the modern band chosen: a heavy ring with a solid arrowhead and Acme Engineering in its centre", "Six styles to choose from, kept for every project."],
+].map(([file, alt, caption]) => ({ file, alt, caption, width: 612, height: 340 })));

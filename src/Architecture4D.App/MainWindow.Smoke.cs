@@ -337,6 +337,10 @@ public partial class MainWindow
             if (Core.Preferences.OfficePreferences.Current.Style != Core.Sheets.NorthArrowStyle.CompassRose) throw new InvalidOperationException("the style was not taken");
             OpenSheet(_doc.Project.Sheets.First(s => s.Number == "A-101").Id);
         });
+        // The North Arrow window itself, with its preview: the compass rose, then the modern band, each with the name.
+        await Dialog("north arrow window - compass rose with the company name", () => new Views.NorthArrowWindow(this));
+        Run("NORTHARROW", new[] { "Modern", "Acme", "Engineering" });
+        await Dialog("north arrow window - modern band", () => new Views.NorthArrowWindow(this));
         await Step("schedule sheet", () =>
         {
             var sch = _doc.Project.Sheets.FirstOrDefault(s => s.Number == "A-601") ?? throw new InvalidOperationException("no A-601");
