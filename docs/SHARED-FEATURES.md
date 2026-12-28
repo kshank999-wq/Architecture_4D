@@ -38,7 +38,7 @@ The Civil Survey 4D sheet system is the fuller one, so it is the shared standard
 | Scale bar, revision block | On sheets and in templates; the bar divided by Civil's `ScaleBarSetup`; `SCALEBAR`, `REVISIONS`. | Done (A4D 1.0.10) |
 | Numbering and sets | `SHEETNUMBER <prefix> [start]`; sheet sets from templates. | A4D: numbering done, sets read and written but no `SHEETSET` from a preset yet |
 | North arrow | Six styles, company name in the middle, turned to true north. | Done |
-| Office preferences | North arrow style and company name in one shared file both read (`%APPDATA%\VC Entertainment\office.json`), each program's own setting as the fallback. | **A4D** and **C4D** |
+| Office preferences | North arrow style and company name in one shared file both read (`%APPDATA%\VC Entertainment\office.json`: `{"NorthArrowStyle": "Survey", "CompanyName": "…"}`); it wins over each program's own setting, and saving writes both, keeping other keys. | A4D done; **C4D** |
 | Plotting | `PLOTSHEET` / `BATCHPLOT` (aliases `PUBLISH`, `PLOTALL`) to PDF, PNG or JPG. | Done (A4D 1.0.10) |
 
 ## 3. Everything else both programs have

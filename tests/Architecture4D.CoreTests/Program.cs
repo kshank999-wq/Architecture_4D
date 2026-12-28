@@ -2967,13 +2967,20 @@ Section("North arrows: the office's style and company name, turned to true north
     Check("a long company name breaks onto two lines", Architecture4D.Core.Sheets.NorthArrows.Lines("Western Regional Surveying and Engineering", 0.1).Count() == 2);
 
     var hadPath = Architecture4D.Core.Preferences.OfficePreferences.Path;
+    var hadShared = Architecture4D.Core.Preferences.OfficePreferences.SharedPath;
     try
     {
         Architecture4D.Core.Preferences.OfficePreferences.Path = Tmp("preferences.json");
+        Architecture4D.Core.Preferences.OfficePreferences.SharedPath = Tmp("office.json");
         File.Delete(Architecture4D.Core.Preferences.OfficePreferences.Path);
+        File.WriteAllText(Architecture4D.Core.Preferences.OfficePreferences.SharedPath, "{\"NorthArrowStyle\":\"Needle\",\"CompanyName\":\"Civil Office\",\"Other\":1}");
+        var fromCivil = Architecture4D.Core.Preferences.OfficePreferences.Load();
+        Check("the office file Civil Survey 4D writes is read", fromCivil.Style == Architecture4D.Core.Sheets.NorthArrowStyle.Needle && fromCivil.CompanyName == "Civil Office");
         new Architecture4D.Core.Preferences.OfficePreferences { NorthArrowStyle = "CompassRose", CompanyName = "Acme" }.Save();
         var back = Architecture4D.Core.Preferences.OfficePreferences.Load();
         Check("the north arrow and company name are kept in the office preferences", back.Style == Architecture4D.Core.Sheets.NorthArrowStyle.CompassRose && back.CompanyName == "Acme");
+        var shared = File.ReadAllText(Architecture4D.Core.Preferences.OfficePreferences.SharedPath!);
+        Check("  and written to the shared office file, keeping what else is there", shared.Contains("\"CompassRose\"") && shared.Contains("\"Acme\"") && shared.Contains("\"Other\""));
         var doc = new Document(SampleProject.House());
         doc.Edit("sheet set", p => Architecture4D.Core.Sheets.SheetLayout.DefaultSet(doc));
         var plan = Architecture4D.Core.Sheets.SheetRenderer.Render(doc, doc.Project.Sheets.First(x => x.Number == "A-101"));
@@ -2982,6 +2989,7 @@ Section("North arrows: the office's style and company name, turned to true north
     finally
     {
         Architecture4D.Core.Preferences.OfficePreferences.Path = hadPath;
+        Architecture4D.Core.Preferences.OfficePreferences.SharedPath = hadShared;
         Architecture4D.Core.Preferences.OfficePreferences.Current = new();
     }
 
