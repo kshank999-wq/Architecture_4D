@@ -6,22 +6,41 @@ namespace Architecture4D.Core.Sheets;
 /// <summary>A paper size, landscape, in inches.</summary>
 public sealed record SheetSize(string Name, double Width, double Height)
 {
+    /// <summary>The sizes both programs offer, named as in Civil Survey 4D (see docs/SHARED-FEATURES.md).</summary>
     public static readonly SheetSize[] Standard =
     {
-        new("ARCH D (36 x 24)", 36, 24),
-        new("ARCH C (24 x 18)", 24, 18),
-        new("ARCH E (48 x 36)", 48, 36),
-        new("ARCH B (18 x 12)", 18, 12),
-        new("Tabloid (17 x 11)", 17, 11),
-        new("Letter (11 x 8.5)", 11, 8.5),
-        new("ISO A1 (841 x 594 mm)", 841 / 25.4, 594 / 25.4),
-        new("ISO A3 (420 x 297 mm)", 420 / 25.4, 297 / 25.4),
+        new("ARCH D (24 x 36)", 36, 24),
+        new("ARCH C (18 x 24)", 24, 18),
+        new("ARCH E (36 x 48)", 48, 36),
+        new("ARCH B (12 x 18)", 18, 12),
+        new("ANSI A (8.5 x 11)", 11, 8.5),
+        new("ANSI B (11 x 17)", 17, 11),
+        new("ANSI C (17 x 22)", 22, 17),
+        new("ANSI D (22 x 34)", 34, 22),
+        new("ANSI E (34 x 44)", 44, 34),
+        new("ISO A1 (594 x 841 mm)", 841 / 25.4, 594 / 25.4),
+        new("ISO A3 (297 x 420 mm)", 420 / 25.4, 297 / 25.4),
     };
 
-    public static SheetSize Find(string name) =>
-        Standard.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
-                                     || s.Name.StartsWith(name + " ", StringComparison.OrdinalIgnoreCase))
-        ?? throw new ArgumentException($"unknown sheet size '{name}' (sizes: {string.Join(", ", Standard.Select(s => s.Name))})");
+    /// <summary>The names this program used before it shared Civil Survey 4D's.</summary>
+    private static readonly Dictionary<string, string> Former = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ARCH D (36 x 24)"] = "ARCH D (24 x 36)", ["ARCH C (24 x 18)"] = "ARCH C (18 x 24)", ["ARCH E (48 x 36)"] = "ARCH E (36 x 48)",
+        ["ARCH B (18 x 12)"] = "ARCH B (12 x 18)", ["Tabloid (17 x 11)"] = "ANSI B (11 x 17)", ["Letter (11 x 8.5)"] = "ANSI A (8.5 x 11)",
+        ["ISO A1 (841 x 594 mm)"] = "ISO A1 (594 x 841 mm)", ["ISO A3 (420 x 297 mm)"] = "ISO A3 (297 x 420 mm)",
+        ["Tabloid"] = "ANSI B (11 x 17)", ["Letter"] = "ANSI A (8.5 x 11)",
+    };
+
+    public static SheetSize Find(string name)
+    {
+        if (Former.TryGetValue(name.Trim(), out var now)) name = now;
+        return Standard.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                                            || s.Name.StartsWith(name.Trim() + " ", StringComparison.OrdinalIgnoreCase))
+               ?? throw new ArgumentException($"unknown sheet size '{name}' (sizes: {string.Join(", ", Standard.Select(s => s.Name))})");
+    }
+
+    [JsonIgnore] public double WidthIn => Width;
+    [JsonIgnore] public double HeightIn => Height;
 }
 
 /// <summary>A drawing scale: model feet per inch of paper, with its usual label.</summary>
@@ -78,6 +97,8 @@ public enum ScheduleKind { Doors, Windows, Rooms, Lighting, Furniture, Framing }
 public sealed class Viewport
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>Its scale as words, for the SCALE field.</summary>
+    [JsonIgnore] public string ScaleName => Kind == ViewportKind.Schedule ? "" : DrawingScale.LabelFor(FeetPerInch);
     public ViewportKind Kind { get; set; }
     /// <summary>Plan: the level shown.</summary>
     public Guid? LevelId { get; set; }
@@ -105,7 +126,16 @@ public sealed class Sheet
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Number { get; set; } = "A-101";
     public string Title { get; set; } = "Floor Plan";
-    public string Size { get; set; } = "ARCH D (36 x 24)";
+    public string Size { get; set; } = "ARCH D (24 x 36)";
+    /// <summary>The title block template the sheet is drawn with (Civil Survey 4D's sheet system); see docs/SHARED-FEATURES.md.</summary>
+    public string TemplateId { get; set; } = "A-PLAN";
+    /// <summary>Parts of the template left off this sheet, by name ("field:SCALE", "northarrow", "scalebar", …).</summary>
+    public HashSet<string> Omitted { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Where the sheet's scale bar and north arrow go, in sheet inches from the top-left (Civil Survey 4D's frame); null for none.</summary>
+    public double[]? ScaleBar { get; set; }
+    public double[]? NorthArrow { get; set; }
+    /// <summary>The sheet's name in the shared sheet code: its number.</summary>
+    [JsonIgnore] public string Name => Number;
     public string DrawnBy { get; set; } = "";
     public string CheckedBy { get; set; } = "";
     /// <summary>The issue date as printed (free text, e.g. 2026-12-08).</summary>

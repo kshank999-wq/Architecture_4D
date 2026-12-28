@@ -12,15 +12,22 @@ public static class SheetLayout
 {
     private const double Gap = 0.75; // between viewports, and room for a view title underneath
 
-    public static Sheet AddSheet(Project p, string? number = null, string title = "Floor Plan", string size = "ARCH D (36 x 24)")
+    public static Sheet AddSheet(Project p, string? number = null, string title = "Floor Plan", string size = "ARCH D (24 x 36)", string? template = null)
     {
         number ??= NextNumber(p, "A-1");
         if (p.Sheets.Any(s => s.Number.Equals(number, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException($"there is already a sheet {number}");
-        _ = SheetSize.Find(size);
-        var s = new Sheet { Number = number, Title = title, Size = size, Date = DateTime.Today.ToString("yyyy-MM-dd") };
+        size = SheetSize.Find(size).Name;
+        var s = new Sheet { Number = number, Title = title, Size = size, Date = DateTime.Today.ToString("yyyy-MM-dd"), TemplateId = template ?? TemplateFor(number) };
         p.Sheets.Add(s);
         return s;
+    }
+
+    /// <summary>The template a sheet number usually takes: A-0 cover, A-1 plans, A-2 elevations, A-3 sections, A-6 schedules.</summary>
+    public static string TemplateFor(string number)
+    {
+        var n = number.ToUpperInvariant();
+        return n.StartsWith("A-0") ? "A-TITLE" : n.StartsWith("A-2") ? "A-ELEV" : n.StartsWith("A-3") ? "A-SECT" : n.StartsWith("A-6") ? "A-SCHED" : "A-PLAN";
     }
 
     /// <summary>The next free number in a series: A-101, A-102... for prefix "A-1".</summary>
@@ -107,7 +114,7 @@ public static class SheetLayout
     /// <summary>Sets a drawing view out in rows from the top left of the drawing area, picking a scale that fits.</summary>
     private static void Shelve(Document doc, Sheet sheet, Viewport vp, double? feetPerInch)
     {
-        var area = SheetRenderer.DrawingArea(sheet.Paper);
+        var area = SheetRenderer.DrawingArea(sheet);
         var scales = feetPerInch is { } f ? new[] { f }
             : (PlanScale(doc.Project) is { } ps ? new[] { ps } : Array.Empty<double>()).Concat(DrawingScale.Standard.Select(x => x.FeetPerInch).Where(x => x >= 1)).ToArray();
         foreach (var scale in scales)
@@ -146,7 +153,7 @@ public static class SheetLayout
     /// The four exterior elevations on A-201 (running on to A-202... when they do not fit), at the
     /// scale of the plans if they fit.
     /// </summary>
-    public static List<Sheet> AddElevationSheets(Document doc, string size = "ARCH D (36 x 24)")
+    public static List<Sheet> AddElevationSheets(Document doc, string size = "ARCH D (24 x 36)")
     {
         var sides = new[] { Views.ViewDirection.South, Views.ViewDirection.North, Views.ViewDirection.East, Views.ViewDirection.West };
         // all four on one sheet at the plans' scale, or the next smaller one that fits, down to 1/8"
@@ -189,7 +196,7 @@ public static class SheetLayout
     /// <summary>The largest empty band of the drawing area: right of everything, or below it.</summary>
     public static SheetRect FreeSpace(Document doc, Sheet sheet)
     {
-        var area = SheetRenderer.DrawingArea(sheet.Paper);
+        var area = SheetRenderer.DrawingArea(sheet);
         if (sheet.Viewports.Count == 0) return area;
         var boxes = sheet.Viewports.Select(v => Outer(doc, v, sheet.Paper)).ToList();
         var right = new SheetRect(boxes.Max(b => b.X1) + Gap, area.Y0, area.X1, area.Y1);
@@ -218,7 +225,7 @@ public static class SheetLayout
     public static List<string> Issues(Document doc, Sheet sheet)
     {
         var issues = new List<string>();
-        var area = SheetRenderer.DrawingArea(sheet.Paper);
+        var area = SheetRenderer.DrawingArea(sheet);
         var boxes = sheet.Viewports.Select(v => (v, box: Outer(doc, v, sheet.Paper))).ToList();
         foreach (var (v, box) in boxes)
         {
@@ -249,7 +256,7 @@ public static class SheetLayout
     /// (A-201...) and a schedule sheet (A-601) with the door, window and room schedules, running on to
     /// A-602... when they do not fit. Sheets that already exist by number are left alone.
     /// </summary>
-    public static List<Sheet> DefaultSet(Document doc, string size = "ARCH D (36 x 24)")
+    public static List<Sheet> DefaultSet(Document doc, string size = "ARCH D (24 x 36)")
     {
         var p = doc.Project;
         var made = new List<Sheet>();
@@ -277,7 +284,7 @@ public static class SheetLayout
             foreach (var (s, v) in plans)
             {
                 v.FeetPerInch = common;
-                var area = SheetRenderer.DrawingArea(s.Paper);
+                var area = SheetRenderer.DrawingArea(s);
                 v.Center = new Vec2(area.Center.X, area.Center.Y + Gap / 2);
             }
         }

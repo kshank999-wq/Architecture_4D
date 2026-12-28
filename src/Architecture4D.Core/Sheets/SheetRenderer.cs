@@ -73,17 +73,84 @@ public static class SheetRenderer
     /// <summary>How big the border, title block and lettering are, relative to an ARCH D sheet.</summary>
     public static double Factor(SheetSize paper) => Math.Clamp(Math.Min(paper.Width / 36, paper.Height / 24), 0.4, 1.4);
 
-    public static SheetRect DrawingArea(SheetSize paper)
+    /// <summary>Where views go on a sheet: its template's drawing area (inside the margin, beside the title block), a little inset.</summary>
+    public static SheetRect DrawingArea(Sheet sheet)
     {
-        double k = Factor(paper), m = 0.5 * k, strip = 1.4 * k, pad = 0.25 * k;
-        return new SheetRect(m + pad, m + strip + pad, paper.Width - m - pad, paper.Height - m - pad);
+        var paper = sheet.Paper;
+        var template = Shared.SheetTemplates.For(sheet.TemplateId);
+        var r = template.Drawable;
+        var a = Up(new Shared.Point(r.X, r.Bottom), template.Size, paper);
+        var b = Up(new Shared.Point(r.Right, r.Y), template.Size, paper);
+        double pad = 0.25 * Factor(paper);
+        return new SheetRect(a.X + pad, a.Y + pad, b.X - pad, b.Y - pad);
+    }
+
+    /// <summary>
+    /// A point of a template (inches down from the top-left of its own paper) on this sheet (inches up from the
+    /// bottom-left): what lies in the template's right or bottom half keeps its distance from that edge, so a
+    /// template drawn for one size lays out on another with its title block still against the edge.
+    /// </summary>
+    public static Vec2 Up(Shared.Point p, SheetSize templatePaper, SheetSize paper)
+    {
+        double x = p.X > templatePaper.Width / 2 ? p.X + (paper.Width - templatePaper.Width) : p.X;
+        double y = p.Y > templatePaper.Height / 2 ? p.Y + (paper.Height - templatePaper.Height) : p.Y;
+        return new Vec2(x, paper.Height - y);
+    }
+
+    /// <summary>What a field reads when the sheet's values leave it blank: what Architecture 4D keeps on the sheet and project.</summary>
+    private static string KnownField(Sheet sheet, string key)
+    {
+        var p = Shared.SheetStore.Project;
+        return key.ToUpperInvariant() switch
+        {
+            "SHEET_TITLE" => sheet.Title,
+            "DRAWN_BY" => sheet.DrawnBy,
+            "CHECKED_BY" => sheet.CheckedBy,
+            "ISSUE_DATE" => sheet.Date,
+            "REVISION" => sheet.Revision,
+            "PROJECT" => p?.Name ?? "",
+            "FIRM" => Preferences.OfficePreferences.Current.CompanyName,
+            "COORD_SYSTEM" => p != null && p.Location.CoordinateSystem != "Unspecified" ? p.Location.CoordinateSystem : "",
+            "DATUM" => p != null && p.Location.VerticalDatum != "Unspecified" ? p.Location.VerticalDatum : "",
+            "SHEET_OF" => p?.Sheets.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
+            _ => "",
+        };
+    }
+
+    /// <summary>The sheet's border, title block, fields, revisions and scale bar, drawn from its template as Civil Survey 4D draws them.</summary>
+    private static void TemplateFrame(Sheet sheet, SheetSize paper, SheetDrawing d)
+    {
+        var template = Shared.SheetTemplates.For(sheet.TemplateId);
+        var tp = template.Size;
+        var art = Shared.TemplateArt.For(sheet, template, tp);
+        Vec2 P(Shared.Point q) => Up(q, tp, paper);
+        foreach (var f in art.Fills)
+        {
+            var r = f.Region;
+            d.Lines.Add(new SheetLine(new[] { P(r.TopLeft), P(r.TopRight), P(r.BottomRight), P(r.BottomLeft) }, true, 0, Gray: f.Grey, Filled: true));
+        }
+        foreach (var l in art.Lines)
+            d.Lines.Add(new SheetLine(new[] { P(l.A), P(l.B) }, false, l.Weight * 72));
+        foreach (var t in art.Texts)
+        {
+            var at = P(new Shared.Point(t.At.X, t.At.Y + t.Height * 0.82));
+            var align = t.Justify switch { Shared.FieldJustify.Centre => TextAlign.Center, Shared.FieldJustify.Right => TextAlign.Right, _ => TextAlign.Left };
+            d.Texts.Add(new SheetText(at, t.Text, t.Height * 72, align, t.Bold));
+        }
+        if (Shared.TemplateArt.NorthArrowAt(sheet, template) is { } na && Shared.SheetStore.Project is { } proj)
+        {
+            var office = Preferences.OfficePreferences.Current;
+            NorthArrows.Draw(d, P(na), -proj.Location.AngleToNorth, office.Style, office.CompanyName);
+        }
     }
 
     public static SheetDrawing Render(Document doc, Sheet sheet)
     {
         var paper = sheet.Paper;
-        var d = new SheetDrawing { Number = sheet.Number, Title = sheet.Title, Width = paper.Width, Height = paper.Height, DrawingArea = DrawingArea(paper) };
-        TitleBlock(doc.Project, sheet, paper, d);
+        Shared.SheetStore.Use(doc.Project);
+        Shared.SheetArt.Fallback ??= KnownField;
+        var d = new SheetDrawing { Number = sheet.Number, Title = sheet.Title, Width = paper.Width, Height = paper.Height, DrawingArea = DrawingArea(sheet) };
+        TemplateFrame(sheet, paper, d);
         foreach (var vp in sheet.Viewports)
         {
             switch (vp.Kind)
@@ -98,47 +165,6 @@ public static class SheetRenderer
     }
 
     private static List<Vec2> Box(SheetRect r) => new() { new(r.X0, r.Y0), new(r.X1, r.Y0), new(r.X1, r.Y1), new(r.X0, r.Y1) };
-
-    private static void TitleBlock(Project p, Sheet s, SheetSize paper, SheetDrawing d)
-    {
-        double k = Factor(paper), m = 0.5 * k, strip = 1.4 * k, W = paper.Width, H = paper.Height;
-        d.Lines.Add(new SheetLine(Box(new SheetRect(m, m, W - m, H - m)), true, 1.6));
-        d.Lines.Add(new SheetLine(new[] { new Vec2(m, m + strip), new Vec2(W - m, m + strip) }, false, 1.2));
-        double inner = W - 2 * m;
-        double[] split = { 0.40, 0.30, 0.15, 0.15 };
-        double x = m;
-        var cells = new List<SheetRect>();
-        foreach (var f in split)
-        {
-            cells.Add(new SheetRect(x, m, x + inner * f, m + strip));
-            x += inner * f;
-            if (x < W - m - 1e-6) d.Lines.Add(new SheetLine(new[] { new Vec2(x, m), new Vec2(x, m + strip) }, false, 0.8));
-        }
-        void Label(SheetRect c, string text, double yFromTop) =>
-            d.Texts.Add(new SheetText(new Vec2(c.X0 + 0.1 * k, c.Y1 - yFromTop * k), text, 5.5 * k, Gray: 0.45));
-
-        Label(cells[0], "PROJECT", 0.17);
-        d.Texts.Add(new SheetText(new Vec2(cells[0].X0 + 0.1 * k, cells[0].Y1 - 0.55 * k), p.Name, 13 * k, Bold: true));
-        d.Texts.Add(new SheetText(new Vec2(cells[0].X0 + 0.1 * k, cells[0].Y1 - 0.8 * k), $"Units: {p.Units}   Revision {p.Revision}", 6.5 * k, Gray: 0.3));
-        d.Texts.Add(new SheetText(new Vec2(cells[0].X0 + 0.1 * k, cells[0].Y0 + 0.12 * k), "Drawn with Architecture 4D", 5.5 * k, Gray: 0.45));
-
-        Label(cells[1], "SHEET TITLE", 0.17);
-        d.Texts.Add(new SheetText(new Vec2(cells[1].X0 + 0.1 * k, cells[1].Y1 - 0.62 * k), s.Title, 15 * k, Bold: true));
-
-        // four small fields stacked
-        var fields = new[] { ("DATE", s.Date), ("DRAWN", s.DrawnBy), ("CHECKED", s.CheckedBy), ("REVISION", s.Revision) };
-        double row = strip / fields.Length;
-        for (int i = 0; i < fields.Length; i++)
-        {
-            double y1 = m + strip - i * row;
-            if (i > 0) d.Lines.Add(new SheetLine(new[] { new Vec2(cells[2].X0, y1), new Vec2(cells[2].X1, y1) }, false, 0.4));
-            d.Texts.Add(new SheetText(new Vec2(cells[2].X0 + 0.08 * k, y1 - 0.13 * k), fields[i].Item1, 4.5 * k, Gray: 0.45));
-            d.Texts.Add(new SheetText(new Vec2(cells[2].X0 + 0.08 * k, y1 - row + 0.07 * k), fields[i].Item2, 7 * k));
-        }
-
-        Label(cells[3], "SHEET", 0.17);
-        d.Texts.Add(new SheetText(new Vec2(cells[3].Center.X, cells[3].Y0 + 0.4 * k), s.Number, 26 * k, TextAlign.Center, Bold: true));
-    }
 
     // ------------------------------------------------------------------ plans
     /// <summary>The model extents a plan viewport of a level shows (its elements and the grids).</summary>

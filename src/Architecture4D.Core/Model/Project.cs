@@ -72,6 +72,8 @@ public sealed class Project
     public string Name { get; set; } = "Untitled";
     public UnitSystem Units { get; set; } = UnitSystem.Imperial;
     public ProjectLocation Location { get; set; } = new();
+    /// <summary>Title block templates, field values and revisions: Civil Survey 4D's sheet system, shared (docs/SHARED-FEATURES.md).</summary>
+    public Sheets.Shared.SheetData SheetData { get; set; } = new();
     /// <summary>Increments on every committed change (SYNC-01).</summary>
     public long Revision { get; set; }
 

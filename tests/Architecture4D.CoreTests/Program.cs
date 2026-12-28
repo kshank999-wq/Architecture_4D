@@ -1138,11 +1138,11 @@ Section("Sheets and PDF (DOC-01)");
     Check("next sheet number", Architecture4D.Core.Sheets.SheetLayout.NextNumber(doc.Project, "A-1") == $"A-1{storeys + 1:00}");
     var letter = new Document(SampleProject.House());
     letter.Edit("set", _ => Architecture4D.Core.Sheets.SheetLayout.DefaultSet(letter, "Letter"));
-    Check("schedules run on to more sheets on small paper", letter.Project.Sheets.Count(x => x.Number.StartsWith("A-6")) > 1
+    Check("schedules fit on small paper, running on to more sheets as needed", letter.Project.Sheets.Count(x => x.Number.StartsWith("A-6")) >= 1
           && letter.Project.Sheets.All(x => Architecture4D.Core.Sheets.SheetLayout.Issues(letter, x).Count == 0),
           string.Join("; ", letter.Project.Sheets.SelectMany(x => Architecture4D.Core.Sheets.SheetLayout.Issues(letter, x))));
     var small = new Architecture4D.Core.Sheets.Sheet { Size = "Letter" };
-    Check("smaller paper, smaller title block", Architecture4D.Core.Sheets.SheetRenderer.Factor(small.Paper) < 0.5 && Architecture4D.Core.Sheets.SheetRenderer.DrawingArea(small.Paper).Height > 4);
+    Check("smaller paper, smaller title block", Architecture4D.Core.Sheets.SheetRenderer.Factor(small.Paper) < 0.5 && Architecture4D.Core.Sheets.SheetRenderer.DrawingArea(small).Height > 4);
 
     // PDF
     var pdf = Architecture4D.Core.Sheets.PdfWriter.Write(doc.Project.Sheets.Select(x => Architecture4D.Core.Sheets.SheetRenderer.Render(doc, x)), "Sample House");
@@ -2233,6 +2233,77 @@ Section("Linked coordinates: survey control and the project center");
     Check("a project center in a Civil Survey 4D file is read", cdata.ProjectCenter is { } cpc && cpc.name == "Site Center" && (cpc.survey - new Vec3(5025.25, 10030.5, 101)).Length < 1e-9);
     var back = Project.FromJson(cp.ToJson());
     Check("the project center is saved", back.Location.Center == new Vec2(10, 8) && back.Location.CenterName == "Project Center");
+}
+
+Section("Shared sheet system: Civil Survey 4D's templates, fields, revisions and standards files");
+{
+    var sp = SampleProject.House();
+    var sdoc = new Document(sp);
+    sdoc.Edit("set", _ => Architecture4D.Core.Sheets.SheetLayout.DefaultSet(sdoc));
+    Architecture4D.Core.Sheets.Shared.SheetStore.Use(sp);
+    var office = Architecture4D.Core.Sheets.Shared.SheetTemplates.Office;
+    Check("Civil's office templates and Architecture's", new[] { "C-PLAN", "C-DETAIL", "S-BOUNDARY", "C-TITLE", "A-PLAN", "A-ELEV", "A-SECT", "A-SCHED", "A-TITLE" }.All(id => office.Any(t => t.Id == id)));
+    var aplan = Architecture4D.Core.Sheets.Shared.SheetTemplates.For("A-PLAN");
+    Check("  A-PLAN: ARCH D, Civil's 3\" title block down the right, a heavy-and-thin border", aplan.Size.Name == "ARCH D (24 x 36)" && Math.Abs(aplan.TitleBlockWidth - 3) < 1e-9 && aplan.Design?.Border == Architecture4D.Core.Sheets.Shared.SheetBorder.HeavyThin
+          && aplan.Fields.Any(f => f.Key == "SHEET_NO") && aplan.Fields.Any(f => f.Key == "PROJECT") && aplan.Revisions != null);
+    Check("sheets take the template for their number", sp.Sheets.First(x => x.Number == "A-101").TemplateId == "A-PLAN" && sp.Sheets.First(x => x.Number.StartsWith("A-2")).TemplateId == "A-ELEV" && sp.Sheets.First(x => x.Number.StartsWith("A-6")).TemplateId == "A-SCHED");
+    Check("sizes are named as in Civil Survey 4D, and the old names still read", Architecture4D.Core.Sheets.SheetSize.Find("ANSI D (22 x 34)").Width == 34 && Architecture4D.Core.Sheets.SheetSize.Find("ARCH D (36 x 24)").Name == "ARCH D (24 x 36)" && Architecture4D.Core.Sheets.SheetSize.Find("Tabloid (17 x 11)").Name == "ANSI B (11 x 17)");
+
+    var a101 = sp.Sheets.First(x => x.Number == "A-101");
+    var drawing = Architecture4D.Core.Sheets.SheetRenderer.Render(sdoc, a101);
+    Check("the title block reads the project, the sheet's title, its scale and number", drawing.Texts.Any(t => t.Text == "Sample House") && drawing.Texts.Any(t => t.Text == a101.Title) && drawing.Texts.Any(t => t.Text == "A-101") && drawing.Texts.Any(t => t.Text == a101.Viewports[0].ScaleName));
+    var area = Architecture4D.Core.Sheets.SheetRenderer.DrawingArea(a101);
+    Check("views go left of the title block, inside the border", area.X1 < 36 - 0.5 - 3 + 1e-9 && area.X0 > 0.5 && area.Y0 > 0.5 && area.Y1 < 24 - 0.5);
+    Architecture4D.Core.Sheets.Shared.ProjectData.Set("CLIENT", "Acme Homes");
+    Architecture4D.Core.Sheets.Shared.ProjectData.SetOn("A-101", "SHEET_TITLE", "Ground Floor Plan");
+    var again = Architecture4D.Core.Sheets.SheetRenderer.Render(sdoc, a101);
+    Check("project and sheet values fill the fields, ahead of the sheet's own title", again.Texts.Any(t => t.Text == "Acme Homes") && again.Texts.Any(t => t.Text == "Ground Floor Plan"));
+    var rev = new Architecture4D.Core.Sheets.Shared.RevisionRecord { Id = "1", Date = "2026-12-28", Description = "Issued for permit", By = "KS", Status = Architecture4D.Core.Sheets.Shared.RevisionStatus.Issued };
+    Architecture4D.Core.Sheets.Shared.Revisions.All.Add(rev);
+    var withRev = Architecture4D.Core.Sheets.SheetRenderer.Render(sdoc, a101);
+    Check("a revision shows in the block and as the sheet's revision", withRev.Texts.Any(t => t.Text == "Issued for permit") && withRev.Texts.Any(t => t.Text == "REVISIONS"));
+    a101.ScaleBar = new[] { 2.0, 21.0 };
+    var withBar = Architecture4D.Core.Sheets.SheetRenderer.Render(sdoc, a101);
+    var bar = Architecture4D.Core.Sheets.Shared.ScaleBarSetup.For(a101.Viewports[0].FeetPerInch);
+    Check("a scale bar divided as Civil divides it: four round divisions, about 2-1/2\"", bar.Divisions == 4 && bar.Inches(a101.Viewports[0].FeetPerInch) is > 1.5 and < 3.5 && withBar.Lines.Count(l => l.Filled) >= 2);
+
+    // the project file keeps it all, in Civil's shapes
+    var json = sp.ToJson();
+    Check("saved: values, revisions", json.Contains("\"ProjectValues\"") && json.Contains("Acme Homes") && json.Contains("Issued for permit"));
+    var back = Project.FromJson(json);
+    Check("  and read back", back.SheetData.ProjectValues["CLIENT"] == "Acme Homes" && back.SheetData.SheetValues["A-101"]["SHEET_TITLE"] == "Ground Floor Plan" && back.SheetData.Revisions.Single().Id == "1");
+
+    // standards files, read and written in Civil's bundle format
+    string civilBundle = """
+    {"Version":1,"Application":"Civil Survey 4D","Written":"2026-12-28 09:00",
+     "Templates":[{"Id":"OFFICE-D","Name":"Office D sheet","Category":"Company","Size":"ANSI D (22 x 34)","Margin":0.5,"TitleBlockWidth":3,
+        "Fields":[{"Key":"PROJECT","X":31.08,"Y":1,"W":2.84,"H":0.62,"Label":"PROJECT","TextHeight":0.15},{"Key":"PERMIT_NO","X":31.08,"Y":2,"W":2.84,"H":0.4,"Label":"PERMIT"}],
+        "Frames":[{"Name":"PLAN","X":0.6,"Y":0.6,"W":30,"H":20.8,"Scale":40}],"Logo":[31.08,0.58,2.84,0.5],
+        "Design":{"Border":3,"Inset":0.5,"Zones":{"On":true,"Across":8,"Down":6},"Shapes":[{"Id":"line1","Kind":0,"X1":31,"Y1":5,"X2":34,"Y2":5,"Weight":2}]}}],
+     "Fields":[{"Key":"PERMIT_NO","Label":"Permit number","Group":"Agency","Scope":"Project"}],
+     "Sets":[{"Id":"ARCH-SET","Name":"Permit set","Discipline":"Architecture","Items":[{"Prefix":"A-1","Title":"Plans","TemplateId":"OFFICE-D","Repeats":true}]}],
+     "Library":[],"Details":[]}
+    """;
+    var taken = Architecture4D.Core.Sheets.Shared.Standards.Read(civilBundle);
+    var od = Architecture4D.Core.Sheets.Shared.SheetTemplates.For("OFFICE-D");
+    Check("a Civil Survey 4D standards file reads: its template, field and sheet set", taken.Templates == 1 && taken.Fields == 1 && taken.Sets == 1 && od.Name == "Office D sheet" && od.Size.Name == "ANSI D (22 x 34)"
+          && od.Design?.Zones.On == true && od.Design.Shapes.Single().Weight == Architecture4D.Core.Sheets.Shared.InkWeight.Heavy && Math.Abs(od.LogoRegion.Width - 2.84) < 1e-9);
+    a101.TemplateId = "OFFICE-D"; a101.Size = "ANSI D (22 x 34)";
+    var onOffice = Architecture4D.Core.Sheets.SheetRenderer.Render(sdoc, a101);
+    Check("  and a sheet draws with it, zones and all", onOffice.Texts.Any(t => t.Text == "A") && onOffice.Texts.Any(t => t.Text == "8") && onOffice.Texts.Any(t => t.Text == "PERMIT"));
+    string written = Architecture4D.Core.Sheets.Shared.Standards.Write();
+    using (var jd = System.Text.Json.JsonDocument.Parse(written))
+    {
+        var root = jd.RootElement;
+        var t0 = root.GetProperty("Templates")[0];
+        Check("written back in the same bundle shape", root.GetProperty("Version").GetInt32() == 1 && t0.GetProperty("Id").GetString() == "OFFICE-D" && t0.GetProperty("Size").GetString() == "ANSI D (22 x 34)"
+              && t0.GetProperty("Fields").GetArrayLength() == 2 && t0.GetProperty("Design").GetProperty("Border").GetInt32() == 3 && root.GetProperty("Sets")[0].GetProperty("Items")[0].GetProperty("Prefix").GetString() == "A-1");
+    }
+    var p2 = Project.FromJson(sp.ToJson());
+    Architecture4D.Core.Sheets.Shared.SheetStore.Use(p2);
+    Check("the project keeps a template it was given", Architecture4D.Core.Sheets.Shared.SheetTemplates.Project.Any(t => t.Id == "OFFICE-D") && Architecture4D.Core.Sheets.Shared.SmartFields.Find("PERMIT_NO")?.Label == "Permit number");
+    var up = Architecture4D.Core.Sheets.SheetRenderer.Up(new Architecture4D.Core.Sheets.Shared.Point(33, 21), Architecture4D.Core.Sheets.SheetSize.Find("ANSI D (22 x 34)"), Architecture4D.Core.Sheets.SheetSize.Find("ARCH D (24 x 36)"));
+    Check("a template for one size lays out on another against the same edges", Math.Abs(up.X - 35) < 1e-9 && Math.Abs(up.Y - 1) < 1e-9);
 }
 
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");

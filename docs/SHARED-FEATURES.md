@@ -29,6 +29,7 @@ The Civil Survey 4D sheet system is the fuller one, so it is the shared standard
 | What | The shared rule | Status |
 |---|---|---|
 | Template files | `.cs4dsheet` standards bundle (Civil's `Standards` format: templates, fields, sheet sets). Both programs read and write the same files, from a shared office folder. | **A4D** |
+| Numbers in template files | A design's `Border`, `Zones.Shade`, a shape's `Kind`, `Weight`, `Fill` and `Justify` are written as numbers (Civil's enum order). Neither program may reorder or insert into those enums; new values go at the end. Template `Category` is written as a word. | Done |
 | Sheet designer | `SHEETDESIGNER`: border, zones, lines, boxes, text, smart fields, viewport frames, revision block, north arrow, scale bar, logo region; snap, zoom, pan. | **A4D** |
 | Smart fields | Civil's keys (`PROJECT`, `CLIENT`, `SHEET_TITLE`, `SHEET_NO`, `SHEET_OF`, `DRAWN_BY`, `CHECKED_BY`, `ISSUE_DATE`, `REVISION`, `SCALE`, `FIRM`, …), project- and sheet-scoped values. | **A4D** |
 | Sheet sizes | One list, same names: ANSI A–E, ARCH B–E, ISO A1 and A3. Old names keep reading. | **A4D** and **C4D** |
