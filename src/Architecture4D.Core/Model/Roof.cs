@@ -96,6 +96,13 @@ public sealed class Roof : Element
     /// <summary>The downspouts as placed: on the eave, at its gutter, and down at the bottom.</summary>
     [JsonIgnore] public List<(Vec3 top, Vec3 bottom, Downspout spec)> PlacedDownspouts { get; private set; } = new();
 
+    public override void KeepRuntimeFrom(Element previous)
+    {
+        if (previous is not Roof r) return;
+        Lines = r.Lines;
+        PlacedDownspouts = r.PlacedDownspouts;
+    }
+
     /// <summary>The settings of footprint edge <paramref name="i"/>.</summary>
     public RoofEdge EdgeAt(int i) => i >= 0 && i < Edges.Count ? Edges[i] : new RoofEdge();
 

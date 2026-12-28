@@ -592,6 +592,7 @@ public static class SheetRenderer
         ScheduleKind.Stormwater => Schedules.Schedules.Stormwater(doc),
         ScheduleKind.MepConnections => Schedules.Schedules.MepConnections(doc),
         ScheduleKind.MepConflicts => Schedules.Schedules.MepConflicts(doc),
+        ScheduleKind.FramingCutList => Schedules.Schedules.FramingCutList(doc),
         _ => Schedules.Schedules.Furniture(doc),
     };
 

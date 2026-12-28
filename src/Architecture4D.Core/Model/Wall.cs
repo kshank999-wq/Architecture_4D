@@ -27,6 +27,10 @@ public sealed class Wall : Element
     public bool Structural { get; set; }
     /// <summary>Stud spacing on centres, in inches (WALL-03); used when the assembly is wood studs.</summary>
     public double StudSpacing { get; set; } = 16;
+    /// <summary>Studs taken out in the framing view: their positions along the wall (feet from its start).</summary>
+    public List<double> StudsRemoved { get; set; } = new();
+    /// <summary>Studs added in the framing view, at their positions along the wall.</summary>
+    public List<double> StudsAdded { get; set; } = new();
     /// <summary>Shows the frame in 3D in place of the stud layer (with the cavity insulation between the studs, unless that is hidden).</summary>
     public bool ShowFraming { get; set; }
     /// <summary>
@@ -252,6 +256,7 @@ public sealed class Wall : Element
         double spacing = asm.Framing?.Spacing ?? StudSpacing;
         var frame = Framing.WallFraming.Layout(Math.Min(uS, uE), Math.Max(uS, uE), h, depth, spacing / 12, openings, Corner(true), Corner(false), tees, opt);
         g.Warnings.AddRange(frame.Warnings.Select(w => "framing: " + w));
+        Framing.WallFraming.ApplyEdits(frame, StudsRemoved, StudsAdded, opt, h);
 
         double z0 = BaseElevation(p);
         var n = ExteriorNormal;
@@ -287,6 +292,8 @@ public sealed class Wall : Element
     /// </summary>
     /// <summary>The frame from the last regeneration, placed in the model: for MEP to go through and the framing view.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public FrameInModel? LastFrame { get; private set; }
+
+    public override void KeepRuntimeFrom(Element previous) { if (previous is Wall w) LastFrame = w.LastFrame; }
 
     /// <summary>A wall frame and where it sits: along the wall from its start, across from the wall line (o0..o1), up from its base.</summary>
     public sealed record FrameInModel(Framing.WallFrame Frame, Vec2 Start, Vec2 Dir, Vec2 Normal, double O0, double O1, double BaseZ)

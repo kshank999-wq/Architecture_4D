@@ -109,6 +109,12 @@ public abstract class Element
     /// <summary>Other elements this one's geometry is computed from (beyond its level).</summary>
     public virtual IEnumerable<Guid> DependsOn(Project p) => Array.Empty<Guid>();
 
+    /// <summary>
+    /// What regeneration leaves on the element besides its geometry (a wall's frame, a roof's lines): carried over
+    /// from the same element before an undo or redo when its cached geometry is kept.
+    /// </summary>
+    public virtual void KeepRuntimeFrom(Element previous) { }
+
     public abstract ElementGeometry Generate(RegenContext ctx);
 
     public override string ToString() => $"{Category}: {(string.IsNullOrEmpty(Name) ? Id.ToString()[..8] : Name)}";

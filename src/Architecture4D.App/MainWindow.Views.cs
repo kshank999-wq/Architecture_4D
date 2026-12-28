@@ -99,3 +99,37 @@ public partial class MainWindow
     /// <summary>Open view editors follow the model.</summary>
     private void RefreshViewEditors() { foreach (var w in _viewEditors.ToList()) w.Refresh(); }
 }
+
+public partial class MainWindow
+{
+    private readonly List<FramingViewWindow> _framingViews = new();
+
+    /// <summary>FRAMINGVIEW: the selected wall's framing, large, to adjust by hand.</summary>
+    private void OpenFramingView()
+    {
+        var w = SelectedWalls().FirstOrDefault();
+        if (w == null) { Log("Select a framed wall to open its framing view."); return; }
+        _doc.Geometry(w);
+        if (w.LastFrame == null) { Log($"{w.Name} is not framed: its wall type has no stud layer."); return; }
+        var win = new FramingViewWindow(this, w.Id);
+        _framingViews.Add(win);
+        win.Closed += (_, _) => _framingViews.Remove(win);
+        win.Show();
+    }
+
+    internal void EditWall(Guid id, string what, Action<Wall> change)
+    {
+        _doc.Edit(what, p => { if (p.Find<Wall>(id) is { } w) change(w); });
+        _model3DStale = true;
+        RefreshAll();
+        foreach (var f in _framingViews.ToList()) f.Refresh();
+    }
+
+    internal void AddDetailFromFraming(Core.Details.Detail det)
+    {
+        Core.Details.Detail added = det;
+        _doc.Edit("systems section", _ => added = Core.Sheets.SheetLayout.AddToProject(_doc, det));
+        Log($"added the detail '{added.Name}'" + (OnSheetNumber(added) is { } n ? $" to sheet {n}" : ""));
+        RefreshAll();
+    }
+}

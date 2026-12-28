@@ -122,7 +122,9 @@ public partial class MainWindow
         asDetail.Click += (_, _) => Run("WALLDETAIL", Array.Empty<string>());
         var exportDetail = new Button { Content = "Export Section…", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0), FontSize = 11, ToolTip = "The section as labelled linework: DXF for CAD, SVG, or a PNG/JPEG picture" };
         exportDetail.Click += (_, _) => Run("EXPORTDETAIL", Array.Empty<string>());
-        buttons.Children.Add(builder); buttons.Children.Add(section); buttons.Children.Add(asDetail); buttons.Children.Add(exportDetail);
+        var framingView = new Button { Content = "Framing View…", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0), FontSize = 11, ToolTip = "The whole wall's framing large: add, move and delete studs, see the pipes and boxes in it, its cut list, and cut a systems section" };
+        framingView.Click += (_, _) => Run("FRAMINGVIEW", Array.Empty<string>());
+        buttons.Children.Add(builder); buttons.Children.Add(section); buttons.Children.Add(framingView); buttons.Children.Add(asDetail); buttons.Children.Add(exportDetail);
         PropertiesPanel.Children.Add(buttons);
 
         bool framed = Core.Framing.WallFraming.StudDepth(asm) != null;

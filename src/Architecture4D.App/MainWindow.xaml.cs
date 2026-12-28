@@ -188,7 +188,7 @@ public partial class MainWindow : Window
     {
         ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
         ["DI"] = "DIM", ["DLI"] = "DIM", ["DAL"] = "DIMALIGNED", ["TX"] = "TEXT", ["LE"] = "LEADER", ["TG"] = "TAG",
-        ["LAYER"] = "LAYERS", ["PIPE"] = "PIPECW", ["DUCT"] = "DUCTSA", ["WIRE"] = "CABLE", ["OUTLET"] = "RECEPTACLE", ["MEPCLASH"] = "MEPCHECK", ["FITTINGS"] = "MEPCONNECTIONS", ["GUTTER"] = "GUTTERS", ["DOWNSPOUTS"] = "GUTTERS", ["LID"] = "STORMSCHEDULE", ["RB"] = "RAINBARREL", ["DETAIL"] = "DETAILS", ["DETAILLIBRARY"] = "DETAILS", ["BID"] = "BIDSCHEDULE", ["TAKEOFF"] = "BIDSCHEDULE", ["QUANTITIES"] = "BIDSCHEDULE", ["LAYERSTATE"] = "LAYERS", ["TITLEBLOCK"] = "SHEETTEMPLATE", ["PROJECTDATA"] = "SHEETFIELDS", ["PUBLISH"] = "BATCHPLOT", ["PLOTALL"] = "BATCHPLOT",
+        ["LAYER"] = "LAYERS", ["FV"] = "FRAMINGVIEW", ["FRAMEVIEW"] = "FRAMINGVIEW", ["FRAMINGCUTLIST"] = "CUTLISTFRAMING", ["PIPE"] = "PIPECW", ["DUCT"] = "DUCTSA", ["WIRE"] = "CABLE", ["OUTLET"] = "RECEPTACLE", ["MEPCLASH"] = "MEPCHECK", ["FITTINGS"] = "MEPCONNECTIONS", ["GUTTER"] = "GUTTERS", ["DOWNSPOUTS"] = "GUTTERS", ["LID"] = "STORMSCHEDULE", ["RB"] = "RAINBARREL", ["DETAIL"] = "DETAILS", ["DETAILLIBRARY"] = "DETAILS", ["BID"] = "BIDSCHEDULE", ["TAKEOFF"] = "BIDSCHEDULE", ["QUANTITIES"] = "BIDSCHEDULE", ["LAYERSTATE"] = "LAYERS", ["TITLEBLOCK"] = "SHEETTEMPLATE", ["PROJECTDATA"] = "SHEETFIELDS", ["PUBLISH"] = "BATCHPLOT", ["PLOTALL"] = "BATCHPLOT",
         ["PROJECTCENTER"] = "SETCENTER", ["PROJECTCENTRE"] = "SETCENTER", ["SITECENTER"] = "SETCENTER",
         ["PROJECTCOORDINATES"] = "COORDINATES", ["WORKINGPOINT"] = "COORDINATES", ["PROJECTLOCATION"] = "COORDINATES",
         ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["WB"] = "WALLBUILDER", ["A"] = "SELECT", ["LA"] = "LASSO", ["SA"] = "SELECTALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
@@ -204,7 +204,7 @@ public partial class MainWindow : Window
         "TERRAIN", "TERRAINIMPORT", "PAD", "SPOT", "SLOPEARROW", "EARTHWORK", "SPRAY", "ROTOR", "BUBBLER", "HEADLAYOUT", "TREEBUBBLERS",
         "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE",
         "COORDINATES", "SETCENTER", "ZOOMCENTER", "WPSECTION",
-        "LAYERS", "NEWELEVATIONS", "PIPECW", "PIPEHW", "PIPESAN", "PIPEVENT", "PIPEGAS", "DUCTSA", "DUCTRA", "DUCTEA", "CABLE", "CONDUIT", "RECEPTACLE", "GFCI", "SWITCH", "SWITCH3", "JBOX", "PANEL", "WATERHEATER", "TANKLESS", "FURNACE", "AIRHANDLER", "CONDENSER", "DIFFUSER", "RETURNGRILLE", "EXHAUSTFAN", "THERMOSTAT", "FLOORDRAIN", "CLEANOUT", "HOSEBIBB", "GASMETER", "MEPCONNECTIONS", "MEPCHECK", "DETAILS", "WALLDETAIL", "EXPORTDETAIL", "DETAILSHEET", "BIDSCHEDULE", "BIDSHEET", "SHEETDESIGNER", "SHEETTEMPLATE", "SHEETFIELDS", "REVISIONS", "SHEETNUMBER", "SCALEBAR", "SAVETEMPLATE", "EXPORTSTANDARDS", "IMPORTSTANDARDS", "PLOTSHEET", "BATCHPLOT", "NORTHARROW", "CAPTURE",
+        "LAYERS", "NEWELEVATIONS", "FRAMINGVIEW", "CUTLISTFRAMING", "PIPECW", "PIPEHW", "PIPESAN", "PIPEVENT", "PIPEGAS", "DUCTSA", "DUCTRA", "DUCTEA", "CABLE", "CONDUIT", "RECEPTACLE", "GFCI", "SWITCH", "SWITCH3", "JBOX", "PANEL", "WATERHEATER", "TANKLESS", "FURNACE", "AIRHANDLER", "CONDENSER", "DIFFUSER", "RETURNGRILLE", "EXHAUSTFAN", "THERMOSTAT", "FLOORDRAIN", "CLEANOUT", "HOSEBIBB", "GASMETER", "MEPCONNECTIONS", "MEPCHECK", "DETAILS", "WALLDETAIL", "EXPORTDETAIL", "DETAILSHEET", "BIDSCHEDULE", "BIDSHEET", "SHEETDESIGNER", "SHEETTEMPLATE", "SHEETFIELDS", "REVISIONS", "SHEETNUMBER", "SCALEBAR", "SAVETEMPLATE", "EXPORTSTANDARDS", "IMPORTSTANDARDS", "PLOTSHEET", "BATCHPLOT", "NORTHARROW", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -349,6 +349,8 @@ public partial class MainWindow : Window
                 case "LAYERS": RunLayers(args); break;
                 case "PIPECW": case "PIPEHW": case "PIPESAN": case "PIPEVENT": case "PIPEGAS": case "DUCTSA": case "DUCTRA": case "DUCTEA": case "CABLE": case "CONDUIT": case "RECEPTACLE": case "GFCI": case "SWITCH": case "SWITCH3": case "JBOX": case "PANEL": case "WATERHEATER": case "TANKLESS": case "FURNACE": case "AIRHANDLER": case "CONDENSER": case "DIFFUSER": case "RETURNGRILLE": case "EXHAUSTFAN": case "THERMOSTAT": case "FLOORDRAIN": case "CLEANOUT": case "HOSEBIBB": case "GASMETER": case "MEPCONNECTIONS": case "MEPCHECK": RunMep(cmd); break;
                 case "NEWELEVATIONS": NewElevations(); break;
+                case "FRAMINGVIEW": OpenFramingView(); break;
+                case "CUTLISTFRAMING": ShowSchedule(Core.Schedules.Schedules.FramingCutList(_doc)); break;
                 case "DETAILS": case "WALLDETAIL": case "EXPORTDETAIL": case "DETAILSHEET": case "BIDSCHEDULE": case "BIDSHEET": RunDetails(cmd, args); break;
                 case "COORDINATES": case "SETCENTER": case "ZOOMCENTER": case "WPSECTION": RunCoordinates(cmd, args); break;
                 case "SHEETDESIGNER": case "SHEETTEMPLATE": case "SHEETFIELDS": case "REVISIONS": case "SHEETNUMBER": case "SCALEBAR":
@@ -1416,7 +1418,7 @@ public partial class MainWindow : Window
         { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls", "StudSpacing", "JoistSpacing", "JoistDirection",
           "Arc", "ArcStart", "CutSlope", "FillSlope", "Datum", "Size", "SupplyGpm", "StaticPsi", "EmitterGph" };
     private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
-        { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family", "GlobalId", "ImportId", "Source", "SourceClass", "Color", "ShowFraming", "HiddenLayers" };
+        { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family", "GlobalId", "ImportId", "Source", "SourceClass", "Color", "ShowFraming", "HiddenLayers", "StudsAdded", "StudsRemoved" };
 
     private void ShowProperties()
     {

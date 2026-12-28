@@ -2536,7 +2536,39 @@ Section("MEP: runs, fittings at standard angles, connectors, joints, framing and
     Check("connections schedule groups the joints", sched.Rows.Where(r => r[1] == "tee").Sum(r => int.Parse(r[3])) == 3);
     var bid = Architecture4D.Core.Schedules.BidSchedule.Build(md);
     Check("bid: pipe by material and size, fittings, devices", bid.Rows.Any(r => r[1].StartsWith("PEX 3/4\"")) && bid.Rows.Any(r => r[1].StartsWith("PVC DWV 3\"")) && bid.Rows.Any(r => r[1].StartsWith("tee,")) && bid.Rows.Any(r => r[1] == "Gfci Receptacle" || r[1] == "Gfci receptacle") && bid.Rows.Any(r => r[0].StartsWith("22 33")));
+    md.Edit("nudge", q => q.Name += " ");
+    md.Undo();
+    Check("after an undo, walls still hold their frames and roofs their downspouts", md.Project.Elements.OfType<Wall>().All(w => w.LastFrame != null) && md.Project.Elements.OfType<Roof>().All(r => r.PlacedDownspouts.Count > 0));
     Check("saved and read back", Project.FromJson(md.Project.ToJson()).Elements.OfType<Architecture4D.Core.Mep.MepRun>().Count() == runs.Count);
+}
+
+Section("Framing view: hand edits, the cut list, wall systems sections");
+{
+    var fp2 = SampleProject.House();
+    var fd = new Document(fp2);
+    var wall = fp2.Elements.OfType<Wall>().First(w => w.Start.Y == 28 && w.End.Y == 28 && fp2.Level(w.LevelId)!.Elevation == 0);
+    fd.Geometry(wall);
+    var studs = wall.LastFrame!.Frame.Members.Where(m => m.Kind == Architecture4D.Core.Framing.MemberKind.Stud).ToList();
+    var s0 = studs[3];
+    double at = (s0.U0 + s0.U1) / 2;
+    fd.Edit("remove stud", _ => wall.StudsRemoved.Add(at));
+    var w1 = fd.Project.Elements.OfType<Wall>().First(w => w.Id == wall.Id);
+    fd.Geometry(w1);
+    Check("a stud taken out in the framing view stays out", !w1.LastFrame!.Frame.Members.Any(m => m.Kind == Architecture4D.Core.Framing.MemberKind.Stud && Math.Abs((m.U0 + m.U1) / 2 - at) < 0.01) && w1.LastFrame.Frame.Members.Count(m => m.Kind == Architecture4D.Core.Framing.MemberKind.Stud) == studs.Count - 1);
+    fd.Edit("add stud", _ => w1.StudsAdded.Add(at + 0.3));
+    fd.Geometry(w1);
+    Check("  one added goes in full height between the plates", w1.LastFrame!.Frame.Members.Any(m => m.Kind == Architecture4D.Core.Framing.MemberKind.Stud && Math.Abs((m.U0 + m.U1) / 2 - (at + 0.3)) < 0.01 && m.Z1 - m.Z0 > 9));
+    var pieces = Architecture4D.Core.Framing.CutList.Build(fd, w1.Id);
+    Check("the cut list has every piece of the wall, marked and cut to 1/16\"", pieces.Count >= w1.LastFrame.Frame.Members.Count && pieces.All(c => c.Mark.Contains('-')) && Architecture4D.Core.Framing.CutList.Length16(115.5 / 12) == "9'-7 1/2\"");
+    Check("  each piece from a stock board long enough", pieces.All(c => c.BoardLength >= c.Length - 1e-9));
+    var order = Architecture4D.Core.Framing.CutList.Order(pieces);
+    Check("  and the boards to order", order.Count > 0 && order.Sum(o => o.count) <= pieces.Count);
+    Check("  as a schedule with its order", Architecture4D.Core.Schedules.Schedules.FramingCutList(fd).Totals.Any(t => t.StartsWith("Order ")));
+    var sec = Architecture4D.Core.Views.WallSystemsSection.Build(fd, w1, 33);
+    var texts = sec.Items.OfType<Architecture4D.Core.Views.SectionText>().Select(t => t.Text).ToList();
+    Check("a systems section through the wet wall shows its supplies, waste, vent and rough-ins", texts.Any(t => t.Contains("PEX CW")) && texts.Any(t => t.Contains("PEX HW")) && texts.Any(t => t.Contains("DWV V")) && texts.Any(t => t.Contains("rough-in")));
+    var det = Architecture4D.Core.Views.WallSystemsSection.Detail(fd, w1, 33);
+    Check("  and becomes a labelled detail", det.Lines.Count > 20 && det.Texts.All(t => t.Text == t.Text.ToUpperInvariant()));
 }
 
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");

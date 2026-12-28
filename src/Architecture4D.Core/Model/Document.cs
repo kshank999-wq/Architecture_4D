@@ -105,7 +105,9 @@ public sealed class Document
         }
         catch
         {
+            var failed = Project;
             Project = Project.FromJson(before);
+            KeepRuntime(failed);
             throw;
         }
         var cs = Diff(action, beforeHashes, beforeMeta, Project.Revision, beforeGrids, beforeSheets, beforeNotes, beforeIssues);
@@ -143,8 +145,17 @@ public sealed class Document
         var cs = Diff($"{verb} {action}", beforeHashes, beforeMeta, rev, beforeGrids, beforeSheets, beforeNotes, beforeIssues) with { Revision = Project.Revision };
         IsDirty = true;
         Invalidate(cs, previous);
+        KeepRuntime(previous);
         Changed?.Invoke(cs);
         return cs;
+    }
+
+    /// <summary>Elements whose geometry stays cached take their runtime state (frames, roof lines) from their previous selves.</summary>
+    private void KeepRuntime(Project previous)
+    {
+        var old = previous.Elements.ToDictionary(e => e.Id);
+        foreach (var e in Project.Elements)
+            if (_geometry.ContainsKey(e.Id) && old.TryGetValue(e.Id, out var was)) e.KeepRuntimeFrom(was);
     }
 
     private ChangeSet Diff(string action, Dictionary<Guid, string> before, string beforeMeta, long baseRevision, string beforeGrids, string beforeSheets, string beforeNotes, string beforeIssues)

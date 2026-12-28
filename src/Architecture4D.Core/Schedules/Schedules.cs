@@ -345,6 +345,22 @@ public static class Schedules
         return s;
     }
 
+    /// <summary>The framing cut list: every piece by mark with its cut length to 1/16" and the stock board it comes from; the boards to order below.</summary>
+    public static Schedule FramingCutList(Document doc, Guid? onlyWall = null)
+    {
+        var s = new Schedule { Title = "Framing Cut List" };
+        s.Columns.AddRange(new[] { "Mark", "Wall", "Part", "Size", "Cut Length", "From Board" });
+        var pieces = Framing.CutList.Build(doc, onlyWall);
+        foreach (var c in pieces)
+        {
+            s.Rows.Add(new List<string> { c.Mark, c.Wall, c.Part, c.Size, Framing.CutList.Length16(c.Length), $"{c.Size} x {N(c.BoardLength, "0")}' #{c.Board}" });
+            s.RowElements.Add(c.WallId);
+        }
+        foreach (var (size, len, count) in Framing.CutList.Order(pieces)) s.Totals.Add($"Order {count} {size} x {N(len, "0")}'");
+        if (pieces.Count == 0) s.Totals.Add("No framed walls: framing comes from wood or steel stud wall types.");
+        return s;
+    }
+
     /// <summary>Every MEP joint by system: bends, tees and wyes, couplings, stub-outs on fixtures, boots on diffusers, box connectors, with how many and what they join; open ends and odd angles first.</summary>
     public static Schedule MepConnections(Document doc)
     {

@@ -232,6 +232,12 @@ public partial class MainWindow
             Model3D.FlyTo(_doc.Project.Elements.OfType<Core.Mep.MepRun>().First(r => r.Name == "Cold Water Main").Id);
         });
         await Step("3D back", () => { Model3D.Cut(null); Run("PLAN", none); }, shot: false);
+        {
+            var wet = _doc.Project.Elements.OfType<Wall>().First(w => w.Start.Y == 28 && w.End.Y == 28 && _doc.Project.Level(w.LevelId)!.Elevation == 0);
+            _doc.Geometry(wet);
+            await Dialog("framing view of the wet wall", () => new FramingViewWindow(this, wet.Id));
+        }
+        await Step("framing cut list", () => Run("CUTLISTFRAMING", none), shot: false);
         await Step("MEP connections and conflicts", () => { Run("MEPCONNECTIONS", none); Run("MEPCHECK", none); }, shot: false);
         foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "mep " + w.Title); w.Close(); }
         await Step("LID schedule", () => Run("STORMSCHEDULE", none), shot: false);

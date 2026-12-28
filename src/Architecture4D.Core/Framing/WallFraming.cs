@@ -241,6 +241,37 @@ public static class WallFraming
     };
 
     /// <summary>Board feet of a member: nominal thickness x width (inches) x length (feet) / 12.</summary>
+    /// <summary>
+    /// The framing view's hand edits on a laid-out frame: studs (common, king, cripple) within an inch of a
+    /// removed position come out; added studs go in full height between the plates, or as cripples over and
+    /// under an opening they land in.
+    /// </summary>
+    public static void ApplyEdits(WallFrame f, IReadOnlyList<double> removed, IReadOnlyList<double> added, FrameOptions opt, double height)
+    {
+        if (removed.Count == 0 && added.Count == 0) return;
+        double t = opt.Width, tol = 1.0 / 12;
+        f.Members.RemoveAll(m => m.Kind is MemberKind.Stud or MemberKind.Cripple or MemberKind.Backing && removed.Any(u => Math.Abs((m.U0 + m.U1) / 2 - u) < tol));
+        var plates = f.Members.Where(m => m.Kind is MemberKind.BottomPlate or MemberKind.TopPlate).ToList();
+        if (plates.Count == 0) return;
+        double z0 = plates.Where(m => m.Kind == MemberKind.BottomPlate).Select(m => m.Z1).DefaultIfEmpty(t).Max();
+        double z1 = plates.Where(m => m.Kind == MemberKind.TopPlate).Select(m => m.Z0).DefaultIfEmpty(height - t).Min();
+        double uMin = plates.Min(m => m.U0), uMax = plates.Max(m => m.U1);
+        foreach (var u in added)
+        {
+            double u0 = Math.Clamp(u - t / 2, uMin, uMax - t);
+            if (f.Members.Any(m => m.Kind is MemberKind.Stud or MemberKind.KingStud or MemberKind.JackStud or MemberKind.CornerStud && m.U0 < u0 + t - 1e-6 && m.U1 > u0 + 1e-6)) continue;
+            // over a header or under a sill it is a cripple
+            var head = f.Members.FirstOrDefault(m => m.Kind == MemberKind.Header && m.U0 < u0 + 1e-6 && m.U1 > u0 + t - 1e-6);
+            var sill = f.Members.FirstOrDefault(m => m.Kind == MemberKind.Sill && m.U0 < u0 + 1e-6 && m.U1 > u0 + t - 1e-6);
+            if (head != null)
+            {
+                if (z1 - head.Z1 > 1.0 / 12) f.Members.Add(new(MemberKind.Cripple, u0, u0 + t, head.Z1, z1, f.Lumber));
+                if (sill != null && sill.Z0 - z0 > 1.0 / 12) f.Members.Add(new(MemberKind.Cripple, u0, u0 + t, z0, sill.Z0, f.Lumber));
+            }
+            else f.Members.Add(new(MemberKind.Stud, u0, u0 + t, z0, z1, f.Lumber));
+        }
+    }
+
     public static double BoardFeet(FrameMember m, double studDepth)
     {
         // nominal width from the actual: 3-1/2 → 4, 5-1/2 → 6, 7-1/4 → 8, 9-1/4 → 10, 11-1/4 → 12
