@@ -345,6 +345,40 @@ public static class Schedules
         return s;
     }
 
+    /// <summary>Every MEP joint by system: bends, tees and wyes, couplings, stub-outs on fixtures, boots on diffusers, box connectors, with how many and what they join; open ends and odd angles first.</summary>
+    public static Schedule MepConnections(Document doc)
+    {
+        var s = new Schedule { Title = "MEP Connections & Fittings" };
+        s.Columns.AddRange(new[] { "System", "Joint", "Size", "Qty", "Joins", "Note" });
+        var joints = Mep.MepNetwork.Joints(doc);
+        foreach (var grp in joints.GroupBy(j => (j.System, j.Type, j.Size, j.Problem, j.Note)).OrderByDescending(g => g.Key.Problem).ThenBy(g => g.Key.System).ThenBy(g => g.Key.Type))
+        {
+            s.Rows.Add(new List<string> { Mep.MepCatalog.Abbrev(grp.Key.System) + " " + grp.Key.System, grp.Key.Type, grp.Key.Size, grp.Count().ToString(CultureInfo.InvariantCulture),
+                string.Join(", ", grp.Select(j => j.Other).Where(o => o.Length > 0).Distinct().Take(4)), grp.Key.Note });
+            s.RowElements.Add(grp.First().RunId == Guid.Empty ? grp.First().OtherId : grp.First().RunId);
+        }
+        int problems = joints.Count(j => j.Problem);
+        s.Totals.Add(joints.Count == 0 ? "No MEP yet: the MEP tab draws pipe, duct and cable and places devices and equipment."
+            : $"{joints.Count(j => j.Type.Contains("bend") || j.Type.Contains("elbow"))} bends, {joints.Count(j => j.Type.Contains("tee") || j.Type.Contains("wye") || j.Type == "takeoff")} tees and wyes, {joints.Count(j => j.OtherId != null && j.Type is not ("coupling" or "reducer"))} connections; {problems} to fix");
+        return s;
+    }
+
+    /// <summary>Where MEP meets the building: holes bored through framing (and whether they are within the limits) and every conflict.</summary>
+    public static Schedule MepConflicts(Document doc)
+    {
+        var p = doc.Project;
+        var s = new Schedule { Title = "MEP Conflicts & Penetrations" };
+        s.Columns.AddRange(new[] { "Status", "Kind", "Run", "With", "Description" });
+        var issues = Mep.MepNetwork.Check(doc);
+        foreach (var i in issues.OrderByDescending(i => i.Conflict).ThenBy(i => i.Kind))
+        {
+            s.Rows.Add(new List<string> { i.Conflict ? "CONFLICT" : "ok", i.Kind, p.Find<Element>(i.ElementId)?.Name ?? "", i.Other, i.Description });
+            s.RowElements.Add(i.ElementId);
+        }
+        s.Totals.Add(issues.Count == 0 ? "Nothing runs through the structure yet." : $"{issues.Count(i => i.Conflict)} conflicts, {issues.Count(i => !i.Conflict)} holes and straps within the limits (sample framing rules - IRC R602.6, R502.8 - check the code adopted)");
+        return s;
+    }
+
     /// <summary>
     /// Stormwater and LID: each roof's gutters and downspouts with the area it drains; each rain barrel and
     /// cistern with the roof area reaching it, the runoff of the design storm and how much it keeps; each rain

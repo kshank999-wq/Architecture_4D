@@ -255,6 +255,7 @@ public sealed class Wall : Element
 
         double z0 = BaseElevation(p);
         var n = ExteriorNormal;
+        LastFrame = new FrameInModel(frame, Start, dir, n, studs.o0, studs.o1, z0);
         double bf = 0;
         List<Vec2> Quad(double u0, double u1) => new() { Start + dir * u0 + n * studs.o0, Start + dir * u1 + n * studs.o0, Start + dir * u1 + n * studs.o1, Start + dir * u0 + n * studs.o1 };
         foreach (var m in frame.Members)
@@ -284,6 +285,27 @@ public sealed class Wall : Element
     /// the plates that no member or opening fills. Swept along the wall between member edges, so
     /// every member either covers a strip completely or misses it.
     /// </summary>
+    /// <summary>The frame from the last regeneration, placed in the model: for MEP to go through and the framing view.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public FrameInModel? LastFrame { get; private set; }
+
+    /// <summary>A wall frame and where it sits: along the wall from its start, across from the wall line (o0..o1), up from its base.</summary>
+    public sealed record FrameInModel(Framing.WallFrame Frame, Vec2 Start, Vec2 Dir, Vec2 Normal, double O0, double O1, double BaseZ)
+    {
+        /// <summary>A member's solid corners in the model: min and max of its box, in the wall's own axes, as model points.</summary>
+        public (Vec3 a, Vec3 b) Axis(Framing.FrameMember m)
+        {
+            // the member's centre line: along the wall for plates and headers, up for studs
+            double mid = (O0 + O1) / 2;
+            var across = Normal * mid;
+            if (m.U1 - m.U0 > m.Z1 - m.Z0)
+                return ((Start + Dir * m.U0 + across).At(BaseZ + (m.Z0 + m.Z1) / 2), (Start + Dir * m.U1 + across).At(BaseZ + (m.Z0 + m.Z1) / 2));
+            double u = (m.U0 + m.U1) / 2;
+            return ((Start + Dir * u + across).At(BaseZ + m.Z0), (Start + Dir * u + across).At(BaseZ + m.Z1));
+        }
+        /// <summary>A point of the model in the wall's axes: along, across from the wall line, up from the base.</summary>
+        public (double u, double o, double z) Local(Vec3 q) => ((q.XY - Start).Dot(Dir), (q.XY - Start).Dot(Normal), q.Z - BaseZ);
+    }
+
     public static IEnumerable<(double u0, double u1, double z0, double z1)> Cavities(Framing.WallFrame frame, List<(double u0, double u1, double z0, double z1)> holes, double height)
     {
         if (frame.Members.Count == 0) yield break;

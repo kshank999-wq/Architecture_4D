@@ -106,6 +106,37 @@ public static class BidSchedule
                     }
                     break;
                 case Room: break;
+                case Mep.MepRun mr:
+                {
+                    var spec = mr.Spec;
+                    string mdiv = spec.Kind switch
+                    {
+                        Mep.MepKind.Duct => "23 31 00 HVAC Ducts",
+                        Mep.MepKind.Conduit => "26 05 33 Raceways",
+                        Mep.MepKind.Cable => "26 05 19 Wire and Cable",
+                        _ => mr.System is Mep.MepSystem.Sanitary or Mep.MepSystem.Vent or Mep.MepSystem.Storm ? "22 13 00 Sanitary Waste and Vent" : mr.System == Mep.MepSystem.Gas ? "22 11 23 Fuel Gas Piping" : "22 11 16 Domestic Water Piping",
+                    };
+                    string msize = mr.Rectangular ? $"{mr.DuctWidth:0}x{mr.DuctHeight:0}" : Mep.MepCatalog.SizeName(mr.Size, spec.Kind);
+                    Add(mdiv, $"{spec.Name} {msize}" + (spec.Kind == Mep.MepKind.Cable ? "/2 with ground" : ""), q.GetValueOrDefault("Length"), "LF", from);
+                    break;
+                }
+                case Mep.MepDevice md:
+                {
+                    string mdiv = md.Kind switch
+                    {
+                        Mep.DeviceKind.Receptacle or Mep.DeviceKind.GfciReceptacle or Mep.DeviceKind.Switch or Mep.DeviceKind.ThreeWaySwitch or Mep.DeviceKind.JunctionBox => "26 27 26 Wiring Devices",
+                        Mep.DeviceKind.Panel => "26 24 16 Panelboards",
+                        Mep.DeviceKind.Furnace or Mep.DeviceKind.AirHandler => "23 54 00 Furnaces and Air Handlers",
+                        Mep.DeviceKind.Condenser => "23 62 00 Condensing Units",
+                        Mep.DeviceKind.WaterHeater or Mep.DeviceKind.TanklessWaterHeater => "22 33 00 Water Heaters",
+                        Mep.DeviceKind.SupplyDiffuser or Mep.DeviceKind.ReturnGrille => "23 37 13 Diffusers and Grilles",
+                        Mep.DeviceKind.ExhaustFan => "23 34 00 Fans",
+                        Mep.DeviceKind.Thermostat => "23 09 00 Controls",
+                        _ => "22 05 00 Plumbing Specialties",
+                    };
+                    Add(mdiv, Words(md.Kind.ToString()), 1, "EA", md.Mark);
+                    break;
+                }
                 case Landscape.RainwaterTank tk when Landscape.LowImpact.Size(tk.Size) is { } ts:
                     Add("33 46 00 Stormwater - LID", $"{(ts.Kind == Landscape.StorageKind.Cistern ? "Cistern" : "Rain barrel")}, {ts.Gallons:0} gal{(string.IsNullOrWhiteSpace(tk.Manufacturer) ? "" : $", {tk.Manufacturer} {tk.Model}")}", Math.Max(1, tk.Count), "EA", from);
                     break;
@@ -133,7 +164,7 @@ public static class BidSchedule
                     Add("32 84 00 Irrigation", Words(ie.Kind.ToString()), 1, "EA", null);
                     break;
                 case FamilyInstance fi:
-                    string div = fi.Category switch
+                    string fdiv = fi.Category switch
                     {
                         Category.Doors => "08 10 00 Doors and Frames",
                         Category.Windows => "08 50 00 Windows",
@@ -145,7 +176,7 @@ public static class BidSchedule
                         Category.SpecialtyEquipment => "11 00 00 Equipment",
                         _ => "10 00 00 Specialties",
                     };
-                    Add(div, $"{fi.Family}{(string.IsNullOrWhiteSpace(fi.TypeName) ? "" : " - " + fi.TypeName)}", 1, "EA", fi.Mark);
+                    Add(fdiv, $"{fi.Family}{(string.IsNullOrWhiteSpace(fi.TypeName) ? "" : " - " + fi.TypeName)}", 1, "EA", fi.Mark);
                     break;
                 case Storefront sf:
                     Add("08 41 00 Storefront", sf.Name, q.GetValueOrDefault("Area") > 0 ? q["Area"] : 1, q.GetValueOrDefault("Area") > 0 ? "SF" : "EA", from);
@@ -171,6 +202,15 @@ public static class BidSchedule
             Add("06 11 00 Wood Framing", $"{size} {what}", q["Joists"], "EA", from);
             Add("06 11 00 Wood Framing", $"{size} rim and blocking", q.GetValueOrDefault("Rim LF"), "LF", from);
             Add("06 11 00 Wood Framing", "Joist lumber", q.GetValueOrDefault("Joist board feet"), "BF", from);
+        }
+
+        // MEP fittings, counted from the joints
+        foreach (var j in Mep.MepNetwork.Joints(doc).Where(j => j.Type is not ("open end" or "connector not connected")))
+        {
+            var kind = Mep.MepCatalog.KindOf(j.System);
+            string div = kind switch { Mep.MepKind.Duct => "23 31 00 HVAC Ducts", Mep.MepKind.Conduit => "26 05 33 Raceways", _ => j.System is Mep.MepSystem.Sanitary or Mep.MepSystem.Vent ? "22 13 00 Sanitary Waste and Vent" : "22 11 16 Domestic Water Piping" };
+            if (j.Type == "cable bend") continue;
+            Add(div, $"{j.Type}, {j.Size}", 1, "EA", null);
         }
 
         var s = new Schedule { Title = "Bid Schedule" };

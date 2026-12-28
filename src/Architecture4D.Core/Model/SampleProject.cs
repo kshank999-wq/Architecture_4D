@@ -215,6 +215,7 @@ public static class SampleProject
         Place(p, l2, "Light - Pendant", "10\" Globe", new Vec3(20, 14, 8), 0);
 
         p.Elements.Add(new Ceiling { Name = "Ceiling", LevelId = l1.Id, Height = 9, Boundary = Rect(0.35, 0.35, 39.65, 27.65) });
+        Mep.MepSample.AddTo(p);
         return p;
     }
 

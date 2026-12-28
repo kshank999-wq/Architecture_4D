@@ -62,6 +62,28 @@ public static class StormLabels
     }
 }
 
+/// <summary>Pipes and ducts labelled at their longest length: size and system ("3/4\" CW", "8\"Ø SA").</summary>
+public static class MepLabels
+{
+    public static void Draw(Project p, Guid levelId, double fpi, AnnotationGraphics g)
+    {
+        double h = 6 / 72.0 * fpi;
+        foreach (var r in p.Elements.OfType<Mep.MepRun>().Where(r => r.LevelId == levelId && r.Points.Count >= 2))
+        {
+            if (!p.LayerShown(DrawingLayers.Of(r)) || r.Spec.Kind == Mep.MepKind.Cable) continue;
+            int best = 1; double len = 0;
+            for (int i = 1; i < r.Points.Count; i++) { double l = r.Points[i].XY.DistanceTo(r.Points[i - 1].XY); if (l > len) { len = l; best = i; } }
+            if (len < 2) continue;
+            var a = r.Points[best - 1].XY; var b = r.Points[best].XY;
+            var d = (b - a).Normalized();
+            double ang = Math.Atan2(d.Y, d.X) * 180 / Math.PI;
+            if (ang > 90 || ang <= -90) ang += 180;
+            string size = r.Rectangular ? $"{r.DuctWidth:0}x{r.DuctHeight:0}" : r.Spec.Kind == Mep.MepKind.Duct ? $"{r.Size:0}\"Ø" : Mep.MepCatalog.SizeName(r.Size, r.Spec.Kind);
+            g.Texts.Add(new AnnoText(r.Id, (a + b) / 2 + d.Perp * (r.Radius + h * 0.8), $"{size} {Mep.MepCatalog.Abbrev(r.System)}", h, 6, ang, TextAlign.Center));
+        }
+    }
+}
+
 /// <summary>"UP 16R" at the foot of a stair on its own floor, "DN 16R" at its head on the floor above.</summary>
 public static class StairLabels
 {

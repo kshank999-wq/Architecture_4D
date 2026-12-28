@@ -2486,6 +2486,59 @@ Section("Views of their own: elevations and sections, found and drawn alone");
     Check("  and saved with the project", Project.FromJson(vd.Project.ToJson()).Views.Count == 1);
 }
 
+Section("MEP: runs, fittings at standard angles, connectors, joints, framing and conflicts");
+{
+    var mp = SampleProject.House();
+    var md = new Document(mp);
+    foreach (var _ in md.All()) { }
+    var runs = mp.Elements.OfType<Architecture4D.Core.Mep.MepRun>().ToList();
+    Check("the sample's bath is plumbed, its receptacles wired and a supply ducted", runs.Any(r => r.System == Architecture4D.Core.Mep.MepSystem.DomesticCold) && runs.Any(r => r.System == Architecture4D.Core.Mep.MepSystem.Sanitary) && runs.Any(r => r.System == Architecture4D.Core.Mep.MepSystem.Power) && runs.Any(r => r.System == Architecture4D.Core.Mep.MepSystem.SupplyAir));
+    var cold = runs.First(r => r.Name == "Cold Water Main");
+    var cg = md.Geometry(cold);
+    Check("  a run is drawn with its bends and hubs, and measured", cg.Meshes.Count >= 1 && cg.Quantities["Length"] > 10 && cg.Quantities["Fittings"] == 3 && cg.Warnings.Count == 0, string.Join("; ", cg.Warnings));
+    var joints = Architecture4D.Core.Mep.MepNetwork.Joints(md);
+    Check("every fixture connector is connected", !joints.Any(j => j.Type == "connector not connected" && j.Other.StartsWith("Plumbing")), string.Join("; ", joints.Where(j => j.Type == "connector not connected").Select(j => j.Other)));
+    Check("  tees where branches meet the mains (a reducing elbow at each main's end), trap adapters at fixtures, a vent tee and a roof boot", joints.Count(j => j.Type == "tee") == 3 && joints.Count(j => j.Type.EndsWith("reducing")) == 2 && joints.Count(j => j.Type == "trap adapter") >= 4 && joints.Any(j => j.Type == "vent tee") && joints.Any(j => j.Type.StartsWith("vent through roof")));
+    Check("  sanitary tees where waste drops onto the drain", joints.Count(j => j.Type.StartsWith("sanitary tee")) == 3);
+    Check("  box connectors at the panel and receptacles, boots at the furnace and diffuser", joints.Count(j => j.Type == "box connector") == 4 && joints.Count(j => j.Type == "boot / collar") == 2);
+    Check("  and nothing left open", !joints.Any(j => j.Problem), string.Join("; ", joints.Where(j => j.Problem).Select(j => j.Type + " " + j.Note)));
+    var issues = Architecture4D.Core.Mep.MepNetwork.Check(md);
+    Check("the sample has no conflicts", !issues.Any(i => i.Conflict), string.Join("; ", issues.Where(i => i.Conflict).Select(i => i.Description)));
+    Check("  and its pipes go through the studs in bored holes within the limits", issues.Count(i => i.Kind == "bored hole" && i.Description.Contains("stud")) > 10);
+
+    // the angle rule
+    var pex = Architecture4D.Core.Mep.MepCatalog.Material("PEX");
+    var bent = new Architecture4D.Core.Mep.MepRun { LevelId = mp.Levels[0].Id, Material = "PEX", Size = 0.75, Points = new() { new(0, -20, 1), new(10, -20, 1), new(16, -14, 1), new(16, -5, 1) } };
+    Check("a 45 and a 45 are standard bends", bent.Fittings(mp).All(f => f.Standard) && bent.Fittings(mp).Count == 2);
+    var odd = new Architecture4D.Core.Mep.MepRun { LevelId = mp.Levels[0].Id, Material = "PEX", Size = 0.75, Points = new() { new(0, -20, 1), new(10, -20, 1), new(14, -13, 1) } };
+    Check("  a 60 degree turn is not, and is flagged", odd.Fittings(mp).Single().Standard == false && odd.Generate(new RegenContext(mp)).Warnings.Any(w => w.Contains("fittings bend")));
+    var next = Architecture4D.Core.Mep.MepRouting.Next(pex, new Vec2(0, 0), new Vec2(1, 0), new Vec2(10, 6));
+    Check("drawing snaps the next length to a fitting's turn", Math.Abs(Math.Atan2(next.Y, next.X) * 180 / Math.PI - 45) < 1e-6 || Math.Abs(Math.Atan2(next.Y, next.X) * 180 / Math.PI) < 1e-6);
+    var reach = Architecture4D.Core.Mep.MepRouting.Reach(pex, new Vec2(0, 0), new Vec2(1, 0), new Vec2(10, 3));
+    Check("  and reaches an off-line connector round a square corner", reach.Count == 2 && Math.Abs(reach[0].Y) < 1e-9 && Math.Abs(reach[0].X - 10) < 1e-9);
+    var dwv = Architecture4D.Core.Mep.MepCatalog.Material("PVC DWV");
+    Check("DWV bends 22.5, 45 and 90; ducts 45 and 90", dwv.Bends.SequenceEqual(new[] { 22.5, 45, 90 }) && Architecture4D.Core.Mep.MepCatalog.Material("Galvanized Duct").Bends.SequenceEqual(new[] { 45.0, 90 }));
+    var sag = new Architecture4D.Core.Mep.MepRun { LevelId = mp.Levels[0].Id, System = Architecture4D.Core.Mep.MepSystem.Sanitary, Material = "PVC DWV", Size = 3, Slope = 0.25, Points = new() { new(0, -20, -1), new(20, -20, -1) } };
+    Check("a waste line that does not fall is flagged", sag.Generate(new RegenContext(mp)).Warnings.Any(w => w.Contains("per foot")));
+
+    // a pipe through a header, two runs in the same space
+    var w0 = mp.Elements.OfType<Wall>().First(w => w.LastFrame != null && w.LastFrame.Frame.Members.Any(m => m.Kind == Architecture4D.Core.Framing.MemberKind.Header));
+    var fr = w0.LastFrame!;
+    var hdr = fr.Frame.Members.First(m => m.Kind == Architecture4D.Core.Framing.MemberKind.Header);
+    var (ha, hb) = fr.Axis(hdr);
+    var mid = (ha + hb) / 2;
+    var across = new Vec3(fr.Normal.X, fr.Normal.Y, 0);
+    var thru = new Architecture4D.Core.Mep.MepRun { Name = "Test", LevelId = w0.LevelId, Material = "PEX", Size = 0.75, Points = new() { mid - new Vec3(fr.Dir.X, fr.Dir.Y, 0) * 1 - new Vec3(0, 0, mp.LevelElevation(w0.LevelId)), mid + new Vec3(fr.Dir.X, fr.Dir.Y, 0) * 1 - new Vec3(0, 0, mp.LevelElevation(w0.LevelId)) } };
+    md.Edit("test run", q => q.Elements.Add(thru));
+    Check("a pipe through a header is a conflict", Architecture4D.Core.Mep.MepNetwork.Check(md).Any(i => i.Conflict && i.Kind == "through a header" && i.ElementId == thru.Id));
+    md.Undo();
+    var sched = Architecture4D.Core.Schedules.Schedules.MepConnections(md);
+    Check("connections schedule groups the joints", sched.Rows.Where(r => r[1] == "tee").Sum(r => int.Parse(r[3])) == 3);
+    var bid = Architecture4D.Core.Schedules.BidSchedule.Build(md);
+    Check("bid: pipe by material and size, fittings, devices", bid.Rows.Any(r => r[1].StartsWith("PEX 3/4\"")) && bid.Rows.Any(r => r[1].StartsWith("PVC DWV 3\"")) && bid.Rows.Any(r => r[1].StartsWith("tee,")) && bid.Rows.Any(r => r[1] == "Gfci Receptacle" || r[1] == "Gfci receptacle") && bid.Rows.Any(r => r[0].StartsWith("22 33")));
+    Check("saved and read back", Project.FromJson(md.Project.ToJson()).Elements.OfType<Architecture4D.Core.Mep.MepRun>().Count() == runs.Count);
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

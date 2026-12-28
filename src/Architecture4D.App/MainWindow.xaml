@@ -408,8 +408,158 @@
                     </GroupBox>
                 </StackPanel>
             </TabItem>
-            <TabItem Header="S_ystems" Style="{StaticResource RibbonTabItem}">
+            <TabItem Header="_MEP" Style="{StaticResource RibbonTabItem}">
                 <StackPanel Orientation="Horizontal">
+                    <GroupBox Header="Plumbing" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLUMBING" ToolTip="Place a plumbing fixture" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPlumbing" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Fixture" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PIPECW" ToolTip="Domestic cold water pipe (PEX, copper, CPVC): click along the run; turns snap to 45 and 90 degree fittings; start or end on a fixture's stub-out." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchPipeCold" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Cold" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PIPEHW" ToolTip="Domestic hot water pipe." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchPipeHot" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Hot" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PIPESAN" ToolTip="Sanitary waste (PVC, ABS, cast iron): 1/16, 1/8 and 1/4 bends; falls 1/4 inch per foot as drawn; wyes and sanitary tees where it joins." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchPipeWaste" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Waste" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PIPEVENT" ToolTip="Vent pipe up through the roof." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchPipeVent" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Vent" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PIPEGAS" ToolTip="Black steel gas pipe." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchPipeGas" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Gas" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WATERHEATER" ToolTip="A tank water heater with its hot, cold and gas connectors." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchWaterHeater" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Water Heater" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="FLOORDRAIN" ToolTip="A floor drain." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchFloorDrain" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Floor Drain" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CLEANOUT" ToolTip="A cleanout on the drain line." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchCleanout" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Cleanout" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="HOSEBIBB" ToolTip="A hose bibb in an exterior wall." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchHoseBibb" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Hose Bibb" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="HVAC" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DUCTSA" ToolTip="Supply duct, round or rectangular (W x H on the bar): 45 and 90 degree elbows; from the furnace to the diffusers." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchDuctSupply" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Supply Duct" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DUCTRA" ToolTip="Return air duct." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchDuctReturn" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Return Duct" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="FURNACE" ToolTip="A furnace with supply, return and gas connectors." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchFurnace" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Furnace" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CONDENSER" ToolTip="The outdoor condensing unit." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchCondenser" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Condenser" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="DIFFUSER" ToolTip="A supply diffuser in the ceiling; ducts end on its collar." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchDiffuser" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Diffuser" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="RETURNGRILLE" ToolTip="A return grille." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchReturnGrille" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Return" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="EXHAUSTFAN" ToolTip="A bath exhaust fan." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchExhaustFan" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Exhaust Fan" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Electrical" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="RECEPTACLE" ToolTip="A duplex receptacle in its box in the wall, at 16 inches." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchReceptacle" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Receptacle" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="GFCI" ToolTip="A GFCI receptacle (kitchens, baths, outdoors)." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchGfci" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="GFCI" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SWITCH" ToolTip="A switch at 48 inches." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchSwitch" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Switch" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PANEL" ToolTip="The electrical panel, set in a wall." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchPanel" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Panel" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CABLE" ToolTip="NM cable from box to box through the studs, back to the panel." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchCable" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Cable" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CONDUIT" ToolTip="EMT conduit: field bends of 22.5, 30, 45 and 90 degrees." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchConduit" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Conduit" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="Lighting" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="LIGHT" ToolTip="Place a lighting fixture" Click="Ribbon_Click">
@@ -426,12 +576,18 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
-                    <GroupBox Header="Plumbing" Style="{StaticResource RibbonGroup}">
+                    <GroupBox Header="Check" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLUMBING" ToolTip="Place a plumbing fixture" Click="Ribbon_Click">
-                                <StackPanel MinWidth="52">
-                                    <icons:VxIcon Kind="ArchPlumbing" Width="26" Height="26" Margin="0,2,0,4"/>
-                                    <TextBlock Text="Fixture" TextAlignment="Center" FontSize="11"/>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="MEPCONNECTIONS" ToolTip="Every fitting and connection by system: bends, tees and wyes, stub-outs, boots, box connectors - and the open ends and odd angles to fix." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchMepConnections" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Connections" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="MEPCHECK" ToolTip="Where pipe, duct and cable go through studs, plates, headers and joists (the hole each needs against the boring limits) and every conflict with beams, columns and other runs." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchMepCheck" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Conflicts" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>

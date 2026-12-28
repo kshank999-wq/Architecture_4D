@@ -210,6 +210,30 @@ public partial class MainWindow
             var view = _doc.Project.Views.FirstOrDefault() ?? _doc.Project.Sheets.SelectMany(x => x.Viewports).First(v => v.Kind == Core.Sheets.ViewportKind.Elevation);
             await Dialog("view editor", () => new ViewEditorWindow(this, view.Id));
         }
+        await Step("MEP: draw a cold water line from the lavatory's stub-out; turns snap to fittings", () =>
+        {
+            ViewTabs.SelectedIndex = 0;
+            _levelId = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id;
+            int before = _doc.Project.Elements.OfType<Core.Mep.MepRun>().Count();
+            Run("PIPECW", none);
+            MepClick(new Vec2(30, 20));
+            MepClick(new Vec2(34, 20.3));   // straightened to a fitting's angle
+            MepClick(new Vec2(34, 23));
+            MepFinish();
+            EndTool();
+            var run = _doc.Project.Elements.OfType<Core.Mep.MepRun>().Last();
+            if (_doc.Project.Elements.OfType<Core.Mep.MepRun>().Count() != before + 1 || run.Fittings(_doc.Project).Any(f => !f.Standard)) throw new InvalidOperationException("the run was not drawn with standard fittings");
+            Run("UNDO", none);
+        });
+        await Step("MEP in 3D: Level 1 cut, plumbing, wiring and the furnace supply", () =>
+        {
+            Run("3D", none);
+            Model3D.Cut(_doc.Project.Levels.OrderBy(l => l.Elevation).First().Id);
+            Model3D.FlyTo(_doc.Project.Elements.OfType<Core.Mep.MepRun>().First(r => r.Name == "Cold Water Main").Id);
+        });
+        await Step("3D back", () => { Model3D.Cut(null); Run("PLAN", none); }, shot: false);
+        await Step("MEP connections and conflicts", () => { Run("MEPCONNECTIONS", none); Run("MEPCHECK", none); }, shot: false);
+        foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "mep " + w.Title); w.Close(); }
         await Step("LID schedule", () => Run("STORMSCHEDULE", none), shot: false);
         foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "lid " + w.Title); w.Close(); }
         await Step("back from the roof", () => Select(null), shot: false);

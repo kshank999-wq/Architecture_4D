@@ -307,6 +307,76 @@ public partial class VxIcon
                 P("M14.5,14.5 L21,21", null, Ink, 2.2);
                 AddDot(new Point(10, 10), F("#FF4FC3F7"), 2.2);
                 return true;
+            case "ArchPipeCold":
+                P("M3,17 L12,17 Q16,17 16,13 L16,4", null, F("#FF2E86DE"), 3.2);
+                P("M2,15 L2,19 M15,3 L18,3", null, Ink, 1.2);
+                return true;
+            case "ArchPipeHot":
+                P("M3,17 L12,17 Q16,17 16,13 L16,4", null, F("#FFE74C3C"), 3.2);
+                P("M2,15 L2,19 M15,3 L18,3", null, Ink, 1.2);
+                return true;
+            case "ArchPipeWaste":
+                P("M3,17 L12,17 Q16,17 16,13 L16,4", null, F("#FFEDEDE8"), 3.2);
+                P("M2,15 L2,19 M15,3 L18,3", null, Ink, 1.2);
+                return true;
+            case "ArchPipeVent":
+                P("M3,17 L12,17 Q16,17 16,13 L16,4", null, F("#FF9AA3A8"), 3.2);
+                P("M2,15 L2,19 M15,3 L18,3", null, Ink, 1.2);
+                return true;
+            case "ArchPipeGas":
+                P("M3,17 L12,17 Q16,17 16,13 L16,4", null, F("#FFF1C40F"), 3.2);
+                P("M2,15 L2,19 M15,3 L18,3", null, Ink, 1.2);
+                return true;
+            case "ArchDuctSupply": case "ArchDuctReturn":
+                P("M3,9 L15,9 L15,3 L21,3 L21,21 L3,21 Z", PaperFil, Ink, 1.2);
+                P("M6,15 L12,15", null, F(Kind == "ArchDuctSupply" ? "#FF3498DB" : "#FF9B59B6"), 2.4);
+                return true;
+            case "ArchWaterHeater":
+                P("M7,4 L17,4 L17,20 L7,20 Z", PaperFil, Ink, 1.3);
+                P("M10,4 L10,1 M14,4 L14,1", null, F("#FFE74C3C"), 1.6);
+                P("M10,16 Q12,12 14,16", null, F("#FFE67E22"), 1.4);
+                return true;
+            case "ArchFurnace": case "ArchCondenser":
+                P("M5,4 L19,4 L19,20 L5,20 Z", PaperFil, Ink, 1.3);
+                P(Kind == "ArchFurnace" ? "M8,8 L16,8 M8,11 L16,11 M8,14 L16,14" : "M12,12 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0", null, EdgeDeep, 1.0);
+                return true;
+            case "ArchDiffuser": case "ArchReturnGrille": case "ArchExhaustFan":
+                P("M4,4 L20,4 L20,20 L4,20 Z", PaperFil, Ink, 1.2);
+                P(Kind == "ArchDiffuser" ? "M7,7 L17,17 M17,7 L7,17" : "M7,8 L17,8 M7,12 L17,12 M7,16 L17,16", null, Accent, 1.0);
+                return true;
+            case "ArchFloorDrain": case "ArchCleanout":
+                P("M12,12 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0", PaperFil, Ink, 1.3);
+                P(Kind == "ArchFloorDrain" ? "M8,10 L16,10 M8,12 L16,12 M8,14 L16,14" : "M12,8 L12,16 M8,12 L16,12", null, EdgeDeep, 1.0);
+                return true;
+            case "ArchHoseBibb":
+                P("M3,10 L12,10 L12,18", null, Ink, 2.2);
+                P("M9,6 L15,6 M12,6 L12,10", null, Accent, 1.6);
+                return true;
+            case "ArchReceptacle": case "ArchGfci":
+                P("M6,3 L18,3 L18,21 L6,21 Z", PaperFil, Ink, 1.2);
+                P("M10,7 L10,10 M14,7 L14,10 M10,14 L10,17 M14,14 L14,17", null, Ink, 1.4);
+                if (Kind == "ArchGfci") P("M9,11.5 L15,11.5", null, F("#FFC0392B"), 1.6);
+                return true;
+            case "ArchSwitch":
+                P("M6,3 L18,3 L18,21 L6,21 Z", PaperFil, Ink, 1.2);
+                P("M11,8 L13,8 L13,16 L11,16 Z", Accent, null, 0);
+                return true;
+            case "ArchPanel":
+                P("M5,2 L19,2 L19,22 L5,22 Z", PaperFil, Ink, 1.3);
+                P("M8,6 L16,6 M8,9 L16,9 M8,12 L16,12 M8,15 L16,15 M8,18 L16,18", null, EdgeDeep, 0.9);
+                return true;
+            case "ArchCable": case "ArchConduit":
+                P("M3,18 Q8,4 13,12 T21,6", null, F(Kind == "ArchCable" ? "#FFE8C547" : "#FFA9AEB2"), Kind == "ArchCable" ? 2.0 : 3.0);
+                return true;
+            case "ArchMepConnections":
+                P("M3,12 L10,12 M14,12 L21,12 M12,3 L12,10", null, Ink, 2.4);
+                AddDot(new Point(12, 12), Accent, 3);
+                return true;
+            case "ArchMepCheck":
+                P("M3,8 L21,8", null, F("#FF2E86DE"), 2.4);
+                P("M8,3 L8,21", null, F("#FFE74C3C"), 2.4);
+                P("M14,14 L20,20 M20,14 L14,20", null, Accent, 1.8);
+                return true;
             case "ArchGutter":
                 P("M3,8 L15,3 L21,8", null, Ink, 1.4);
                 P("M4,9 L4,12 Q4,14 6,14 L18,14 Q20,14 20,12 L20,9", null, Accent, 1.6);
