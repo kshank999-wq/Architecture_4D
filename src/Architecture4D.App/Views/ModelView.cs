@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -187,6 +188,13 @@ public sealed class ModelView : Border
             var plain = new Model3DGroup();
             var lit = new Model3DGroup();
             bool transparent = xr;
+            // a plant or rock whose photoscanned model has been downloaded shows as that model
+            if (e is Architecture4D.Core.Landscape.Plant plant && Scanned(plant, g) is { } scanned)
+            {
+                plain.Children.Add(scanned);
+                lit.Children.Add(ToModel(BoundsBox(g), new Material { Name = "Selected", Color = "#FF9A3C", Opacity = 0.35 }));
+            }
+            else
             foreach (var (matName, mesh0) in g.Meshes)
             {
                 if (mesh0.IsEmpty) continue;
@@ -241,6 +249,65 @@ public sealed class ModelView : Border
         _target = new Point3D(c.X, c.Y, c.Z);
         _dist = Math.Max(b.Size.Length * 1.1, 10);
         UpdateCamera();
+    }
+
+    private static readonly Dictionary<string, ImageBrush> Textures = new();
+
+    /// <summary>A plant's photoscanned model (one of the file's variants, by its seed), sized to it and stood where its stand-in stands.</summary>
+    private static Model3DGroup? Scanned(Architecture4D.Core.Landscape.Plant plant, ElementGeometry g)
+    {
+        var sp = Architecture4D.Core.Landscape.PlantLibrary.Find(plant.Species);
+        if (sp?.Model == null || Architecture4D.Core.Render.PlantModels.Variants(sp.Model) is not { Count: > 0 } variants) return null;
+        var parts = variants[Math.Abs(plant.Seed) % variants.Count];
+        var b = Box3.Empty;
+        foreach (var p in parts) b = b.Union(p.Mesh.Bounds());
+        if (b.IsEmpty || b.Size.Z < 1e-6) return null;
+        double k = plant.Height / b.Size.Z;
+        double wide = Math.Max(b.Size.X, b.Size.Y) * k;
+        if (wide > plant.Spread * 1.6 && wide > 1e-6) k *= plant.Spread * 1.6 / wide;
+        var stand = g.Bounds();
+        double z0 = stand.IsEmpty ? 0 : stand.Min.Z;
+        var m = Mat4.Translation(new Vec3(plant.Location.X, plant.Location.Y, z0)) * Mat4.RotationZ(plant.Rotation * Math.PI / 180) * Mat4.Scale(k, k, k);
+        var group = new Model3DGroup();
+        foreach (var part in parts)
+        {
+            var mg = new MeshGeometry3D();
+            foreach (var q in part.Mesh.Positions) { var w = m.TransformPoint(q); mg.Positions.Add(new Point3D(w.X, w.Y, w.Z)); }
+            foreach (var n in part.Mesh.Normals) { var w = m.TransformDirection(n).Normalized(); mg.Normals.Add(new Vector3D(w.X, w.Y, w.Z)); }
+            foreach (var uv in part.Mesh.Uvs) mg.TextureCoordinates.Add(new Point(uv.X, uv.Y));
+            foreach (int i in part.Mesh.Indices) mg.TriangleIndices.Add(i);
+            mg.Freeze();
+            Brush brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(part.Color));
+            if (part.Texture != null && File.Exists(part.Texture))
+            {
+                lock (Textures)
+                    if (!Textures.TryGetValue(part.Texture, out var ib))
+                    {
+                        var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                        bmp.BeginInit(); bmp.UriSource = new Uri(part.Texture); bmp.DecodePixelWidth = 512; bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bmp.EndInit(); bmp.Freeze();
+                        ib = new ImageBrush(bmp) { ViewportUnits = BrushMappingMode.Absolute, TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 1, 1) };
+                        ib.Freeze();
+                        Textures[part.Texture] = ib;
+                        brush = ib;
+                    }
+                    else brush = ib;
+            }
+            var mat = new DiffuseMaterial(brush);
+            mat.Freeze();
+            var model = new GeometryModel3D(mg, mat) { BackMaterial = mat };
+            model.Freeze();
+            group.Children.Add(model);
+        }
+        group.Freeze();
+        return group;
+    }
+
+    private static Mesh BoundsBox(ElementGeometry g)
+    {
+        var m = new Mesh();
+        var b = g.Bounds();
+        if (!b.IsEmpty) new MeshBuilder(m).AddBox(b.Min, b.Max);
+        return m;
     }
 
     private static GeometryModel3D ToModel(Mesh m, Material? mat)

@@ -171,6 +171,8 @@ public static class StandardMaterials
         M("Foliage - Grass", "Plant", "#7C9A48", 0.9),
         M("Flower - Purple", "Plant", "#8A62C9", 0.8),
         M("Flower - Pink", "Plant", "#E07AA8", 0.8),
+        M("Flower - Orange", "Plant", "#F08A24", 0.8),
+        M("Flower - Yellow", "Plant", "#F2C94C", 0.8),
         M("Flower - White", "Plant", "#F2F0EA", 0.8),
         M("Flower - Blue", "Plant", "#6C8FD8", 0.8),
         M("Terracotta", "Site", "#B5603B", 0.9),

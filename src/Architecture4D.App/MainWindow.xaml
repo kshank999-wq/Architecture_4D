@@ -774,6 +774,28 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Photoreal" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLANTMODELS" ToolTip="Download the photoscanned model of every species in the project (Poly Haven, CC0). Shrubs, flowers, groundcovers and rocks show as the real thing in the 3D view; trees in renders and the Unreal export." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPlantSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Photoreal Plants" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="WATER" ToolTip="Click round a pond, pool, fountain basin or reflecting pool; it renders as clear rippled water." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRainGarden" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Water" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="EXPORTUNREAL" ToolTip="A folder for Unreal Engine or Twinmotion: the building and site as GLB, the photoscanned plant models, every plant's placement (CSV) and a README." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchVideo" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Export for Unreal" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="Stormwater / LID" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="GUTTERS" ToolTip="Gutters and downspouts on the selected roof (or every roof): downspouts at the corners and no more than 35' of gutter each. Gutter style, material and downspout size in the roof's Properties." Click="Ribbon_Click">

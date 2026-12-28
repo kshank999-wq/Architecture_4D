@@ -62,6 +62,7 @@ public sealed class Scene
                 props["a4d:plantHeight"] = plant.Height.ToString("0.###", ci);
                 props["a4d:plantSpread"] = plant.Spread.ToString("0.###", ci);
                 props["a4d:plantRotation"] = plant.Rotation.ToString("0.#", ci);
+                props["a4d:plantSeed"] = plant.Seed.ToString(ci);
             }
             foreach (var (k, v) in g.Quantities) props["qty:" + k] = v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
             if (g.Meshes.Count > 0)

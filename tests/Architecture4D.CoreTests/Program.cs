@@ -2591,6 +2591,27 @@ Section("Video: walkthroughs, build sequences, AVI");
     Check("a photoreal walkthrough keys the camera every frame and writes an MP4", script.Contains("keyframe_insert('location'") && script.Contains("FFMPEG") && script.Contains("render(animation=True)"));
 }
 
+Section("Photoreal landscape: scanned species, water, Unreal export, glTF");
+{
+    Check("the library has scanned trees, shrubs, flowers, groundcovers and rocks", new[] { "quiver-tree", "shrub-rounded", "gazania", "iceplant", "granite-boulder", "stones", "stump" }.All(id => Architecture4D.Core.Landscape.PlantLibrary.Find(id)?.Model != null));
+    var lp = SampleProject.House();
+    var pond = new Architecture4D.Core.Landscape.WaterFeature { LevelId = lp.Levels[0].Id, Kind = Architecture4D.Core.Landscape.WaterKind.Pond, Depth = 2, Boundary = new() { new(50, 0), new(60, 0), new(60, 8), new(50, 8) } };
+    var pool = new Architecture4D.Core.Landscape.WaterFeature { LevelId = lp.Levels[0].Id, Kind = Architecture4D.Core.Landscape.WaterKind.Pool, Depth = 5, Boundary = new() { new(50, 20), new(70, 20), new(70, 30), new(50, 30) } };
+    lp.Elements.Add(pond); lp.Elements.Add(pool);
+    var ld = new Document(lp);
+    var pg = ld.Geometry(pond);
+    Near("a pond holds its area x depth in gallons", pg.Quantities["Water (gal)"], 80 * 2 * 7.48, 1e-6);
+    Check("  water, a liner and an edge of stones", pg.Meshes.ContainsKey("Water") && pg.Quantities["Edge Stones"] > 10 && ld.Geometry(pool).Quantities["Coping LF"] == 60);
+    Check("  saved and read back", Project.FromJson(lp.ToJson()).Elements.OfType<Architecture4D.Core.Landscape.WaterFeature>().Count() == 2);
+    var folder = Path.Combine(Path.GetTempPath(), "a4d-unreal-" + Guid.NewGuid().ToString("N"));
+    var ur = Architecture4D.Core.Export.UnrealExport.Write(ld, folder);
+    var csvLines = File.ReadAllLines(Path.Combine(folder, "plant_placements.csv"));
+    Check("Unreal export: the GLB, a placement for every plant and a README", Directory.GetFiles(folder, "*.glb").Length == 1 && csvLines.Length == 1 + lp.Elements.OfType<Architecture4D.Core.Landscape.Plant>().Count() && File.Exists(Path.Combine(folder, "README.txt")) && ur.Plants == csvLines.Length - 1);
+    Directory.Delete(folder, true);
+    var script = Architecture4D.Core.Render.BlenderCyclesEngine.Script("a.glb", "o.png", new Architecture4D.Core.Render.RenderSettings(), null);
+    Check("renders give water a clear refractive material and pick one variant of a scanned model per plant", script.Contains("startswith('Water')") && script.Contains("IOR") && script.Contains("a4d:plantSeed"));
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

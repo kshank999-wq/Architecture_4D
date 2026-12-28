@@ -93,6 +93,7 @@ public sealed record CutPart(string Part, string Material, double Length, double
 [JsonDerivedType(typeof(Landscape.RainGarden), "rainGarden")]
 [JsonDerivedType(typeof(Mep.MepRun), "mepRun")]
 [JsonDerivedType(typeof(Mep.MepDevice), "mepDevice")]
+[JsonDerivedType(typeof(Landscape.WaterFeature), "waterFeature")]
 public abstract class Element
 {
     public Guid Id { get; set; } = Guid.NewGuid();

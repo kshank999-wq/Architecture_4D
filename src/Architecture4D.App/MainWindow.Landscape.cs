@@ -53,6 +53,17 @@ public partial class MainWindow
             case "CISTERN": StartTool(cmd, "Click beside a downspout to set a cistern on its gravel pad.", Tanks(StorageKind.Cistern)); break;
             case "RAINGARDEN": StartTool(cmd, "Click round the rain garden; right-click or Enter to finish.", null, rubber: true); Plan.PicksOutline = true; break;
             case "STORMSCHEDULE": ShowSchedule(Core.Schedules.Schedules.Stormwater(_doc)); break;
+            case "PLANTMODELS": DownloadPlantModels(); break;
+            case "WATER": StartTool(cmd, "Click round the pond, pool or fountain basin; right-click or Enter to finish. Pick the kind in the type box.", Enum.GetValues<WaterKind>().Select(k => new TypeChoice(k.ToString(), Family: "water", Type: k.ToString())).ToList(), rubber: true); Plan.PicksOutline = true; break;
+            case "EXPORTUNREAL":
+            {
+                var dlg = new Microsoft.Win32.SaveFileDialog { Title = "Export for Unreal / Twinmotion: choose a folder name", FileName = _doc.Project.Name + " for Unreal", Filter = "Folder|*." };
+                if (dlg.ShowDialog(this) != true) break;
+                var folder = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(dlg.FileName)!, System.IO.Path.GetFileNameWithoutExtension(dlg.FileName));
+                var r = Core.Export.UnrealExport.Write(_doc, folder);
+                Log($"exported for Unreal to {folder}: the GLB, {r.Models} photoscanned models, {r.Plants} plant placements" + (r.Missing.Count > 0 ? $"; not downloaded yet: {string.Join(", ", r.Missing)} (Photoreal Plants)" : ""));
+                break;
+            }
             case "GUTTERS":
             {
                 var roofs = _doc.Project.Elements.OfType<Roof>().Where(r => Plan.Selection.Contains(r.Id)).ToList();
@@ -153,7 +164,7 @@ public partial class MainWindow
             picks.Clear();
             return true;
         }
-        if (AreaTools.Contains(_tool) || _tool is "PATH" or "RAINGARDEN")
+        if (AreaTools.Contains(_tool) || _tool is "PATH" or "RAINGARDEN" or "WATER")
         {
             if (picks.Count >= 3 && _tool != "PATH" && Plan.ToScreen(m) is var s && (s - Plan.ToScreen(picks[0])).Length < 8) { LandscapeFinish(); return true; }
             picks.Add(m);
@@ -165,7 +176,7 @@ public partial class MainWindow
     /// <summary>Right-click or Enter: finishes an outline or a path. True when it did.</summary>
     private bool LandscapeFinish()
     {
-        if (_tool == null || !(AreaTools.Contains(_tool) || _tool is "PATH" or "RAINGARDEN")) return false;
+        if (_tool == null || !(AreaTools.Contains(_tool) || _tool is "PATH" or "RAINGARDEN" or "WATER")) return false;
         var picks = Plan.Picks.ToList();
         var lvl = CurrentLevel.Id;
         if (_tool == "PATH")
@@ -180,6 +191,16 @@ public partial class MainWindow
             return true;
         }
         if (picks.Count < 3) { EndTool(); return true; }
+        if (_tool == "WATER")
+        {
+            var wkind = Enum.TryParse<WaterKind>(Chosen?.Type, out var wk) ? wk : WaterKind.Pond;
+            var wf = new WaterFeature { Name = wkind.ToString(), LevelId = lvl, Boundary = picks, Kind = wkind, Depth = wkind == WaterKind.Pool ? 5 : wkind == WaterKind.ReflectingPool ? 1 : 2 };
+            _doc.Edit("water", p => p.Elements.Add(wf));
+            Log($"{wkind}: {Polygon.Area(picks):0} SF, about {_doc.Geometry(wf).Quantities.GetValueOrDefault("Water (gal)"):0} gal");
+            Plan.Picks.Clear();
+            _model3DStale = true;
+            return true;
+        }
         if (_tool == "RAINGARDEN")
         {
             var rg = new RainGarden { Name = "Rain Garden", LevelId = lvl, Boundary = picks };
@@ -231,5 +252,33 @@ public partial class MainWindow
             _doc.Edit("change species", p => { if (p.Find<Plant>(id) is { } x) { x.Species = to.Id; x.Name = to.Common; x.Height = to.Height; x.Spread = to.Spread; } });
         };
         Editor("Change to", species);
+    }
+
+    /// <summary>
+    /// PLANTMODELS: downloads the photoscanned model of every species in the project (Poly Haven, CC0). Shrubs,
+    /// flowers, groundcovers and rocks then show as the real thing in the 3D view; the dense tree scans are used
+    /// in renders and the Unreal export.
+    /// </summary>
+    private async void DownloadPlantModels()
+    {
+        var ids = _doc.Project.Elements.OfType<Plant>().Select(x => PlantLibrary.Find(x.Species)?.Model).Where(m => m != null).Distinct().Cast<string>().ToList();
+        if (ids.Count == 0) { Log("No plants with photoscanned models in the project yet (each species in the library says whether it has one)."); return; }
+        Log($"downloading {ids.Count} photoscanned models from Poly Haven (CC0)…");
+        int done = 0;
+        foreach (var id in ids)
+        {
+            try
+            {
+                var path = await Core.Render.RenderAssets.EnsurePlantModelAsync(id);
+                Core.Render.PlantModels.Forget(id);
+                double mb = Core.Render.PlantModels.Megabytes(path);
+                Log($"  {id}: {mb:0} MB{(mb > Core.Render.PlantModels.MaxViewMegabytes ? " (a dense scan: used in renders, a stand-in in the 3D view)" : "")}");
+                done++;
+            }
+            catch (Exception ex) { Log($"  {id}: could not download ({ex.Message})"); }
+        }
+        Log($"{done} of {ids.Count} models ready.");
+        _model3DStale = true;
+        if (ViewTabs.SelectedIndex == 1) Show3D();
     }
 }

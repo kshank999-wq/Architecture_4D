@@ -249,6 +249,19 @@ public partial class MainWindow
             Log($"sequence: {steps.Count} steps, {n} frames, {new FileInfo(path).Length / 1024} KB");
         }, shot: false);
         await Dialog("video window", () => new WalkthroughWindow(this));
+        await Step("A pond drawn in the yard, then the project exported for Unreal", () =>
+        {
+            ViewTabs.SelectedIndex = 0;
+            Run("WATER", none);
+            foreach (var q in new[] { new Vec2(46, 4), new Vec2(56, 4), new Vec2(57, 11), new Vec2(47, 12) }) LandscapeClick(q);
+            LandscapeFinish();
+            EndTool();
+            if (!_doc.Project.Elements.OfType<Core.Landscape.WaterFeature>().Any()) throw new InvalidOperationException("no pond");
+            var r = Core.Export.UnrealExport.Write(_doc, Path.Combine(SmokeFolder!, "unreal"));
+            Log($"Unreal folder: {r.Plants} plants, {r.Models} models, {r.Missing.Count} not downloaded");
+            Run("3D", none);
+        });
+        await Step("back to plan after the pond", () => Run("PLAN", none), shot: false);
         await Step("MEP connections and conflicts", () => { Run("MEPCONNECTIONS", none); Run("MEPCHECK", none); }, shot: false);
         foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "mep " + w.Title); w.Close(); }
         await Step("LID schedule", () => Run("STORMSCHEDULE", none), shot: false);

@@ -297,18 +297,33 @@ public sealed class BlenderCyclesEngine : IRenderEngine
                     before = set(bpy.data.objects)
                     bpy.ops.import_scene.gltf(filepath=path)
                     new = [x for x in bpy.data.objects if x not in before]
-                    coll = bpy.data.collections.new('A4D Plant ' + mid)
                     for x in new:
                         for c in list(x.users_collection): c.objects.unlink(x)
-                        coll.objects.link(x)
-                    pts = [x.matrix_world @ mathutils.Vector(c) for x in new if x.type == 'MESH' for c in x.bound_box]
-                    if not pts: continue
-                    lo = mathutils.Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
-                    hi = mathutils.Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
-                    coll.instance_offset = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)
-                    lib[mid] = (coll, hi - lo)
+                    # a file can hold several variants side by side: one collection each, by where they stand
+                    def box(x):
+                        pts = [x.matrix_world @ mathutils.Vector(c) for c in x.bound_box]
+                        return [min(p.x for p in pts), max(p.x for p in pts), min(p.y for p in pts), max(p.y for p in pts), min(p.z for p in pts), max(p.z for p in pts)]
+                    clusters = []
+                    for x in [x for x in new if x.type == 'MESH']:
+                        b = box(x); m = 0.02 * max(b[1] - b[0], b[3] - b[2], 0.01)
+                        for cl in clusters:
+                            cb = cl[1]
+                            if b[0] <= cb[1] + m and b[1] >= cb[0] - m and b[2] <= cb[3] + m and b[3] >= cb[2] - m:
+                                cl[0].append(x); cl[1] = [min(cb[0], b[0]), max(cb[1], b[1]), min(cb[2], b[2]), max(cb[3], b[3]), min(cb[4], b[4]), max(cb[5], b[5])]
+                                break
+                        else:
+                            clusters.append([[x], b])
+                    variants = []
+                    for k, (objs, cb) in enumerate(clusters):
+                        coll = bpy.data.collections.new('A4D Plant %s %d' % (mid, k))
+                        for x in objs: coll.objects.link(x)
+                        coll.instance_offset = ((cb[0] + cb[1]) / 2, (cb[2] + cb[3]) / 2, cb[4])
+                        variants.append((coll, mathutils.Vector((cb[1] - cb[0], cb[3] - cb[2], cb[5] - cb[4]))))
+                    if not variants: continue
+                    lib[mid] = variants
                 if mid not in lib: continue
-                coll, size = lib[mid]
+                variants = lib[mid]
+                coll, size = variants[int(o.get('a4d:plantSeed', '1')) % len(variants)]
                 x, y, z = [(float(v) - ORIGIN[i]) * 0.3048 for i, v in enumerate(o['a4d:plantAt'].split(','))]
                 h = float(o['a4d:plantHeight']) * 0.3048; w = float(o['a4d:plantSpread']) * 0.3048
                 k = h / size.z if size.z > 1e-6 else 1.0
@@ -319,6 +334,24 @@ public sealed class BlenderCyclesEngine : IRenderEngine
                 inst.rotation_euler = (0, 0, math.radians(float(o.get('a4d:plantRotation', '0'))))
                 scene.collection.objects.link(inst)
                 o.hide_render = True
+
+            # water: clear, refractive, with a light ripple on its surface
+            for mat in bpy.data.materials:
+                if not mat.name.startswith('Water') or not mat.use_nodes: continue
+                nodes = mat.node_tree.nodes; links = mat.node_tree.links
+                bsdf = next((n for n in nodes if n.type == 'BSDF_PRINCIPLED'), None)
+                if bsdf is None: continue
+                bsdf.inputs['Base Color'].default_value = (0.55, 0.75, 0.78, 1)
+                bsdf.inputs['Roughness'].default_value = 0.02
+                bsdf.inputs['IOR'].default_value = 1.333
+                for key in ('Transmission Weight', 'Transmission'):
+                    if key in bsdf.inputs: bsdf.inputs[key].default_value = 1.0
+                if 'Alpha' in bsdf.inputs: bsdf.inputs['Alpha'].default_value = 1.0
+                mat.blend_method = 'OPAQUE' if hasattr(mat, 'blend_method') else None
+                noise = nodes.new('ShaderNodeTexNoise'); noise.inputs['Scale'].default_value = 40.0
+                bump = nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.08
+                links.new(noise.outputs['Fac'], bump.inputs['Height'])
+                links.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
 
             # photographed textures on the materials that have them; UVs are in feet, so a tile is its real size
             TEX = {{{TextureTable(s.Textures)}}}

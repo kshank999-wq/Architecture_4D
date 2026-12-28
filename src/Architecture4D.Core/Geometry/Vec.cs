@@ -97,6 +97,17 @@ public readonly struct Mat4
     public static Mat4 FromColumns(Vec3 x, Vec3 y, Vec3 z, Vec3 t) =>
         new(new double[] { x.X, y.X, z.X, t.X, x.Y, y.Y, z.Y, t.Y, x.Z, y.Z, z.Z, t.Z, 0, 0, 0, 1 });
     public static Mat4 Translation(Vec3 t) => new(new double[] { 1, 0, 0, t.X, 0, 1, 0, t.Y, 0, 0, 1, t.Z, 0, 0, 0, 1 });
+    /// <summary>A glTF matrix: 16 numbers, column by column.</summary>
+    public static Mat4 FromColumnMajor(double[] c) => new(new double[] { c[0], c[4], c[8], c[12], c[1], c[5], c[9], c[13], c[2], c[6], c[10], c[14], c[3], c[7], c[11], c[15] });
+    /// <summary>A rotation from a unit quaternion (x, y, z, w).</summary>
+    public static Mat4 FromQuaternion(double x, double y, double z, double w) => new(new double[]
+    {
+        1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 0,
+        2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 0,
+        2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), 0,
+        0, 0, 0, 1,
+    });
+    public static Mat4 Scale(Vec3 s) => Scale(s.X, s.Y, s.Z);
     public static Mat4 Scale(double sx, double sy, double sz) => new(new double[] { sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1 });
     public static Mat4 RotationZ(double a) { double c = Math.Cos(a), s = Math.Sin(a); return new(new double[] { c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }); }
     public static Mat4 RotationX(double a) { double c = Math.Cos(a), s = Math.Sin(a); return new(new double[] { 1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1 }); }
