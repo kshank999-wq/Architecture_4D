@@ -164,7 +164,6 @@ public sealed class Document
     /// <summary>Grid lines are datums, not elements: they change no geometry but are still edits.</summary>
     private static string GridHash(Project p) => JsonSerializer.Serialize(p.Grids, Project.Json);
 
-    /// <summary>Sheets are documentation: they change no geometry but are still edits.</summary>
     /// <summary>Sheets and what only the drawings read: the layers that are off and the details. A change to them is an edit, with no geometry to rebuild.</summary>
     private static string SheetHash(Project p) => JsonSerializer.Serialize(new { p.Sheets, p.LayersOff, p.Details, p.AutoDetailSheets }, Project.Json);
 
