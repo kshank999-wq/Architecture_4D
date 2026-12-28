@@ -90,6 +90,15 @@ public static class BidSchedule
                     break;
                 case Roof r:
                     double ra = q.GetValueOrDefault("Roof Area");
+                    if (r.RidgeCaps) Add("07 30 00 Roofing", "Ridge and hip cap", q.GetValueOrDefault("Ridge LF") + q.GetValueOrDefault("Hip LF"), "LF", from);
+                    Add("07 62 00 Flashing", "Valley flashing", q.GetValueOrDefault("Valley LF"), "LF", from);
+                    if (r.Gutters)
+                    {
+                        Add("07 71 23 Gutters and Downspouts", $"Gutter, {RoofLines.Name(r.GutterProfile)}, {r.GutterMaterial.Replace("Gutter - ", "")}", q.GetValueOrDefault("Gutter LF"), "LF", from);
+                        Add("07 71 23 Gutters and Downspouts", $"Downspout, {r.DownspoutSize}", q.GetValueOrDefault("Downspouts"), "EA", from);
+                        Add("07 71 23 Gutters and Downspouts", $"Downspout pipe, {r.DownspoutSize}", q.GetValueOrDefault("Downspout LF"), "LF", from);
+                        Add("07 71 23 Gutters and Downspouts", "Splash block", q.GetValueOrDefault("Downspouts") - q.GetValueOrDefault("Downspouts to storage"), "EA", from);
+                    }
                     foreach (var l in p.Assembly(r.Assembly)?.Layers ?? new())
                     {
                         if (l.Function == LayerFunction.Structure && Is(l.Material, "Wood")) { Add("06 11 00 Wood Framing", $"Rafters, {Framing.Joists.SizeFor(l.Thickness * 12)}, roof area", ra, "SF", from); continue; }
@@ -97,6 +106,14 @@ public static class BidSchedule
                     }
                     break;
                 case Room: break;
+                case Landscape.RainwaterTank tk when Landscape.LowImpact.Size(tk.Size) is { } ts:
+                    Add("33 46 00 Stormwater - LID", $"{(ts.Kind == Landscape.StorageKind.Cistern ? "Cistern" : "Rain barrel")}, {ts.Gallons:0} gal{(string.IsNullOrWhiteSpace(tk.Manufacturer) ? "" : $", {tk.Manufacturer} {tk.Model}")}", Math.Max(1, tk.Count), "EA", from);
+                    break;
+                case Landscape.RainGarden rg:
+                    Add("33 46 00 Stormwater - LID", "Rain garden", q.GetValueOrDefault("Area"), "SF", from);
+                    Add("33 46 00 Stormwater - LID", "Bioretention soil mix", q.GetValueOrDefault("Soil Mix (CY)"), "CY", from);
+                    Add("33 46 00 Stormwater - LID", "Drain rock", q.GetValueOrDefault("Drain Rock (CY)"), "CY", from);
+                    break;
                 case Landscape.Plant pl:
                     var sp = Landscape.PlantLibrary.Find(pl.Species);
                     Add("32 93 00 Plants", sp != null ? $"{sp.Common} ({sp.Botanical})" : pl.Species, 1, "EA", null);

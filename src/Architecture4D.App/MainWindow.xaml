@@ -618,6 +618,40 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Stormwater / LID" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="GUTTERS" ToolTip="Gutters and downspouts on the selected roof (or every roof): downspouts at the corners and no more than 35' of gutter each. Gutter style, material and downspout size in the roof's Properties." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchGutter" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Gutters" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="RAINBARREL" ToolTip="Click beside a downspout: a rain barrel on its stand; the downspout turns into it." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRainBarrel" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Rain Barrel" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="CISTERN" ToolTip="Click beside a downspout: an above-ground cistern on a gravel pad." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchCistern" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Cistern" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="RAINGARDEN" ToolTip="Click round a rain garden (a planted basin that soaks in overflow); right-click or Enter to finish." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRainGarden" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Rain Garden" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="STORMSCHEDULE" ToolTip="Gutters, downspouts, rain barrels, cisterns and rain gardens with the roof area draining to each, the design storm's runoff and how much is kept." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPlantSchedule" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="LID Schedule" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
                     </TabItem>
                     <TabItem Header="Grading" Style="{StaticResource SubRibbonTabItem}">

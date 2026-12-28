@@ -1314,12 +1314,12 @@ Section("Straight skeleton for roofs on any outline (ROOF-02)");
     rdoc.RegenerateAll();
     var gh = rdoc.Geometry(hip);
     Check("a hip roof on an L has no warnings", gh.Warnings.Count == 0, string.Join("; ", gh.Warnings));
-    Check("one roof plane per eave", gh.Plan.Count == lFoot.Count);
+    Check("one roof plane per eave", gh.Plan.Count(c => c.Closed) == lFoot.Count);
     Near("its ridge is at half the wing width times the pitch", gh.Quantities["Ridge Height"], 6 * 0.5, 1e-6);
     // every plane of a 6/12 hip has the same slope, so roof area is footprint area / cos
     Near("roof area is footprint over the cosine of the pitch", gh.Quantities["Roof Area"], Polygon.Area(lFoot) * Math.Sqrt(1 + 0.25), 1e-6);
     var gg = rdoc.Geometry(gab);
-    Check("a gable roof on an L gables both wing ends", gg.Warnings.Count == 0 && gg.Plan.Count == lFoot.Count - 2, $"{gg.Plan.Count} planes; {string.Join("; ", gg.Warnings)}");
+    Check("a gable roof on an L gables both wing ends", gg.Warnings.Count == 0 && gg.Plan.Count(c => c.Closed) == lFoot.Count - 2, $"{gg.Plan.Count(c => c.Closed)} planes; {string.Join("; ", gg.Warnings)}");
     Near("the gabled L keeps the same ridge", gg.Quantities["Ridge Height"], 3, 1e-6);
     var go = rdoc.Geometry(hipO);
     Near("the overhang lowers the eave and widens the roof", go.Quantities["Ridge Height"], 3, 1e-6);
@@ -1334,7 +1334,7 @@ Section("Straight skeleton for roofs on any outline (ROOF-02)");
     Near("a footprint drawn clockwise makes the same roof", rdoc.Geometry(cw).Quantities["Roof Area"], gh.Quantities["Roof Area"], 1e-6);
     var rect2 = R(RoofShape.Hip, 0, shapes[0].pts);
     rdoc.RegenerateAll();
-    Check("rectangles still take the rectangle roof", rdoc.Geometry(rect2).Plan.Count == 4 && rdoc.Geometry(rect2).Warnings.Count == 0);
+    Check("rectangles still take the rectangle roof", rdoc.Geometry(rect2).Plan.Count(c => c.Closed) == 4 && rdoc.Geometry(rect2).Warnings.Count == 0);
     var bowtie = R(RoofShape.Hip, 0, P(0, 0, 10, 10, 10, 0, 0, 10));
     rdoc.RegenerateAll();
     Check("a footprint that crosses itself is drawn flat with a warning", rdoc.Geometry(bowtie).Warnings.Any(x => x.Contains("flat")));
@@ -2437,6 +2437,39 @@ Section("3D: cut through a storey, posts on the porch slab");
     var col = pp.Elements.OfType<FamilyInstance>().First(f => f.Category == Category.Columns);
     pd.Edit("raise", _ => col.BaseOffset = 0);
     Near("  its base offset is editable and the top stays at the beam", pd.Geometry(col).Bounds().Max.Z, 9, 1e-6);
+}
+
+Section("Roofs: ridges, hips, valleys; gutters and downspouts; LID");
+{
+    var rp = SampleProject.House();
+    var rd = new Document(rp);
+    var main = rp.Elements.OfType<Roof>().First(r => r.Name == "Main Roof");
+    var mg = rd.Geometry(main);
+    Check("a hip roof finds its four eaves, four hips and a ridge", main.Lines.Count(l => l.Kind == RoofEdgeKind.Eave) == 4 && main.Lines.Count(l => l.Kind == RoofEdgeKind.Hip) == 4 && main.Lines.Count(l => l.Kind == RoofEdgeKind.Ridge) == 1);
+    Check("  ridge caps on them, ridges drawn heavy in plan", mg.Meshes.ContainsKey("Ridge Cap") && mg.Plan.Count(c => c.Style == PlanStyle.Cut) == 5);
+    Near("  gutters along every eave", mg.Quantities["Gutter LF"], mg.Quantities["Eave LF"], 1e-9);
+    Check("  downspouts one per corner and between, inside the walls", mg.Quantities["Downspouts"] == 6 && main.PlacedDownspouts.All(d => d.bottom.X >= -0.5 && d.bottom.X <= 40.5));
+    Check("  one feeds the rain barrel beside it, the rest splash blocks", main.PlacedDownspouts.Count(d => d.spec.To == Discharge.RainBarrel) == 1 && mg.Quantities.GetValueOrDefault("Downspouts to storage") == 1);
+    var shed = rp.Elements.OfType<Roof>().First(r => r.Name == "Porch Roof");
+    rd.Geometry(shed);
+    Check("a shed roof: one eave, two rakes, no ridge", shed.Lines.Count(l => l.Kind == RoofEdgeKind.Eave) == 1 && shed.Lines.Count(l => l.Kind == RoofEdgeKind.Rake) == 2 && !shed.Lines.Any(l => l.Kind == RoofEdgeKind.Ridge));
+    var l2 = new Roof { LevelId = rp.Levels[0].Id, Shape = RoofShape.Hip, Footprint = new() { new(0, 0), new(30, 0), new(30, 10), new(10, 10), new(10, 30), new(0, 30) } };
+    rp.Elements.Add(l2);
+    rd = new Document(rp);
+    rd.Geometry(l2);
+    Check("an L-shaped hip roof has a valley", l2.Lines.Any(l => l.Kind == RoofEdgeKind.Valley), string.Join(",", l2.Lines.Select(l => l.Kind)));
+    rp.Elements.Remove(l2);
+    rd = new Document(rp);
+
+    var lid = Architecture4D.Core.Schedules.Schedules.Stormwater(rd);
+    var barrel = lid.Rows.First(r => r[0].StartsWith("Rain barrel"));
+    Check("LID schedule: the barrel's roof area, runoff and what it keeps", barrel[1] == "55 gal" && double.Parse(barrel[5]) > 55 && barrel[7].Contains("overflow"), string.Join(" | ", barrel));
+    Check("  the rain garden's storage", lid.Rows.Any(r => r[0] == "Rain garden" && double.Parse(r[6]) > 0));
+    Near("runoff is roof area x inches x 0.623", Architecture4D.Core.Landscape.LowImpact.Gallons(1000, 1), 623, 1e-9);
+    var bid = Architecture4D.Core.Schedules.BidSchedule.Build(rd);
+    Check("bid schedule: gutters, downspouts, ridge cap, the barrel and the rain garden", bid.Rows.Any(r => r[1].StartsWith("Gutter, 5\" K-style")) && bid.Rows.Any(r => r[1].StartsWith("Downspout, 2x3")) && bid.Rows.Any(r => r[1] == "Ridge and hip cap") && bid.Rows.Any(r => r[1].StartsWith("Rain barrel, 55 gal")) && bid.Rows.Any(r => r[1] == "Bioretention soil mix"));
+    Check("standard details for gutters, splash blocks, rain barrels, cisterns and rain gardens", Architecture4D.Core.Details.StandardDetails.All(rp).Count(d => d.Category == "Stormwater and LID") == 5);
+    Check("new roofing types to choose", new[] { "Roof - Clay Tile on Rafters", "Roof - Slate on Rafters", "Roof - Concrete Tile on Rafters", "Roof - Corrugated Metal on Rafters", "Roof - Modified Bitumen, Low Slope" }.All(n => rp.Assembly(n) != null));
 }
 
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");

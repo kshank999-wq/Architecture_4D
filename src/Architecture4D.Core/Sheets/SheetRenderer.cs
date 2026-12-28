@@ -563,6 +563,7 @@ public static class SheetRenderer
         ScheduleKind.Lighting => Schedules.Schedules.Lighting(doc),
         ScheduleKind.Framing => Schedules.Schedules.FramingTakeoff(doc),
         ScheduleKind.Bid => Schedules.BidSchedule.Build(doc),
+        ScheduleKind.Stormwater => Schedules.Schedules.Stormwater(doc),
         _ => Schedules.Schedules.Furniture(doc),
     };
 

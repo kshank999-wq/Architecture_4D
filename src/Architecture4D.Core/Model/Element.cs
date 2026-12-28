@@ -9,6 +9,7 @@ public enum Category
 {
     Walls, Doors, Windows, Floors, Roofs, Ceilings, Columns, StructuralFraming, Stairs, Railings,
     Rooms, Furniture, Casework, LightingFixtures, PlumbingFixtures, SpecialtyEquipment, GenericModels, Storefronts, Planting, Hardscape, Topography, Irrigation,
+    Stormwater, SiteFeatures, Piping, Ducts, Conduit, MechanicalEquipment, ElectricalDevices, ElectricalEquipment,
 }
 
 /// <summary>A line or curve drawn in plan views, already in model coordinates.</summary>
@@ -88,6 +89,8 @@ public sealed record CutPart(string Part, string Material, double Length, double
 [JsonDerivedType(typeof(Landscape.IrrigationHead), "irrigationHead")]
 [JsonDerivedType(typeof(Landscape.IrrigationPipe), "irrigationPipe")]
 [JsonDerivedType(typeof(Landscape.IrrigationEquipment), "irrigationEquipment")]
+[JsonDerivedType(typeof(Landscape.RainwaterTank), "rainwaterTank")]
+[JsonDerivedType(typeof(Landscape.RainGarden), "rainGarden")]
 public abstract class Element
 {
     public Guid Id { get; set; } = Guid.NewGuid();

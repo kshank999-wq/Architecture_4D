@@ -345,6 +345,53 @@ public static class Schedules
         return s;
     }
 
+    /// <summary>
+    /// Stormwater and LID: each roof's gutters and downspouts with the area it drains; each rain barrel and
+    /// cistern with the roof area reaching it, the runoff of the design storm and how much it keeps; each rain
+    /// garden with its storage. Runoff = roof plan area x inches x 0.623 gal per SF-inch.
+    /// </summary>
+    public static Schedule Stormwater(Document doc)
+    {
+        var p = doc.Project;
+        var s = new Schedule { Title = "Stormwater & LID" };
+        s.Columns.AddRange(new[] { "Item", "Size", "Product", "Roof Area Draining", "Design Storm", "Runoff (gal)", "Capacity (gal)", "Kept" });
+        foreach (var (e, g) in doc.All())
+        {
+            switch (e)
+            {
+                case Roof r when r.Gutters:
+                    s.Rows.Add(new List<string> { $"{r.Name}: gutters", RoofLines.Name(r.GutterProfile) + ", " + r.GutterMaterial.Replace("Gutter - ", ""), $"{N(g.Quantities.GetValueOrDefault("Gutter LF"), "0")} LF, {N(g.Quantities.GetValueOrDefault("Downspouts"), "0")} downspouts {r.DownspoutSize}",
+                        Area(g.Quantities.GetValueOrDefault("Footprint Area"), p), "", "", "", "" });
+                    s.RowElements.Add(r.Id);
+                    break;
+                case Landscape.RainwaterTank t when Landscape.LowImpact.Size(t.Size) is { } size:
+                {
+                    double area = Landscape.LowImpact.Catchment(doc, t.Location, size.Diameter / 2 + 3);
+                    double runoff = Landscape.LowImpact.Gallons(area, t.DesignStorm), cap = size.Gallons * Math.Max(1, t.Count);
+                    string kept = area <= 0 ? "no downspout reaches it" : runoff <= cap ? "all of it" : $"{N(cap / runoff * 100, "0")}%, {N(runoff - cap, "0")} gal overflow";
+                    s.Rows.Add(new List<string> { (size.Kind == Landscape.StorageKind.Cistern ? "Cistern" : "Rain barrel") + (t.Count > 1 ? $" x{t.Count}" : ""), $"{N(size.Gallons, "0")} gal",
+                        string.Join(" ", new[] { t.Manufacturer, t.Model }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } prod ? prod : "(choose a product)",
+                        Area(area, p), $"{N(t.DesignStorm, "0.##")}\"", N(runoff, "0"), N(cap, "0"), kept });
+                    s.RowElements.Add(t.Id);
+                    break;
+                }
+                case Landscape.RainGarden rg:
+                {
+                    var c = Geometry.Polygon.Centroid(rg.Boundary);
+                    double area = Landscape.LowImpact.Downspouts(doc).Where(d => d.bottom.XY.DistanceTo(c) < Math.Sqrt(Geometry.Polygon.Area(rg.Boundary)) + 10).Sum(d => d.area);
+                    double runoff = Landscape.LowImpact.Gallons(area, rg.DesignStorm), cap = g.Quantities.GetValueOrDefault("Storage (gal)");
+                    s.Rows.Add(new List<string> { "Rain garden", Area(g.Quantities.GetValueOrDefault("Area"), p), $"{N(rg.PondingDepth * 12, "0")}\" ponding", Area(area, p), $"{N(rg.DesignStorm, "0.##")}\"", N(runoff, "0"), N(cap, "0"),
+                        area <= 0 ? "no downspout near it" : runoff <= cap ? "all of it" : $"{N(cap / runoff * 100, "0")}%" });
+                    s.RowElements.Add(rg.Id);
+                    break;
+                }
+            }
+        }
+        if (s.Rows.Count == 0) s.Totals.Add("No gutters or LID yet: select a roof and tick Gutters, then place rain barrels, cisterns or rain gardens from the Landscape tab.");
+        else s.Totals.Add("Runoff = roof plan area x design storm (in) x 0.623 gal/SF-in. Sizes are planning figures; confirm with the local stormwater manual.");
+        return s;
+    }
+
     /// <summary>Wall areas and the paint they take (QTO-02): net area × coats ÷ coverage, rounded up to the container.</summary>
     public static Schedule WallsAndPaint(Document doc, double coverageSfPerGallon = 350, int coats = 2, double waste = 0.10)
     {

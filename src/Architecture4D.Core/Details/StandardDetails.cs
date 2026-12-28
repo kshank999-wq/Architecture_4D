@@ -11,9 +11,9 @@ namespace Architecture4D.Core.Details;
 public static class StandardDetails
 {
     public const string WallSections = "Wall Sections", Foundations = "Foundations", FloorFraming = "Floor Framing",
-        Connections = "Connections", RoofEave = "Roof and Eave", Ceilings = "Ceilings", Openings = "Openings", Stairs = "Stairs";
+        Connections = "Connections", RoofEave = "Roof and Eave", Ceilings = "Ceilings", Openings = "Openings", Stairs = "Stairs", Stormwater = "Stormwater and LID";
 
-    public static readonly string[] Categories = { WallSections, Foundations, FloorFraming, Connections, RoofEave, Ceilings, Openings, Stairs };
+    public static readonly string[] Categories = { WallSections, Foundations, FloorFraming, Connections, RoofEave, Ceilings, Openings, Stairs, Stormwater };
 
     /// <summary>The catalog: every standard detail, and a section of every wall type the project uses (or has).</summary>
     public static List<Detail> All(Project p)
@@ -34,6 +34,11 @@ public static class StandardDetails
         list.Add(WindowJamb());
         list.Add(DoorThreshold());
         list.Add(StairAtFloor());
+        list.Add(GutterAtEave());
+        list.Add(DownspoutSplashBlock());
+        list.Add(RainBarrel());
+        list.Add(Cistern());
+        list.Add(RainGarden());
         return list;
     }
 
@@ -418,5 +423,108 @@ public static class StandardDetails
         k.Note(0, -12.5, "Stair stringer hanger or ledger to the header");
         k.Note(20, 0.4, "Floor framing and subfloor (see detail at floor)");
         return k.Done("Stair Stringer at Floor Framing", Stairs, Scale);
+    }
+
+    // ------------------------------------------------------------------ stormwater and LID
+    public static Detail GutterAtEave()
+    {
+        var k = new Sk();
+        // rafter tail and fascia, roofing over, the gutter on the fascia
+        k.Poly(1.4, 0, 0, 30, 15); k.Poly(1.4, 0, 9.25 * 1.12, 30, 15 + 9.25 * 1.12);
+        k.Cut(-1.5, -1, 0, 11.4);
+        k.Line(-1.5, 12.2, 30, 12.2 + 31.5 * 0.5, 1.4);
+        k.Poly(1.4, -1.6, 10.5, -1.6, 5.5, -5.4, 5.5, -6.1, 7.0, -5.8, 8.0, -6.6, 9.3, -6.6, 10.5);
+        k.Poly(0.8, -1.6, 10.2, -3, 11.6, -5.5, 10.5);                  // hidden hanger
+        k.Line(-2.2, 12.6, -3.4, 11, 0.8);                               // drip edge
+        k.BreakV(30, 15, 15 + 9.25 * 1.12);
+        k.Note(-4, 6, "5\" K-style aluminum gutter, slope 1/16\" per foot to outlets");
+        k.Note(-3, 11, "Hidden hanger @ 24\" O.C., screwed through fascia into rafter tail");
+        k.Note(-2.8, 11.8, "Drip edge lapped into gutter");
+        k.Note(-0.75, 3, "2x fascia");
+        k.Note(12, 6.5, "Rafter tail");
+        k.Note(15, 12.2 + 16.5 * 0.5, "Roofing on underlayment on sheathing");
+        return k.Done("Gutter at Eave", Stormwater, Scale);
+    }
+
+    public static Detail DownspoutSplashBlock()
+    {
+        var k = new Sk();
+        k.Line(0, -6, 0, 40, 1.4); k.Line(-0.5, -6, -0.5, 40, 0.8);      // wall face
+        k.Rect(0.5, 8, 3.5, 40);                                         // downspout
+        k.Poly(0.8, 0.5, 8, 0.5, 5, 6, 2.5, 12, 2.5); k.Poly(0.8, 3.5, 8, 3.5, 6.5, 6.5, 5.5, 12, 5.5);
+        k.Concrete(8, -2, 32, 0);
+        k.Line(8, 0, 32, -1.5, 0.8);
+        k.Grade(-20, 0, -2); k.Grade(32, 50, -2.5);
+        k.BreakH(-0.5, 3.5, 40);
+        k.Note(2, 30, "2x3 downspout, straps @ 6'-0\" O.C. max.");
+        k.Note(6, 4.5, "Elbow out to the splash block");
+        k.Note(20, -1, "Precast concrete splash block, slope away from the building");
+        k.Note(42, -2.5, "Finish grade sloped 5% min. away for 10'-0\"");
+        return k.Done("Downspout at Splash Block", Stormwater, Scale);
+    }
+
+    public static Detail RainBarrel()
+    {
+        var k = new Sk();
+        double r = 12, h = 36, st = 16;
+        k.Concrete(-13, 0, -5, st); k.Concrete(5, 0, 13, st);
+        k.Heavy(-r, st, r, st); k.Heavy(r, st, r, st + h); k.Heavy(-r, st + h, r, st + h); k.Heavy(-r, st, -r, st + h);
+        k.Line(-r + 1, st + h - 1, r - 1, st + h - 1, 0.5);
+        k.Poly(1.4, -4, st + h, -4, st + h + 2, 4, st + h + 2, 4, st + h);  // screened inlet
+        k.Rect(-1.5, st + h + 2, 1.5, st + h + 30);                         // downspout into it
+        k.Poly(1.4, r, st + 4, r + 4, st + 4, r + 4, st + 2.5);             // spigot
+        k.Poly(1.4, r, st + h - 4, r + 8, st + h - 4, r + 8, -2);           // overflow hose
+        k.Grade(-30, 40, 0);
+        k.Line(-r, st + h * 0.6, r, st + h * 0.6, 0.5, dashed: true);
+        k.BreakH(-1.5, 1.5, st + h + 30);
+        k.Note(0, st + h + 15, "Downspout cut to a diverter or into the screened inlet");
+        k.Note(3, st + h + 1, "Screened lid: mosquito-proof, child-resistant");
+        k.Note(-6, st + h * 0.4, "Rain barrel, 50-80 gal (see LID schedule for size and product)");
+        k.Note(r + 2, st + 4, "Hose spigot near the bottom");
+        k.Note(r + 8, st + h * 0.4, "Overflow hose to a rain garden or splash block, away from the foundation");
+        k.Note(9, st * 0.6, "Level stand, 16\" high: CMU or a rated stand on a compacted base");
+        return k.Done("Rain Barrel at Downspout", Stormwater, 1.0);
+    }
+
+    public static Detail Cistern()
+    {
+        var k = new Sk();
+        double r = 32, h = 60;
+        k.Rect(-r - 6, -6, r + 6, 0);
+        k.Heavy(-r, 0, r, 0); k.Heavy(r, 0, r, h); k.Heavy(-r, h, r, h); k.Heavy(-r, 0, -r, h);
+        k.Poly(0.8, -r, h, -r * 0.4, h + 6, r * 0.4, h + 6, r, h);
+        k.Poly(1.4, -6, h + 6, -6, h + 9, 6, h + 9, 6, h + 6);
+        k.Rect(-1.5, h + 9, 1.5, h + 40);
+        k.Poly(1.4, r, 6, r + 10, 6); k.Poly(1.4, r, h - 6, r + 14, h - 6, r + 14, -3);
+        k.Grade(-60, -r - 6, 0); k.Grade(r + 6, 70, 0);
+        k.BreakH(-1.5, 1.5, h + 40);
+        k.Note(0, h + 25, "Downspout with first-flush diverter");
+        k.Note(0, h + 7.5, "Screened inlet and access lid");
+        k.Note(-r / 2, h * 0.5, "Above-ground cistern, polyethylene, 165-1,500 gal (see LID schedule)");
+        k.Note(r + 6, 6, "Outlet valve and hose bib");
+        k.Note(r + 14, h * 0.4, "Overflow to a rain garden or approved discharge");
+        k.Note(-r, -3, "6\" compacted gravel pad, level, 6\" wider than the tank all round");
+        return k.Done("Cistern on Gravel Pad", Stormwater, 1.5);
+    }
+
+    public static Detail RainGarden()
+    {
+        var k = new Sk();
+        // berms, the basin, soil and rock layers
+        k.Poly(1.4, -60, 0, -40, 4, -30, -6, 30, -6, 40, 4, 60, 0);
+        k.Line(-30, -6, 30, -6, 0.5);
+        k.Line(-28, -1, 28, -1, 0.8, dashed: true);
+        k.Rect(-30, -24, 30, -6);
+        k.Rect(-30, -36, 30, -24);
+        for (double x = -26; x < 28; x += 5) { k.Line(x, -30, x + 1, -29, 0.5); k.Line(x + 2, -33, x + 3, -32, 0.5); }
+        k.Batt(-30, -24, -10, -6);
+        k.Grade(-80, -60, 0); k.Grade(60, 80, 0);
+        k.Note(-45, 2, "Berm, compacted, 4\" above the overflow");
+        k.Note(20, -1, "Ponding depth 6\" max., drains in 24-48 hours");
+        k.Note(0, -6, "3\" shredded hardwood mulch; native plants tolerant of wet and dry");
+        k.Note(10, -15, "18\" bioretention soil mix (sand, compost, topsoil)");
+        k.Note(-10, -30, "12\" washed drain rock; perforated underdrain where soils drain slowly");
+        k.Note(55, 1, "Overflow at a stable armored outlet");
+        return k.Done("Rain Garden Section", Stormwater, 2.0);
     }
 }

@@ -335,6 +335,7 @@ public static class Annotator
         Landscape.SiteLabels.Draw(p, levelId, feetPerInch, g);
         FramingLabels.Draw(p, levelId, feetPerInch, g);
         StairLabels.Draw(p, levelId, feetPerInch, g);
+        StormLabels.Draw(p, levelId, feetPerInch, g);
         return DrawingLayers.Filter(p, g);
     }
 

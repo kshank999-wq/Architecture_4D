@@ -187,7 +187,7 @@ public partial class MainWindow : Window
     {
         ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
         ["DI"] = "DIM", ["DLI"] = "DIM", ["DAL"] = "DIMALIGNED", ["TX"] = "TEXT", ["LE"] = "LEADER", ["TG"] = "TAG",
-        ["LAYER"] = "LAYERS", ["DETAIL"] = "DETAILS", ["DETAILLIBRARY"] = "DETAILS", ["BID"] = "BIDSCHEDULE", ["TAKEOFF"] = "BIDSCHEDULE", ["QUANTITIES"] = "BIDSCHEDULE", ["LAYERSTATE"] = "LAYERS", ["TITLEBLOCK"] = "SHEETTEMPLATE", ["PROJECTDATA"] = "SHEETFIELDS", ["PUBLISH"] = "BATCHPLOT", ["PLOTALL"] = "BATCHPLOT",
+        ["LAYER"] = "LAYERS", ["GUTTER"] = "GUTTERS", ["DOWNSPOUTS"] = "GUTTERS", ["LID"] = "STORMSCHEDULE", ["RB"] = "RAINBARREL", ["DETAIL"] = "DETAILS", ["DETAILLIBRARY"] = "DETAILS", ["BID"] = "BIDSCHEDULE", ["TAKEOFF"] = "BIDSCHEDULE", ["QUANTITIES"] = "BIDSCHEDULE", ["LAYERSTATE"] = "LAYERS", ["TITLEBLOCK"] = "SHEETTEMPLATE", ["PROJECTDATA"] = "SHEETFIELDS", ["PUBLISH"] = "BATCHPLOT", ["PLOTALL"] = "BATCHPLOT",
         ["PROJECTCENTER"] = "SETCENTER", ["PROJECTCENTRE"] = "SETCENTER", ["SITECENTER"] = "SETCENTER",
         ["PROJECTCOORDINATES"] = "COORDINATES", ["WORKINGPOINT"] = "COORDINATES", ["PROJECTLOCATION"] = "COORDINATES",
         ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["WB"] = "WALLBUILDER", ["A"] = "SELECT", ["LA"] = "LASSO", ["SA"] = "SELECTALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
@@ -199,7 +199,7 @@ public partial class MainWindow : Window
         "NEW", "OPEN", "SAVE", "SAVEAS", "SAMPLE", "EXPORTGLB", "EXPORTOBJ", "EXPORTIFC", "IMPORTIFC", "IFCPLACE", "UNDO", "REDO", "DELETE",
         "WALL", "DOOR", "WINDOW", "COMPONENT", "COLUMN", "SCOLUMN", "BEAM", "FLOOR", "CEILING", "ROOF", "ROOFWALLS", "ROOFEDGE", "COURTYARD", "DORMER", "STAIR", "ROOM", "ROOMS", "ROOMRECT", "LEVEL", "GRID",
         "LIGHT", "PLUMBING", "CASEWORK", "UPPERS", "FURNITURE", "CREATOR", "OPENINGCREATOR", "DOORCREATOR", "WINDOWCREATOR", "STOREFRONT",
-        "TREE", "SHRUB", "GROUNDCOVER", "PLANT", "BOULDER", "PLANTROW", "MASSPLANT", "LAWN", "BED", "PAVING", "GRAVEL", "PATH", "PLANTSCHEDULE",
+        "TREE", "SHRUB", "GROUNDCOVER", "PLANT", "BOULDER", "PLANTROW", "MASSPLANT", "LAWN", "BED", "PAVING", "GRAVEL", "PATH", "PLANTSCHEDULE", "RAINBARREL", "CISTERN", "RAINGARDEN", "STORMSCHEDULE", "GUTTERS",
         "TERRAIN", "TERRAINIMPORT", "PAD", "SPOT", "SLOPEARROW", "EARTHWORK", "SPRAY", "ROTOR", "BUBBLER", "HEADLAYOUT", "TREEBUBBLERS",
         "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE",
         "COORDINATES", "SETCENTER", "ZOOMCENTER", "WPSECTION",
@@ -341,7 +341,7 @@ public partial class MainWindow : Window
                 case "DOORCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Door); break;
                 case "STOREFRONT": RunStorefront(); break;
                 case "TREE": case "SHRUB": case "GROUNDCOVER": case "PLANT": case "BOULDER": case "PLANTROW": case "MASSPLANT":
-                case "LAWN": case "BED": case "PAVING": case "GRAVEL": case "PATH": case "PLANTSCHEDULE": RunLandscape(cmd); break;
+                case "LAWN": case "BED": case "PAVING": case "GRAVEL": case "PATH": case "PLANTSCHEDULE": case "RAINBARREL": case "CISTERN": case "RAINGARDEN": case "STORMSCHEDULE": case "GUTTERS": RunLandscape(cmd); break;
                 case "TERRAIN": case "TERRAINIMPORT": case "PAD": case "SPOT": case "SLOPEARROW": case "EARTHWORK": case "SPRAY": case "ROTOR":
                 case "BUBBLER": case "HEADLAYOUT": case "TREEBUBBLERS": case "LATERAL": case "MAINLINE": case "DRIPLINE": case "VALVE":
                 case "CONTROLLER": case "BACKFLOW": case "SIZEPIPES": case "IRRIGATIONSCHEDULE": RunGrading(cmd); break;

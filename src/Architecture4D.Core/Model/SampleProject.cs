@@ -164,6 +164,10 @@ public static class SampleProject
         p.Elements.Add(new Beam { Name = "Porch Beam", LevelId = l2.Id, Start = new Vec2(2.5, -6), End = new Vec2(21.5, -6), TopOffset = -1, Width = 5.5 / 12, Depth = 11.25 / 12, Profile = BeamProfile.Glulam, Material = "Wood - Oak", Designation = "5-1/2 x 11-1/4 GL" });
         p.Elements.Add(new Roof { Name = "Porch Roof", LevelId = l2.Id, Footprint = new List<Vec2> { new(2, -7), new(22, -7), new(22, -0.25), new(2, -0.25) }, Shape = RoofShape.Shed, Pitch = 2, Overhang = 0.5, BaseOffset = -1, Assembly = "Roof - Standing Seam Metal" });
         p.Elements.Add(new Floor { Name = "Porch Slab", LevelId = l1.Id, Boundary = new List<Vec2> { new(2, -7), new(22, -7), new(22, -0.25), new(2, -0.25) }, Assembly = "Slab on Grade - 4\" Concrete", Offset = -0.5 });
+        // gutters on both roofs, a rain barrel at the front corner and a rain garden it overflows to (LID)
+        foreach (var r in p.Elements.OfType<Roof>()) r.Gutters = true;
+        p.Elements.Add(new Landscape.RainwaterTank { Name = "Rain Barrel", LevelId = l1.Id, Location = new Vec2(39.5, -1.9), Size = "barrel-55" });
+        p.Elements.Add(new Landscape.RainGarden { Name = "Rain Garden", LevelId = l1.Id, Boundary = new List<Vec2> { new(44, -12), new(52, -12), new(53, -6), new(45, -5) } });
 
         p.Elements.Add(new Stair { Name = "Main Stair", LevelId = l1.Id, Start = new Vec2(20.5, 14.5), Rotation = 90, Width = 3, TopLevelId = l2.Id });
 

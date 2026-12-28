@@ -195,6 +195,15 @@ public partial class MainWindow
         });
         await Step("3D cut through Level 2", () => Model3D.Cut(_doc.Project.Levels.OrderBy(l => l.Elevation).Skip(1).First().Id));
         await Step("3D whole building again", () => { Model3D.Cut(null); Select(null); }, shot: false);
+        await Step("3D: the roof selected, with its gutters, downspouts, ridge caps and the rain barrel", () =>
+        {
+            var roof = _doc.Project.Elements.OfType<Roof>().First(r => r.Name == "Main Roof");
+            Select(roof.Id);
+            if (!roof.Gutters || roof.PlacedDownspouts.Count == 0) throw new InvalidOperationException("no gutters on the sample roof");
+        });
+        await Step("LID schedule", () => Run("STORMSCHEDULE", none), shot: false);
+        foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "lid " + w.Title); w.Close(); }
+        await Step("back from the roof", () => Select(null), shot: false);
         await Step("zoom extents in 3D", () => Run("ZOOMEXT", none));
         await Step("back to plan", () => Run("PLAN", none), shot: false);
         await Step("level 2 plan", () =>

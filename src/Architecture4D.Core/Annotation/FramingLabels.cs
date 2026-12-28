@@ -47,6 +47,21 @@ public static class FramingLabels
     }
 }
 
+/// <summary>Rain barrels and cisterns labelled with their capacity; rain gardens with their area.</summary>
+public static class StormLabels
+{
+    public static void Draw(Project p, Guid levelId, double fpi, AnnotationGraphics g)
+    {
+        if (!p.LayerShown("C-STRM")) return;
+        double h = 6.5 / 72 * fpi;
+        foreach (var t in p.Elements.OfType<Landscape.RainwaterTank>().Where(t => t.LevelId == levelId))
+            if (Landscape.LowImpact.Size(t.Size) is { } s)
+                g.Texts.Add(new AnnoText(t.Id, t.Location + new Vec2(0, -s.Diameter / 2 - h * 1.6), $"{(s.Kind == Landscape.StorageKind.Cistern ? "CISTERN" : "RAIN BARREL")} {s.Gallons * Math.Max(1, t.Count):0} GAL", h, 6.5, 0, TextAlign.Center));
+        foreach (var r in p.Elements.OfType<Landscape.RainGarden>().Where(r => r.LevelId == levelId && r.Boundary.Count >= 3))
+            g.Texts.Add(new AnnoText(r.Id, Polygon.Centroid(r.Boundary), $"RAIN GARDEN, {r.PondingDepth * 12:0}\" PONDING", h, 6.5, 0, TextAlign.Center));
+    }
+}
+
 /// <summary>"UP 16R" at the foot of a stair on its own floor, "DN 16R" at its head on the floor above.</summary>
 public static class StairLabels
 {

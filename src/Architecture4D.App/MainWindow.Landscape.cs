@@ -49,8 +49,29 @@ public partial class MainWindow
             case "GRAVEL": StartTool(cmd, "Click round the gravel area; right-click or Enter to finish.", Surfaces(Surface.Gravel, Surface.DecomposedGranite), rubber: true); Plan.PicksOutline = true; break;
             case "PATH": StartTool(cmd, "Click along the path's centre line; right-click or Enter to finish. Width on the bar above.", Surfaces(Surface.Concrete, Surface.Pavers, Surface.Flagstone, Surface.DecomposedGranite, Surface.Gravel), rubber: true); Plan.PicksOutline = true; break;
             case "PLANTSCHEDULE": ShowSchedule(Core.Schedules.Schedules.Planting(_doc)); break;
+            case "RAINBARREL": StartTool(cmd, "Click beside a downspout to set a rain barrel; the downspout turns into it.", Tanks(StorageKind.RainBarrel)); break;
+            case "CISTERN": StartTool(cmd, "Click beside a downspout to set a cistern on its gravel pad.", Tanks(StorageKind.Cistern)); break;
+            case "RAINGARDEN": StartTool(cmd, "Click round the rain garden; right-click or Enter to finish.", null, rubber: true); Plan.PicksOutline = true; break;
+            case "STORMSCHEDULE": ShowSchedule(Core.Schedules.Schedules.Stormwater(_doc)); break;
+            case "GUTTERS":
+            {
+                var roofs = _doc.Project.Elements.OfType<Roof>().Where(r => Plan.Selection.Contains(r.Id)).ToList();
+                if (roofs.Count == 0) roofs = _doc.Project.Elements.OfType<Roof>().ToList();
+                if (roofs.Count == 0) { Log("no roof to put gutters on"); break; }
+                bool on = roofs.Any(r => !r.Gutters);
+                var ids = roofs.Select(r => r.Id).ToHashSet();
+                _doc.Edit(on ? "gutters" : "no gutters", p => { foreach (var r in p.Elements.OfType<Roof>().Where(r => ids.Contains(r.Id))) r.Gutters = on; });
+                var lid = Core.Schedules.Schedules.Stormwater(_doc);
+                Log(on ? $"gutters and downspouts on {string.Join(", ", roofs.Select(r => r.Name))}: " + string.Join("; ", lid.Rows.Where(r => r[0].EndsWith("gutters")).Select(r => r[2])) : "gutters removed");
+                _model3DStale = true;
+                RefreshAll();
+                break;
+            }
         }
     }
+
+    private static List<TypeChoice> Tanks(StorageKind kind) =>
+        LowImpact.Sizes.Where(s => s.Kind == kind).Select(s => new TypeChoice($"{s.Gallons:0} gal — {s.Diameter * 12:0}\" x {s.Height * 12:0}\"", Family: "tank", Type: s.Id)).ToList();
 
     /// <summary>The options bar for the landscape tools: size of the plant, spacing, path width.</summary>
     private bool LandscapeOptions(string tool)
@@ -102,6 +123,16 @@ public partial class MainWindow
     {
         if (_tool == null) return false;
         var picks = Plan.Picks;
+        if (_tool is "RAINBARREL" or "CISTERN")
+        {
+            var size = LowImpact.Size(Chosen?.Type ?? "") ?? LowImpact.Sizes.First(s => s.Kind == (_tool == "CISTERN" ? StorageKind.Cistern : StorageKind.RainBarrel));
+            var tank = new RainwaterTank { Name = _tool == "CISTERN" ? "Cistern" : "Rain Barrel", LevelId = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id, Location = m, Size = size.Id };
+            _doc.Edit(tank.Name.ToLowerInvariant(), p => p.Elements.Add(tank));
+            double area = LowImpact.Catchment(_doc, m, size.Diameter / 2 + 3);
+            Status(area > 0 ? $"{size.Gallons:0} gal {tank.Name.ToLowerInvariant()}: {area:0} SF of roof drains to it, {LowImpact.Gallons(area, 1):0} gal in a 1\" storm." : $"{tank.Name} set. No downspout reaches it: set it beside one (GUTTERS puts them on a roof).");
+            _model3DStale = true;
+            return true;
+        }
         if (PlantTools.Contains(_tool))
         {
             if (Chosen?.Family != "plant" || PlantLibrary.Find(Chosen.Type!) is not { } sp) return true;
@@ -122,7 +153,7 @@ public partial class MainWindow
             picks.Clear();
             return true;
         }
-        if (AreaTools.Contains(_tool) || _tool == "PATH")
+        if (AreaTools.Contains(_tool) || _tool is "PATH" or "RAINGARDEN")
         {
             if (picks.Count >= 3 && _tool != "PATH" && Plan.ToScreen(m) is var s && (s - Plan.ToScreen(picks[0])).Length < 8) { LandscapeFinish(); return true; }
             picks.Add(m);
@@ -134,7 +165,7 @@ public partial class MainWindow
     /// <summary>Right-click or Enter: finishes an outline or a path. True when it did.</summary>
     private bool LandscapeFinish()
     {
-        if (_tool == null || !(AreaTools.Contains(_tool) || _tool == "PATH")) return false;
+        if (_tool == null || !(AreaTools.Contains(_tool) || _tool is "PATH" or "RAINGARDEN")) return false;
         var picks = Plan.Picks.ToList();
         var lvl = CurrentLevel.Id;
         if (_tool == "PATH")
@@ -149,6 +180,14 @@ public partial class MainWindow
             return true;
         }
         if (picks.Count < 3) { EndTool(); return true; }
+        if (_tool == "RAINGARDEN")
+        {
+            var rg = new RainGarden { Name = "Rain Garden", LevelId = lvl, Boundary = picks };
+            _doc.Edit("rain garden", p => p.Elements.Add(rg));
+            Log($"rain garden: {Polygon.Area(picks):0} SF, holds about {_doc.Geometry(rg).Quantities.GetValueOrDefault("Storage (gal)"):0} gal at 6\" ponding");
+            Plan.Picks.Clear();
+            return true;
+        }
         if (_tool == "MASSPLANT")
         {
             if (Chosen?.Family == "plant" && PlantLibrary.Find(Chosen.Type!) is { } sp)

@@ -180,6 +180,19 @@ public static class StandardAssemblies
 {
     private static double In(double inches) => inches / 12.0;
 
+    /// <summary>A pitched roof of a roofing over underlayment and sheathing on 2x10 rafters.</summary>
+    private static AssemblyType Pitched(string name, string roofing, double roofingInches) => new()
+    {
+        Name = name, Category = Category.Roofs,
+        Layers =
+        {
+            new(roofing, In(roofingInches), LayerFunction.Finish),
+            new("Membrane - Underlayment", In(0.0625), LayerFunction.Membrane),
+            new("Sheathing - Plywood", In(5.0 / 8), LayerFunction.Substrate),
+            new("Wood Stud", In(9.25), LayerFunction.Structure),
+        },
+    };
+
     public static IEnumerable<AssemblyType> All() => new[]
     {
         new AssemblyType
@@ -256,6 +269,20 @@ public static class StandardAssemblies
                 new("Roofing - Asphalt Shingle", In(0.25), LayerFunction.Finish),
                 new("Sheathing - OSB", In(5.0 / 8), LayerFunction.Substrate),
                 new("Wood Stud", In(9.25), LayerFunction.Structure),
+            },
+        },
+        Pitched("Roof - Clay Tile on Rafters", "Roofing - Clay Tile", 0.75),
+        Pitched("Roof - Concrete Tile on Rafters", "Roofing - Concrete Tile", 0.75),
+        Pitched("Roof - Slate on Rafters", "Roofing - Slate", 0.375),
+        Pitched("Roof - Corrugated Metal on Rafters", "Roofing - Corrugated Metal", 0.75),
+        new AssemblyType
+        {
+            Name = "Roof - Modified Bitumen, Low Slope", Category = Category.Roofs,
+            Layers =
+            {
+                new("Roofing - Modified Bitumen", In(0.25), LayerFunction.Finish),
+                new("Insulation - Rigid", In(4), LayerFunction.Insulation),
+                new("Sheathing - Plywood", In(0.75), LayerFunction.Substrate),
             },
         },
         new AssemblyType

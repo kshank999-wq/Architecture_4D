@@ -71,7 +71,30 @@ public sealed class Roof : Element
     /// <summary>Courtyards: openings through the roof, each a polygon inside the footprint (wall line).</summary>
     public List<List<Vec2>> Holes { get; set; } = new();
     public List<Dormer> Dormers { get; set; } = new();
+    /// <summary>Ridge and hip caps along the ridges and hips.</summary>
+    public bool RidgeCaps { get; set; } = true;
+    /// <summary>Gutters along every eave.</summary>
+    public bool Gutters { get; set; }
+    public GutterProfile GutterProfile { get; set; } = GutterProfile.KStyle5;
+    public string GutterMaterial { get; set; } = "Gutter - Aluminum White";
+    /// <summary>Downspouts: none listed puts one at each end of every eave and more so no run is over <see cref="DownspoutSpacing"/>.</summary>
+    public List<Downspout> Downspouts { get; set; } = new();
+    /// <summary>The longest gutter run one downspout drains, feet (a rule of thumb, not a sizing check).</summary>
+    public double DownspoutSpacing { get; set; } = 35;
+    /// <summary>Downspout size: 2x3 or 3x4 inches.</summary>
+    public string DownspoutSize { get; set; } = "2x3";
+    /// <summary>Where downspouts end, above the lowest level (grade at the building).</summary>
+    public double DownspoutBottom { get; set; }
     public override Category Category => Category.Roofs;
+
+    /// <summary>Rain barrels and cisterns its downspouts may feed.</summary>
+    public override IEnumerable<Guid> DependsOn(Project p) =>
+        Gutters ? p.Elements.OfType<Landscape.RainwaterTank>().Select(t => t.Id).ToList() : Enumerable.Empty<Guid>();
+
+    /// <summary>The roof's lines - eaves, rakes, ridges, hips, valleys - from its last regeneration.</summary>
+    [JsonIgnore] public List<RoofLine> Lines { get; private set; } = new();
+    /// <summary>The downspouts as placed: on the eave, at its gutter, and down at the bottom.</summary>
+    [JsonIgnore] public List<(Vec3 top, Vec3 bottom, Downspout spec)> PlacedDownspouts { get; private set; } = new();
 
     /// <summary>The settings of footprint edge <paramref name="i"/>.</summary>
     public RoofEdge EdgeAt(int i) => i >= 0 && i < Edges.Count ? Edges[i] : new RoofEdge();
@@ -143,11 +166,131 @@ public sealed class Roof : Element
             g.Plan.Add(new PlanCurve(clean.Select(q => q.XY).ToList(), true, PlanStyle.Projection));
             foreach (var h in hs) g.Plan.Add(new PlanCurve(h.Select(q => q.XY).ToList(), true, PlanStyle.Projection));
         }
+        Lines = RoofLines.Find(faces.Select(f => (IReadOnlyList<Vec3>)Dedupe(f.Loop)).Where(l => l.Count >= 3).ToList());
+        Drainage(ctx, g, faces, t);
         g.Quantities["Roof Area"] = area;
         g.Quantities["Footprint Area"] = Polygon.Area(Footprint) - holes.Sum(Polygon.Area);
         g.Quantities["Ridge Height"] = faces.SelectMany(f => f.Loop).Max(q => q.Z) - ctx.Elevation(LevelId);
         if (dormers > 0) g.Quantities["Dormers"] = dormers;
         return g;
+    }
+
+    /// <summary>Ridge and hip caps on top of the roofing; the lines in plan; gutters on the eaves and the downspouts from them.</summary>
+    private void Drainage(RegenContext ctx, ElementGeometry g, List<Face> faces, double t)
+    {
+        foreach (var kind in new[] { RoofEdgeKind.Ridge, RoofEdgeKind.Hip, RoofEdgeKind.Valley, RoofEdgeKind.Eave, RoofEdgeKind.Rake })
+            g.Quantities[$"{kind} LF"] = Lines.Where(l => l.Kind == kind).Sum(l => l.Length);
+        // the top of the roofing over a line: the underside raised by the thickness, measured plumb
+        double slope = Math.Sqrt(1 + Math.Pow(Pitch / 12, 2));
+        Vec3 Up(Vec3 q) => q + new Vec3(0, 0, t * slope);
+        foreach (var l in Lines)
+        {
+            if (l.Kind is RoofEdgeKind.Ridge or RoofEdgeKind.Hip && RidgeCaps)
+                RoofLines.Prism(g.For("Ridge Cap"), Up(l.A), Up(l.B), new Vec3(0, 0, 1), 10.0 / 12, 1.5 / 12);
+            // plan: ridges and hips drawn heavier than the plane edges, valleys dashed
+            if (l.Kind is RoofEdgeKind.Ridge or RoofEdgeKind.Hip) g.Plan.Add(new PlanCurve(new[] { l.A.XY, l.B.XY }, false, PlanStyle.Cut));
+            else if (l.Kind == RoofEdgeKind.Valley) g.Plan.Add(new PlanCurve(new[] { l.A.XY, l.B.XY }, false, PlanStyle.Hidden));
+        }
+        PlacedDownspouts = new();
+        if (!Gutters) return;
+        var eaves = Lines.Where(l => l.Kind == RoofEdgeKind.Eave && l.Length > 0.5).ToList();
+        var section = RoofLines.Section(GutterProfile);
+        double gh = section.Max(q => q.Y) / 12, gw = section.Max(q => q.X) / 12;
+        var gm = g.For(GutterMaterial);
+        var centre = Polygon.Centroid(Footprint);
+        double grade = ctx.Project.Levels.Count > 0 ? ctx.Project.Levels.Min(lv => lv.Elevation) : 0;
+        double bottom = grade + DownspoutBottom;
+        double ds = DownspoutSize.StartsWith("3") ? 3 : 2, dd = DownspoutSize.StartsWith("3") ? 4 : 3;
+        foreach (var e in eaves)
+        {
+            var dir = (e.B.XY - e.A.XY).Normalized();
+            var outward = dir.Perp;
+            if ((e.A.XY + outward - centre).Length < (e.A.XY - centre).Length) outward = -outward;
+            // the gutter hangs on the fascia, its top just under the roofing's edge
+            double top = e.A.Z + t * slope - 0.5 / 12;
+            RoofLines.Sweep(gm, section, e.A, e.B, outward, top);
+            g.Plan.Add(new PlanCurve(new[] { e.A.XY + outward * gw, e.B.XY + outward * gw }, false, PlanStyle.Projection));
+        }
+        g.Quantities["Gutter LF"] = eaves.Sum(e => e.Length);
+        // downspouts: as listed, on their nearest eave; else at the ends of each eave and between, no run longer than the spacing
+        var spots = new List<(RoofLine eave, double along, Downspout spec)>();
+        if (Downspouts.Count > 0)
+            foreach (var d in Downspouts)
+            {
+                if (eaves.Count == 0) break;
+                var best = eaves.MinBy(e => SegDistance(e.A.XY, e.B.XY, d.At))!;
+                double along = Math.Clamp((d.At - best.A.XY).Dot((best.B.XY - best.A.XY).Normalized()), 0.5, best.Length - 0.5);
+                spots.Add((best, along, d));
+            }
+        else
+            foreach (var e in eaves)
+            {
+                // inside the wall corners (the eave runs past them by the overhang)
+                double inset = Math.Max(Overhang, 0) + 0.75, run = e.Length - 2 * inset;
+                if (run < 0.5) continue;
+                int n = Math.Max(1, (int)Math.Ceiling(run / Math.Max(5, DownspoutSpacing)) + (run > 20 ? 1 : 0));
+                for (int i = 0; i < n; i++)
+                {
+                    double along = n == 1 ? e.Length - inset : inset + i * run / (n - 1);
+                    var at = e.A.XY + (e.B.XY - e.A.XY).Normalized() * along;
+                    // one downspout at a corner where two eaves meet
+                    if (spots.Any(q => (q.eave.A.XY + (q.eave.B.XY - q.eave.A.XY).Normalized() * q.along).DistanceTo(at) < 2 * inset + 0.5)) continue;
+                    spots.Add((e, along, new Downspout { At = at }));
+                }
+            }
+        var dm = g.For(GutterMaterial);
+        foreach (var (e, along, spec) in spots)
+        {
+            var dir = (e.B.XY - e.A.XY).Normalized();
+            var outward = dir.Perp;
+            if ((e.A.XY + outward - centre).Length < (e.A.XY - centre).Length) outward = -outward;
+            var at = e.A.XY + dir * along;
+            double top = e.A.Z + t * slope - 0.5 / 12 - gh;
+            // from the gutter outlet back to the wall (the overhang), then down the wall
+            var outlet = at + outward * (gw / 2);
+            var wall = at - outward * (Math.Max(Overhang, 0) - (ds / 24 + 1.0 / 12));
+            double kneeZ = top - Math.Max(0.6, Overhang * 0.9);
+            var w = new Vec2(ds / 12, dd / 12);
+            RoofLines.Prism(dm, outlet.At(top), outlet.At(top - 0.25), outward.At(0), w.X, w.Y);
+            RoofLines.Prism(dm, outlet.At(top - 0.25), wall.At(kneeZ), outward.At(0), w.X, w.Y);
+            var foot = wall + outward * 1.0;
+            // a rain barrel or cistern beside it: the downspout turns into its inlet instead of the splash block
+            var tank = ctx.Project.Elements.OfType<Landscape.RainwaterTank>()
+                .Select(tk => (tk, size: Landscape.LowImpact.Size(tk.Size)))
+                .Where(x => x.size != null && x.tk.Location.DistanceTo(wall) < x.size.Diameter / 2 + 3)
+                .OrderBy(x => x.tk.Location.DistanceTo(wall)).FirstOrDefault();
+            double legBottom = bottom + 0.5;
+            if (tank.tk != null)
+                legBottom = Landscape.SiteSurface.GroundAt(ctx.Project, tank.tk.LevelId, tank.tk.Location) + (tank.size!.Kind == Landscape.StorageKind.Cistern ? 0.5 : tank.tk.StandHeight) + tank.size.Height + 0.08 + 0.9;
+            RoofLines.Prism(dm, wall.At(kneeZ), wall.At(legBottom), outward.At(0), w.X, w.Y);
+            if (tank.tk != null)
+            {
+                double ground = Landscape.SiteSurface.GroundAt(ctx.Project, tank.tk.LevelId, tank.tk.Location);
+                double tankTop = ground + (tank.size!.Kind == Landscape.StorageKind.Cistern ? 0.5 : tank.tk.StandHeight) + tank.size.Height + 0.08;
+                var inlet = tank.tk.Location;
+                g.Quantities["Downspouts to storage"] = g.Quantities.GetValueOrDefault("Downspouts to storage") + 1;
+                // the leg down the wall stops above the tank and elbows over to its inlet
+                PlacedDownspouts.Add((outlet.At(top), inlet.At(tankTop), new Downspout { At = at, To = tank.size.Kind == Landscape.StorageKind.Cistern ? Discharge.Cistern : Discharge.RainBarrel, TargetId = tank.tk.Id }));
+                RoofLines.Prism(dm, wall.At(tankTop + 0.9), inlet.At(tankTop + 0.4), outward.At(0), w.X, w.Y);
+                RoofLines.Prism(dm, inlet.At(tankTop + 0.4), inlet.At(tankTop), outward.At(0), w.X, w.Y);
+                g.Plan.Add(new PlanCurve(Box2(wall, ds / 24, dd / 24), true, PlanStyle.Projection));
+                continue;
+            }
+            RoofLines.Prism(dm, wall.At(bottom + 0.5), foot.At(bottom + 0.15), outward.At(0), w.X, w.Y);
+            if (spec.To == Discharge.SplashBlock)
+                g.For("Splash Block - Concrete").AddBox(new Vec3(foot.X - 0.6, foot.Y - 0.6, bottom), new Vec3(foot.X + 0.6, foot.Y + 0.6, bottom + 0.1));
+            g.Plan.Add(new PlanCurve(Box2(wall, ds / 24, dd / 24), true, PlanStyle.Projection));
+            PlacedDownspouts.Add((outlet.At(top), wall.At(bottom), spec));
+        }
+        g.Quantities["Downspouts"] = spots.Count;
+        g.Quantities["Downspout LF"] = PlacedDownspouts.Sum(p => p.top.Z - p.bottom.Z + Math.Max(Overhang, 0));
+
+        static double SegDistance(Vec2 a, Vec2 b, Vec2 p)
+        {
+            var ab = b - a; double tt = Math.Clamp((p - a).Dot(ab) / Math.Max(ab.Dot(ab), 1e-12), 0, 1);
+            return (a + ab * tt - p).Length;
+        }
+        static List<Vec2> Box2(Vec2 c, double hx, double hy) => new() { c + new Vec2(-hx, -hy), c + new Vec2(hx, -hy), c + new Vec2(hx, hy), c + new Vec2(-hx, hy) };
     }
 
     /// <summary>The direct construction on a rectangle (the shapes as they always were).</summary>

@@ -18,6 +18,7 @@ public readonly record struct Vec3(double X, double Y, double Z)
     public double Dot(Vec3 b) => X * b.X + Y * b.Y + Z * b.Z;
     public Vec3 Cross(Vec3 b) => new(Y * b.Z - Z * b.Y, Z * b.X - X * b.Z, X * b.Y - Y * b.X);
     [System.Text.Json.Serialization.JsonIgnore] public double Length => Math.Sqrt(X * X + Y * Y + Z * Z);
+    public double DistanceTo(Vec3 b) => (this - b).Length;
     public Vec3 Normalized() { double l = Length; return l < 1e-12 ? Zero : this / l; }
     [System.Text.Json.Serialization.JsonIgnore] public Vec2 XY => new(X, Y);
 

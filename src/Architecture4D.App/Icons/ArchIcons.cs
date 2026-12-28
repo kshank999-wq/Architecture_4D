@@ -307,6 +307,27 @@ public partial class VxIcon
                 P("M14.5,14.5 L21,21", null, Ink, 2.2);
                 AddDot(new Point(10, 10), F("#FF4FC3F7"), 2.2);
                 return true;
+            case "ArchGutter":
+                P("M3,8 L15,3 L21,8", null, Ink, 1.4);
+                P("M4,9 L4,12 Q4,14 6,14 L18,14 Q20,14 20,12 L20,9", null, Accent, 1.6);
+                P("M17,14 L17,21", null, Accent, 2.2);
+                return true;
+            case "ArchRainBarrel":
+                P("M7,6 L17,6 L17,19 L7,19 Z", PaperFil, Ink, 1.4);
+                P("M7,10 L17,10 M7,15 L17,15", null, EdgeDeep, 0.7);
+                P("M12,2 L12,6", null, Accent, 2.0);
+                P("M17,17 L20,17", null, Ink, 1.2);
+                return true;
+            case "ArchCistern":
+                P("M4,8 Q12,3 20,8 L20,20 L4,20 Z", PaperFil, Ink, 1.4);
+                P("M4,14 L20,14", null, Accent, 1.2);
+                P("M12,1 L12,6", null, Accent, 2.0);
+                return true;
+            case "ArchRainGarden":
+                P("M2,10 L6,14 L18,14 L22,10", null, Ink, 1.4);
+                P("M6,13 L18,13", null, Accent, 1.4);
+                P("M9,13 L8,8 M12,13 L12,7 M15,13 L16,8", null, F("#FF6DBE6A"), 1.4);
+                return true;
             case "ArchDetails":
                 P("M3,3 L21,3 L21,21 L3,21 Z", PaperFil, EdgeDeep, 1.0);
                 P("M6,6 L10,6 L10,18 L6,18 Z", null, Ink, 1.2);
