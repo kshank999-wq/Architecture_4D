@@ -307,6 +307,34 @@ public partial class VxIcon
                 P("M14.5,14.5 L21,21", null, Ink, 2.2);
                 AddDot(new Point(10, 10), F("#FF4FC3F7"), 2.2);
                 return true;
+            case "ArchSheetDesigner":
+                P("M3,4 L21,4 L21,20 L3,20 Z", PaperFil, EdgeDeep, 1.0);
+                P("M16,4 L16,20 M16,9 L21,9 M16,13 L21,13 M16,17 L21,17", null, Ink, 0.9);
+                P("M5,17 L12,10 L14,12 L7,19 L5,19 Z", Accent, null, 0);
+                return true;
+            case "ArchSheetTemplate":
+                P("M3,4 L21,4 L21,20 L3,20 Z", PaperFil, EdgeDeep, 1.4);
+                P("M16,4 L16,20 M16,8 L21,8 M16,12 L21,12 M16,16 L21,16", null, Ink, 1.0);
+                return true;
+            case "ArchSheetFields":
+                P("M4,4 L20,4 L20,20 L4,20 Z", PaperFil, EdgeDeep, 1.0);
+                P("M4,9 L20,9 M4,14 L20,14", null, EdgeDeep, 0.8);
+                P("M6,7 L12,7 M6,12 L15,12 M6,17 L10,17", null, Accent, 1.4);
+                return true;
+            case "ArchRevisions":
+                P("M12,3 L21,19 L3,19 Z", null, Ink, 1.4);
+                P("M12,9 L12,14", null, Accent, 1.8);
+                AddDot(new Point(12, 16.5), Accent, 1);
+                return true;
+            case "ArchScaleBar":
+                P("M3,10 L7.5,10 L7.5,14 L3,14 Z M12,10 L16.5,10 L16.5,14 L12,14 Z", Ink, Ink, 0.8);
+                P("M7.5,10 L12,10 L12,14 L7.5,14 Z M16.5,10 L21,10 L21,14 L16.5,14 Z", PaperFil, Ink, 0.8);
+                return true;
+            case "ArchPlot":
+                P("M6,3 L18,3 L18,9 L6,9 Z", PaperFil, EdgeDeep, 1.0);
+                P("M3,9 L21,9 L21,17 L3,17 Z", F("#FF8A9096"), EdgeDeep, 1.0);
+                P("M6,14 L18,14 L18,21 L6,21 Z", PaperFil, EdgeDeep, 1.0);
+                return true;
             case "ArchHelp":
                 AddDot(new Point(12, 12), AccentSoft, 9.5);
                 P("M12,3 A9,9 0 1 1 11.99,3 Z", null, Accent, 1.4);

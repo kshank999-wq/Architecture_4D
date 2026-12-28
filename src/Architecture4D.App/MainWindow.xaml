@@ -866,6 +866,46 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Title Block" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SHEETDESIGNER" ToolTip="Sheet Designer: draw a title block template - border, zones, lines, boxes, text, fields, viewport frames, revision block, north arrow, scale bar. The same designer and files as Civil Survey 4D." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSheetDesigner" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Sheet Designer" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SHEETTEMPLATE" ToolTip="The title block template this sheet is drawn with (Civil Survey 4D's and Architecture 4D's, and your own)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSheetTemplate" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Template" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SHEETFIELDS" ToolTip="What the title block reads: the project's values and this sheet's own" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchSheetFields" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Fields" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="REVISIONS" ToolTip="The revision record the sheets' revision blocks show" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchRevisions" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Revisions" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="SCALEBAR" ToolTip="A scale bar on this sheet, reading the first view's scale; again removes it" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchScaleBar" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Scale Bar" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PLOTSHEET" ToolTip="Plot this sheet to PDF, PNG or JPG (BATCHPLOT: every sheet)" Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchPlot" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Plot" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="Views" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="ELEVATIONS" ToolTip="A sheet of the four exterior elevations, hidden lines removed (PLACEELEVATION north|south|east|west puts one on the open sheet)" Click="Ribbon_Click">

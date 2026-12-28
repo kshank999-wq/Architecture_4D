@@ -186,6 +186,7 @@ public partial class MainWindow : Window
     {
         ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
         ["DI"] = "DIM", ["DLI"] = "DIM", ["DAL"] = "DIMALIGNED", ["TX"] = "TEXT", ["LE"] = "LEADER", ["TG"] = "TAG",
+        ["TITLEBLOCK"] = "SHEETTEMPLATE", ["PROJECTDATA"] = "SHEETFIELDS", ["PUBLISH"] = "BATCHPLOT", ["PLOTALL"] = "BATCHPLOT",
         ["PROJECTCENTER"] = "SETCENTER", ["PROJECTCENTRE"] = "SETCENTER", ["SITECENTER"] = "SETCENTER",
         ["PROJECTCOORDINATES"] = "COORDINATES", ["WORKINGPOINT"] = "COORDINATES", ["PROJECTLOCATION"] = "COORDINATES",
         ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["WB"] = "WALLBUILDER", ["A"] = "SELECT", ["LA"] = "LASSO", ["SA"] = "SELECTALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
@@ -200,7 +201,8 @@ public partial class MainWindow : Window
         "TREE", "SHRUB", "GROUNDCOVER", "PLANT", "BOULDER", "PLANTROW", "MASSPLANT", "LAWN", "BED", "PAVING", "GRAVEL", "PATH", "PLANTSCHEDULE",
         "TERRAIN", "TERRAINIMPORT", "PAD", "SPOT", "SLOPEARROW", "EARTHWORK", "SPRAY", "ROTOR", "BUBBLER", "HEADLAYOUT", "TREEBUBBLERS",
         "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE",
-        "COORDINATES", "SETCENTER", "ZOOMCENTER", "WPSECTION", "NORTHARROW", "CAPTURE",
+        "COORDINATES", "SETCENTER", "ZOOMCENTER", "WPSECTION",
+        "SHEETDESIGNER", "SHEETTEMPLATE", "SHEETFIELDS", "REVISIONS", "SHEETNUMBER", "SCALEBAR", "SAVETEMPLATE", "EXPORTSTANDARDS", "IMPORTSTANDARDS", "PLOTSHEET", "BATCHPLOT", "NORTHARROW", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -343,6 +345,8 @@ public partial class MainWindow : Window
                 case "BUBBLER": case "HEADLAYOUT": case "TREEBUBBLERS": case "LATERAL": case "MAINLINE": case "DRIPLINE": case "VALVE":
                 case "CONTROLLER": case "BACKFLOW": case "SIZEPIPES": case "IRRIGATIONSCHEDULE": RunGrading(cmd); break;
                 case "COORDINATES": case "SETCENTER": case "ZOOMCENTER": case "WPSECTION": RunCoordinates(cmd, args); break;
+                case "SHEETDESIGNER": case "SHEETTEMPLATE": case "SHEETFIELDS": case "REVISIONS": case "SHEETNUMBER": case "SCALEBAR":
+                case "SAVETEMPLATE": case "EXPORTSTANDARDS": case "IMPORTSTANDARDS": case "PLOTSHEET": case "BATCHPLOT": RunSheetSystem(cmd, args); break;
                 case "NORTHARROW": NorthArrow(args); break;
                 case "WINDOWCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Window); break;
                 case "CAPTURE":
@@ -1291,7 +1295,18 @@ public partial class MainWindow : Window
                 return true;
             });
             TextEditor("Title", sh.Title, v => { SetSheet("set sheet title", s => s.Title = v); return true; });
-            Editor("Size", Combo(SheetSize.Standard.Select(z => z.Name), sh.Size, v => SetSheet("set sheet size", s => s.Size = v)));
+            Editor("Size", Combo(SheetSize.Standard.Select(z => z.Name), SheetSize.Find(sh.Size).Name, v => SetSheet("set sheet size", s => s.Size = v)));
+            Core.Sheets.Shared.SheetStore.Use(_doc.Project);
+            var templates = AllTemplates();
+            Editor("Template", Combo(templates.Select(t => t.Id), sh.TemplateId, v => SetSheet("set title block template", s => { s.TemplateId = v; s.Size = Core.Sheets.Shared.SheetTemplates.For(v).Size.Name; })));
+            var tools = new WrapPanel();
+            foreach (var (label, cmd) in new[] { ("Sheet Designer…", "SHEETDESIGNER"), ("Fields…", "SHEETFIELDS"), ("Revisions…", "REVISIONS") })
+            {
+                var b = new Button { Content = label, FontSize = 11, Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 0, 4, 2) };
+                b.Click += (_, _) => Run(cmd, Array.Empty<string>());
+                tools.Children.Add(b);
+            }
+            Editor("Title block", tools);
             TextEditor("Drawn by", sh.DrawnBy, v => { SetSheet("set drawn by", s => s.DrawnBy = v); return true; });
             TextEditor("Checked by", sh.CheckedBy, v => { SetSheet("set checked by", s => s.CheckedBy = v); return true; });
             TextEditor("Date", sh.Date, v => { SetSheet("set sheet date", s => s.Date = v); return true; });

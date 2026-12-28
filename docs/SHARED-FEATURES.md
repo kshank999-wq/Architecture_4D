@@ -28,17 +28,18 @@ The Civil Survey 4D sheet system is the fuller one, so it is the shared standard
 
 | What | The shared rule | Status |
 |---|---|---|
-| Template files | `.cs4dsheet` standards bundle (Civil's `Standards` format: templates, fields, sheet sets). Both programs read and write the same files, from a shared office folder. | **A4D** |
+| Template files | Civil's `Standards` bundle: one template per `.cs4dsheet` in the library folder, a project's templates, fields and sheet sets as `.cs4dstd`. Both programs read and write the same files. Library folder: `Documents\Civil Survey 4D\Library\Sheets` (Architecture 4D uses it when it exists, else `Documents\Architecture 4D\Library\Sheets`). | Done (A4D 1.0.10) |
 | Numbers in template files | A design's `Border`, `Zones.Shade`, a shape's `Kind`, `Weight`, `Fill` and `Justify` are written as numbers (Civil's enum order). Neither program may reorder or insert into those enums; new values go at the end. Template `Category` is written as a word. | Done |
-| Sheet designer | `SHEETDESIGNER`: border, zones, lines, boxes, text, smart fields, viewport frames, revision block, north arrow, scale bar, logo region; snap, zoom, pan. | **A4D** |
-| Smart fields | Civil's keys (`PROJECT`, `CLIENT`, `SHEET_TITLE`, `SHEET_NO`, `SHEET_OF`, `DRAWN_BY`, `CHECKED_BY`, `ISSUE_DATE`, `REVISION`, `SCALE`, `FIRM`, …), project- and sheet-scoped values. | **A4D** |
-| Sheet sizes | One list, same names: ANSI A–E, ARCH B–E, ISO A1 and A3. Old names keep reading. | **A4D** and **C4D** |
+| Built-in templates | Civil's C-PLAN, C-DETAIL, S-BOUNDARY, C-TITLE and Architecture's A-PLAN, A-ELEV, A-SECT, A-SCHED, A-TITLE (ARCH D, same title block, heavy-and-thin border), shipped by both. Category `Architecture` is written as a word. | A4D done; **C4D**: add the five A- templates and the `Architecture` category at the end of its enum |
+| Sheet designer | `SHEETDESIGNER`: border, zones, lines, boxes, text, smart fields, viewport frames, revision block, north arrow, scale bar, logo region; snap, zoom, pan. Architecture 4D runs Civil's designer code. | Done (A4D 1.0.10) |
+| Smart fields | Civil's keys (`PROJECT`, `CLIENT`, `SHEET_TITLE`, `SHEET_NO`, `SHEET_OF`, `DRAWN_BY`, `CHECKED_BY`, `ISSUE_DATE`, `REVISION`, `SCALE`, `FIRM`, …), project- and sheet-scoped values (`SHEETFIELDS`, alias `PROJECTDATA`). | Done (A4D 1.0.10) |
+| Sheet sizes | One list, same names: ANSI A–E (`ANSI D (22 x 34)`), ARCH B–E (`ARCH D (24 x 36)`, `ARCH B (12 x 18)`), ISO A1 and A3 (`ISO A1 (594 x 841 mm)`). Old names keep reading. | A4D done; **C4D**: add ARCH B and the ISO sizes |
 | Scales | One list: engineering (1"=1' … 500'), architectural (3"=1'-0" … 1/16"=1'-0"), metric (1:1 … 1:200). | **A4D** (engineering list beyond the site scales, metric) |
-| Scale bar, revision block | On sheets and in templates. | **A4D** |
-| Numbering and sets | `SHEETNUMBER <prefix> [start]`; sheet sets from templates. | **A4D** |
+| Scale bar, revision block | On sheets and in templates; the bar divided by Civil's `ScaleBarSetup`; `SCALEBAR`, `REVISIONS`. | Done (A4D 1.0.10) |
+| Numbering and sets | `SHEETNUMBER <prefix> [start]`; sheet sets from templates. | A4D: numbering done, sets read and written but no `SHEETSET` from a preset yet |
 | North arrow | Six styles, company name in the middle, turned to true north. | Done |
 | Office preferences | North arrow style and company name in one shared file both read (`%APPDATA%\VC Entertainment\office.json`), each program's own setting as the fallback. | **A4D** and **C4D** |
-| Plotting | `PLOTSHEET` / `BATCHPLOT` to PDF, PNG or JPG. | **A4D** (PNG, JPG) |
+| Plotting | `PLOTSHEET` / `BATCHPLOT` (aliases `PUBLISH`, `PLOTALL`) to PDF, PNG or JPG. | Done (A4D 1.0.10) |
 
 ## 3. Everything else both programs have
 

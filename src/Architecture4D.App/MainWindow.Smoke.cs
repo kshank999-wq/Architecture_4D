@@ -337,6 +337,32 @@ public partial class MainWindow
             if (Core.Preferences.OfficePreferences.Current.Style != Core.Sheets.NorthArrowStyle.CompassRose) throw new InvalidOperationException("the style was not taken");
             OpenSheet(_doc.Project.Sheets.First(s => s.Number == "A-101").Id);
         });
+        // Civil Survey 4D's sheet system: designer, fields, revisions, template, scale bar, plotting
+        await Dialog("sheet designer (A-PLAN)", () => { Core.Sheets.Shared.SheetStore.Use(_doc.Project); return new SheetDesignerWindow(Core.Sheets.Shared.SheetTemplates.For("A-PLAN")); });
+        await Dialog("sheet fields", () => { Core.Sheets.Shared.SheetStore.Use(_doc.Project); return new ProjectDataDialog(CurrentSheet); });
+        await Step("Title block: Civil's template and back, fields, a revision, a scale bar, a plotted picture", () =>
+        {
+            var sh = CurrentSheet ?? throw new InvalidOperationException("no sheet open");
+            Run("SHEETTEMPLATE", new[] { "C-PLAN" });
+            if (CurrentSheet!.TemplateId != "C-PLAN" || CurrentSheet.Size != "ANSI D (22 x 34)") throw new InvalidOperationException($"template {CurrentSheet.TemplateId} on {CurrentSheet.Size}");
+            Run("SHEETTEMPLATE", new[] { "A-PLAN" });
+            EditSheetData("smoke fields", () =>
+            {
+                Core.Sheets.Shared.ProjectData.Set("CLIENT", "Smoke Client");
+                Core.Sheets.Shared.Revisions.All.Add(new Core.Sheets.Shared.RevisionRecord { Id = "1", Date = "2026-12-28", Description = "Issued for review", By = "A4D" });
+                return true;
+            });
+            Run("SCALEBAR", none);
+            if (CurrentSheet!.ScaleBar == null) throw new InvalidOperationException("no scale bar");
+            var drawing = Core.Sheets.SheetRenderer.Render(_doc, CurrentSheet);
+            if (!drawing.Texts.Any(t => t.Text == "Smoke Client") || !drawing.Texts.Any(t => t.Text == "Issued for review")) throw new InvalidOperationException("the title block does not read the fields or the revision");
+            string png = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "a4d-smoke-plot.png");
+            SavePicture(drawing, png, 60);
+            if (new System.IO.FileInfo(png).Length < 2000) throw new InvalidOperationException("the plotted picture is empty");
+            Ribbon.SelectedItem = Ribbon.Items.OfType<TabItem>().First(t => (t.Header as string) == "_View");
+            RefreshAll();
+        });
+        await Dialog("revisions", () => { Core.Sheets.Shared.SheetStore.Use(_doc.Project); return new RevisionsWindow(this, _doc.Project.Sheets.Select(x => x.Number).ToList()); });
         // The North Arrow window itself, with its preview: the compass rose, then the modern band, each with the name.
         await Dialog("north arrow window - compass rose with the company name", () => new Views.NorthArrowWindow(this));
         Run("NORTHARROW", new[] { "Modern", "Acme", "Engineering" });
