@@ -12,7 +12,8 @@ public enum Category
 }
 
 /// <summary>A line or curve drawn in plan views, already in model coordinates.</summary>
-public sealed record PlanCurve(IReadOnlyList<Vec2> Points, bool Closed, PlanStyle Style);
+/// <summary>A plan line; <see cref="Layer"/> puts it on a layer other than its element's (ceiling joists, the structure above).</summary>
+public sealed record PlanCurve(IReadOnlyList<Vec2> Points, bool Closed, PlanStyle Style, string? Layer = null);
 
 public enum PlanStyle { Cut, Projection, Hidden, Swing, Symbol }
 
@@ -29,6 +30,10 @@ public sealed class ElementGeometry
     /// <summary>Solids by material name.</summary>
     public Dictionary<string, Mesh> Meshes { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<PlanCurve> Plan { get; } = new();
+    /// <summary>What the plan of the level below draws of this element as the structure over it (floor joists, beams).</summary>
+    public List<PlanCurve> Above { get; } = new();
+    /// <summary>What the plan of the level above draws of this element (a stair seen from its top floor, going down).</summary>
+    public List<PlanCurve> FromAbove { get; } = new();
     public List<LightEmitter> Lights { get; } = new();
     /// <summary>Named quantities in model units (ft, SF, CF, count), traceable to this element (QTO-01).</summary>
     public Dictionary<string, double> Quantities { get; } = new(StringComparer.OrdinalIgnoreCase);

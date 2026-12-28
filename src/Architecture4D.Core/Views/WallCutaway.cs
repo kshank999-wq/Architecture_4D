@@ -36,14 +36,16 @@ public static class WallCutaway
             double t = Math.Max(l.Thickness, MinThickness);
             double y0 = y, y1 = y + t;
             y = y1;
-            if (hidden?.Contains(i) == true) continue;
             // the exterior layer is cut back the most, so each layer inside it shows in a strip
             double x0 = (n - 1 - i) * Step, x1 = length;
+            bool off = hidden?.Contains(i) == true;
+            // the frame is its own choice: shown with the stud layer hidden it stands alone, without the cavity fill
             if (i == stud && framed && showFrame)
             {
-                Frame(parts, asm, colors, l, i, x0, x1, y0, y1, height);
+                Frame(parts, asm, colors, l, i, x0, x1, y0, y1, height, cavityFill: !off);
                 continue;
             }
+            if (off) continue;
             var m = new MeshBuilder();
             m.AddExtrusion(Rect(x0, x1, y0, y1), 0, height);
             parts.Add(new CutawayPart(m.Mesh, colors.For(l), i, l.DisplayName));
@@ -52,7 +54,7 @@ public static class WallCutaway
     }
 
     private static void Frame(List<CutawayPart> parts, AssemblyType asm, LayerColors colors, AssemblyLayer cavity, int index,
-                              double x0, double x1, double y0, double y1, double height)
+                              double x0, double x1, double y0, double y1, double height, bool cavityFill = true)
     {
         var spec = asm.Framing;
         bool steel = spec?.IsSteel == true;
@@ -71,7 +73,7 @@ public static class WallCutaway
         foreach (var s in studs) frame.AddExtrusion(Rect(s, s + w, y0, y1), pz, height - tops * pz);
         parts.Add(new CutawayPart(sill.Mesh, sillColor, -1, spec?.Base == BaseConnection.SlabOnGrade && !steel ? "PT sill plate" : steel ? "Bottom track" : "Bottom plate"));
         parts.Add(new CutawayPart(frame.Mesh, frameColor, -1, steel ? "Steel studs and track" : "Studs and top plates"));
-        if (!cavity.Material.StartsWith("Insulation", StringComparison.OrdinalIgnoreCase)) return;
+        if (!cavityFill || !cavity.Material.StartsWith("Insulation", StringComparison.OrdinalIgnoreCase)) return;
         var fill = new MeshBuilder();
         var edges = studs.OrderBy(s => s).ToList();
         for (int k = 0; k + 1 < edges.Count; k++)

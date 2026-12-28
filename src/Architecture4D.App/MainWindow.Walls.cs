@@ -110,7 +110,7 @@ public partial class MainWindow
         Heading($"Wall · {WallSection.Inches(asm.Thickness * 12)} thick");
         var colors = LayerColors.Current;
         var cutaway = new MiniModelView { Height = 240, ToolTip = "The wall's layers, stepped back so each shows. Drag to turn it; double-click to open the Wall Builder." };
-        cutaway.Show(WallCutaway.Build(asm, colors, w.HiddenLayers, showFrame: true).Select(x => (x.Mesh, x.Color)));
+        cutaway.Show(WallCutaway.Build(asm, colors, w.HiddenLayers, showFrame: w.ShowFraming).Select(x => (x.Mesh, x.Color)));
         cutaway.Opened += () => OpenWallBuilder(asm);
         PropertiesPanel.Children.Add(cutaway);
         var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };

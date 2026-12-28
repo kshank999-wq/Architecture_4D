@@ -234,10 +234,9 @@ public static class SheetRenderer
         var mid = (ext.min + ext.max) / 2;
         Vec2 S(Vec2 m) => vp.Center + (m - mid) / vp.FeetPerInch;
 
-        foreach (var (e, g) in doc.All())
+        foreach (var line in DrawingLayers.PlanLines(doc, level.Id))
         {
-            if (e.LevelId != level.Id) continue;
-            foreach (var c in g.Plan)
+            var c = line.Curve;
             {
                 var (w, dash) = c.Style switch
                 {
@@ -249,6 +248,10 @@ public static class SheetRenderer
                 };
                 d.Lines.Add(new SheetLine(c.Points.Select(S).ToList(), c.Closed, w, dash));
             }
+        }
+        foreach (var (e, g) in doc.All())
+        {
+            if (e.LevelId != level.Id || !doc.Project.LayerShown(DrawingLayers.Of(e))) continue;
             if (e is Room room && room.Boundary.Count >= 3)
             {
                 var at = S(Polygon.Centroid(room.Boundary));
@@ -278,7 +281,7 @@ public static class SheetRenderer
         foreach (var t in marks.Texts)
             d.Texts.Add(new SheetText(S(t.At), t.Text, t.Size, t.Align, t.Bold, Angle: t.Angle));
 
-        foreach (var gl in p.Grids)
+        foreach (var gl in p.Grids.Where(_ => p.LayerShown(DrawingLayers.Grids)))
         {
             Vec2 a = S(gl.Start), b = S(gl.End);
             var dir = (b - a).Normalized();

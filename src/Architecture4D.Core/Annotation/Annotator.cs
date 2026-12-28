@@ -333,7 +333,9 @@ public static class Annotator
         foreach (var n in p.Annotations.Notes.Where(n => n.LevelId == levelId)) DrawNote(n, feetPerInch, g);
         foreach (var t in p.Annotations.Tags.Where(t => t.LevelId == levelId)) DrawTag(p, t, feetPerInch, g);
         Landscape.SiteLabels.Draw(p, levelId, feetPerInch, g);
-        return g;
+        FramingLabels.Draw(p, levelId, feetPerInch, g);
+        StairLabels.Draw(p, levelId, feetPerInch, g);
+        return DrawingLayers.Filter(p, g);
     }
 
     /// <summary>One dimension drawn on its own, for the preview while it is being placed.</summary>

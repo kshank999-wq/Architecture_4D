@@ -1898,6 +1898,16 @@ Section("Selecting by box and lasso; layer colours; the wall cutaway");
     var hiddenCut = Architecture4D.Core.Views.WallCutaway.Build(stuccoAsm, new LayerColors(), new[] { 0, 1 });
     Check("hidden layers are left out", !hiddenCut.Any(c => c.Layer is 0 or 1));
     Check("in each kind's colour", cut.First(c => c.Layer == 0).Color == new LayerColors().Colors[LayerKind.Stucco]);
+    var everyLayer = Enumerable.Range(0, stuccoAsm.Layers.Count).ToList();
+    var frameOnly = Architecture4D.Core.Views.WallCutaway.Build(stuccoAsm, new LayerColors(), everyLayer, showFrame: true);
+    Check("every layer unticked and the frame ticked: the frame stands alone, no cavity fill", frameOnly.Count > 0 && frameOnly.All(c => c.Layer == -1));
+    Check("  and with the frame unticked it is not drawn", !Architecture4D.Core.Views.WallCutaway.Build(stuccoAsm, new LayerColors(), null, showFrame: false).Any(c => c.Layer == -1));
+    var fp = SampleProject.House();
+    var fw = fp.Elements.OfType<Wall>().First(w => fp.Assembly(w.Assembly) is { } wa && Architecture4D.Core.Framing.WallFraming.StudDepth(wa) != null);
+    fw.HiddenLayers = Enumerable.Range(0, fp.Assembly(fw.Assembly)!.Layers.Count).ToList();
+    fw.ShowFraming = true;
+    var fg = new Document(fp).Geometry(fw);
+    Check("the same in 3D: studs, plates and headers with every layer hidden", fg.Meshes.Keys.Any(k => k.StartsWith("Wood")) && fg.Meshes.Values.Sum(m => m.Positions.Count) > 0);
 }
 
 Section("Storefront: mullion grid, doors that re-divide the bays, set into a wall");
@@ -2304,6 +2314,60 @@ Section("Shared sheet system: Civil Survey 4D's templates, fields, revisions and
     Check("the project keeps a template it was given", Architecture4D.Core.Sheets.Shared.SheetTemplates.Project.Any(t => t.Id == "OFFICE-D") && Architecture4D.Core.Sheets.Shared.SmartFields.Find("PERMIT_NO")?.Label == "Permit number");
     var up = Architecture4D.Core.Sheets.SheetRenderer.Up(new Architecture4D.Core.Sheets.Shared.Point(33, 21), Architecture4D.Core.Sheets.SheetSize.Find("ANSI D (22 x 34)"), Architecture4D.Core.Sheets.SheetSize.Find("ARCH D (24 x 36)"));
     Check("a template for one size lays out on another against the same edges", Math.Abs(up.X - 35) < 1e-9 && Math.Abs(up.Y - 1) < 1e-9);
+}
+
+Section("Ceilings and floors: heights from their level, joists, the structure above; stairs drawn to drafting standards; layers");
+{
+    Check("joist sizes: nominal and engineered depths", Architecture4D.Core.Framing.Joists.Depth("2x6") == 5.5 && Architecture4D.Core.Framing.Joists.Depth("2x12") == 11.25 && Math.Abs(Architecture4D.Core.Framing.Joists.Depth("TJI 11-7/8")!.Value - 11.875) < 1e-9 && Architecture4D.Core.Framing.Joists.Depth("purple") == null);
+    var cbox = new List<Vec2> { new(0, 0), new(20, 0), new(20, 12), new(0, 12) };
+    var clay = Architecture4D.Core.Framing.Joists.Lay(cbox, null, 16, 90);
+    var cjs = clay.Where(m => !m.Rim).ToList();
+    Check("joists run the way asked, 16\" apart, wall to wall", cjs.Count == 14 && cjs.All(m => Math.Abs(m.A.X - m.B.X) < 1e-9 && Math.Abs(Math.Abs(m.A.Y - m.B.Y) - 12) < 1e-9) && Math.Abs(Math.Abs(cjs[1].A.X - cjs[0].A.X) - 16.0 / 12) < 1e-9, cjs.Count.ToString());
+    Check("  the short way by themselves", Architecture4D.Core.Framing.Joists.AutoDirection(cbox) == 90);
+
+    var cfp = SampleProject.House();
+    var cl1 = cfp.Levels.OrderBy(l => l.Elevation).First();
+    var cceil = new Ceiling { LevelId = cl1.Id, Boundary = new() { new(0, 0), new(24, 0), new(24, 28), new(0, 28) }, Height = 8.5, JoistSize = "2x6" };
+    cfp.Elements.Add(cceil);
+    var cfd = new Document(cfp);
+    var cg = cfd.Geometry(cceil);
+    Near("a ceiling's height is above its own floor", cg.Quantities["Height"], 8.5, 1e-9);
+    Check("  with its joists: counted, their lumber, cut list, and drawn on A-CLNG-FRAM", cg.Quantities["Joists"] > 15 && cg.Quantities["Joist board feet"] > 0 && cg.CutList.Any(c => c.Part == "Ceiling joist") && cg.Plan.Count(c => c.Layer == DrawingLayers.CeilingFraming) > 15);
+    cceil.HangFromFloorAbove = true;
+    cfd = new Document(cfp);
+    var cfa = cfp.Elements.OfType<Floor>().First(f => f.LevelId != cl1.Id && f.Name == "Floor");
+    double cunder = cfp.LevelElevation(cfa.LevelId) - cfp.Assembly(cfa.Assembly)!.Thickness;
+    Near("hung from the floor above, it sits on the underside of that floor's structure", cfd.Geometry(cceil).Bounds().Max.Z, cunder, 1e-6);
+    Check("the floor above gets its joists from its assembly: 2x12", cfa.Joists(cfp) == "2x12" && cfd.Geometry(cfa).Above.Count > 10);
+    cfa.ShowFraming = true;
+    var cfg2 = new Document(cfp).Geometry(cfa);
+    Check("  shown in 3D as joists in place of the solid layer", cfg2.Meshes.ContainsKey("Wood Stud") && cfg2.Quantities["Joists"] > 10);
+
+    Check("ceiling joists and the structure above start off", !cfp.LayerShown(DrawingLayers.CeilingFraming) && !cfp.LayerShown(DrawingLayers.StructureAbove));
+    int cbefore = DrawingLayers.PlanLines(cfd, cl1.Id).Count();
+    cfp.LayersOff.Clear();
+    cfd = new Document(cfp);
+    var cfl = DrawingLayers.PlanLines(cfd, cl1.Id).ToList();
+    Check("turned on, the plan shows the floor joists and beams above, dashed", cfl.Count(l => l.Above && l.Element is Floor) > 10 && cfl.Any(l => l.Above && l.Element is Beam) && cfl.Where(l => l.Above).All(l => l.Curve.Style == PlanStyle.Hidden || l.Curve.Style == PlanStyle.Symbol) && cfl.Count > cbefore);
+    var cfn = Architecture4D.Core.Annotation.Annotator.Draw(cfp, cl1.Id, 48);
+    Check("  with the framing plan's notes", cfn.Texts.Any(t => t.Text == "2X6 CLG. JOISTS @ 16\" O.C.") && cfn.Texts.Any(t => t.Text == "2X12 FLOOR JOISTS ABOVE @ 16\" O.C.") && cfn.Texts.Any(t => t.Text.EndsWith("BEAM ABOVE")));
+    cfp.LayersOff.Add("A-WALL"); cfp.LayersOff.Add(DrawingLayers.Notes);
+    cfd = new Document(cfp);
+    Check("a layer turned off leaves the plan", !DrawingLayers.PlanLines(cfd, cl1.Id).Any(l => l.Element is Wall) && !Architecture4D.Core.Annotation.Annotator.Draw(cfp, cl1.Id, 48).Texts.Any(t => t.Owner == Guid.Empty));
+    Check("  and is saved", Project.FromJson(cfp.ToJson()).LayersOff.Contains("A-WALL"));
+    cfp.LayersOff.Clear();
+
+    // stairs: the drafting conventions
+    var cst = cfp.Elements.OfType<Stair>().First();
+    var stg = new Document(cfp).Geometry(cst);
+    var (crs, crh, crun) = cst.Layout(cfp);
+    double cxcut = StairPlan.CutAt(crs, crh, cst.Tread, crun);
+    Check("the cut falls at the riser that passes 4'", Math.Abs(Math.Ceiling(4 / crh) - (cxcut / cst.Tread + 0.5)) < 1e-9);
+    Check("on its own floor: a break line, treads beyond it dashed, a walk line with its dot", stg.Plan.Any(c => c.Points.Count == 6) && stg.Plan.Count(c => c.Style == PlanStyle.Hidden) >= 3 && stg.Plan.Any(c => c.Style == PlanStyle.Symbol && c.Closed));
+    var cupper = cfp.Levels.OrderBy(l => l.Elevation).Skip(1).First();
+    var cup = DrawingLayers.PlanLines(new Document(cfp), cupper.Id).Where(l => l.Element == cst).ToList();
+    Check("on the floor above: the whole flight, solid, pointing down", cup.Count >= crs - 1 && cup.All(l => l.Curve.Style != PlanStyle.Hidden));
+    Check("  labelled UP and DN with the crs", Architecture4D.Core.Annotation.Annotator.Draw(cfp, cl1.Id, 48).Texts.Any(t => t.Text == $"UP {crs}R") && Architecture4D.Core.Annotation.Annotator.Draw(cfp, cupper.Id, 48).Texts.Any(t => t.Text == $"DN {crs}R"));
 }
 
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");

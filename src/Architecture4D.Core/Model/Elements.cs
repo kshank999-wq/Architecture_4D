@@ -11,7 +11,50 @@ public sealed class Floor : Element
     public double Offset { get; set; }
     /// <summary>Openings cut through the floor: stair wells, shafts, chases.</summary>
     public List<List<Vec2>> Holes { get; set; } = new();
+    /// <summary>Joist size ("2x12", "TJI 11-7/8"); blank takes it from the assembly's structure layer (wood floors only).</summary>
+    public string JoistSize { get; set; } = "";
+    /// <summary>Inches on centre.</summary>
+    public double JoistSpacing { get; set; } = 16;
+    /// <summary>Degrees the joists run; below zero runs them the short way.</summary>
+    public double JoistDirection { get; set; } = -1;
+    /// <summary>The joists in 3D in place of the solid structure layer.</summary>
+    public bool ShowFraming { get; set; }
     public override Category Category => Category.Floors;
+
+    /// <summary>The joists' size, or null when the floor has none (a slab).</summary>
+    public string? Joists(Project p)
+    {
+        if (JoistSize.Trim().Length > 0) return Framing.Joists.Depth(JoistSize) != null ? JoistSize.Trim() : null;
+        var structure = p.Assembly(Assembly)?.Layers.FirstOrDefault(l => l.Function == LayerFunction.Structure);
+        return structure != null && structure.Material.StartsWith("Wood", StringComparison.OrdinalIgnoreCase) ? Framing.Joists.SizeFor(structure.Thickness * 12) : null;
+    }
+
+    /// <summary>Joists as solids, 1-1/2" wide, between two heights.</summary>
+    internal static void AddJoists(ElementGeometry g, List<Framing.Joists.Member> members, double z0, double z1, string material)
+    {
+        var mb = g.For(material);
+        foreach (var m in members)
+        {
+            var d = (m.B - m.A).Normalized();
+            if (d.Length < 1e-9) continue;
+            var n = d.Perp * (0.75 / 12);
+            mb.AddExtrusion(new List<Vec2> { m.A - n, m.B - n, m.B + n, m.A + n }, z0, z1);
+        }
+    }
+
+    /// <summary>How many, how long, how much lumber, and the cut list.</summary>
+    internal static void JoistQuantities(ElementGeometry g, List<Framing.Joists.Member> members, string size, string what)
+    {
+        double depth = Framing.Joists.Depth(size) ?? 0;
+        var joists = members.Where(m => !m.Rim).ToList();
+        double lf = joists.Sum(m => m.A.DistanceTo(m.B)), rim = members.Where(m => m.Rim).Sum(m => m.A.DistanceTo(m.B));
+        g.Quantities["Joists"] = joists.Count;
+        g.Quantities[$"{what} LF"] = lf;
+        g.Quantities["Rim LF"] = rim;
+        g.Quantities["Joist board feet"] = (lf + rim) * 1.5 * depth / 12;
+        foreach (var grp in joists.GroupBy(m => Math.Ceiling(m.A.DistanceTo(m.B) / 2) * 2))
+            g.CutList.Add(new CutPart(what, size, grp.Key, depth / 12, 1.5 / 12, grp.Count(), ""));
+    }
 
     public override ElementGeometry Generate(RegenContext ctx)
     {
@@ -23,11 +66,25 @@ public sealed class Floor : Element
         double z = ctx.Elevation(LevelId) + Offset;
         var holes = Holes.Where(h => h.Count >= 3).Select(h => (IReadOnlyList<Vec2>)h).ToList();
         double area = Polygon.Area(Boundary) - holes.Sum(h => Polygon.Area(h));
+        var size = Joists(ctx.Project);
+        double dir = JoistDirection >= 0 ? JoistDirection : Framing.Joists.AutoDirection(Boundary);
+        var members = size != null ? Framing.Joists.Lay(Boundary, holes, JoistSpacing, dir) : new();
         foreach (var l in layers)
         {
-            if (l.Thickness > 1e-9) g.For(l.Material).AddExtrusion(Boundary, holes, z - l.Thickness, z);
+            bool framed = ShowFraming && size != null && l.Function == LayerFunction.Structure;
+            if (framed) AddJoists(g, members, z - l.Thickness, z, "Wood Stud");
+            else if (l.Thickness > 1e-9) g.For(l.Material).AddExtrusion(Boundary, holes, z - l.Thickness, z);
             g.AddQuantity($"Volume: {l.Material}", area * l.Thickness);
             z -= l.Thickness;
+        }
+        if (size != null)
+        {
+            // what the level below sees over it: the joists dashed, the rim, a span arrow
+            foreach (var m in members) g.Above.Add(new PlanCurve(new[] { m.A, m.B }, false, PlanStyle.Hidden));
+            var c = Polygon.Centroid(Boundary);
+            foreach (var arrow in Framing.Joists.SpanArrow(c, dir, 8))
+                g.Above.Add(new PlanCurve(arrow, false, PlanStyle.Symbol));
+            JoistQuantities(g, members, size, "Floor joist");
         }
         g.Plan.Add(new PlanCurve(Boundary, true, PlanStyle.Projection));
         foreach (var h in holes) g.Plan.Add(new PlanCurve(h.ToList(), true, PlanStyle.Projection));
@@ -43,8 +100,43 @@ public sealed class Ceiling : Element
 {
     public List<Vec2> Boundary { get; set; } = new();
     public string Assembly { get; set; } = "Ceiling - 5/8\" Gypsum";
+    /// <summary>The underside of the ceiling above its own floor (its level).</summary>
     public double Height { get; set; } = 9;
+    /// <summary>Hung from the floor above: the ceiling goes on the underside of that floor's structure, whatever the height says.</summary>
+    public bool HangFromFloorAbove { get; set; }
+    /// <summary>Ceiling joist size ("2x6"); blank for none (a ceiling hung from the floor above uses that floor's joists).</summary>
+    public string JoistSize { get; set; } = "";
+    /// <summary>Inches on centre.</summary>
+    public double JoistSpacing { get; set; } = 16;
+    /// <summary>Degrees the joists run; below zero runs them the short way.</summary>
+    public double JoistDirection { get; set; } = -1;
+    /// <summary>The ceiling joists in 3D.</summary>
+    public bool ShowFraming { get; set; }
     public override Category Category => Category.Ceilings;
+
+    /// <summary>The floors on the level above, when it hangs from them.</summary>
+    public override IEnumerable<Guid> DependsOn(Project p)
+    {
+        if (!HangFromFloorAbove || LevelAbove(p) is not { } above) return Array.Empty<Guid>();
+        return p.Elements.Where(e => e.LevelId == above.Id && e is Floor).Select(e => e.Id).ToList();
+    }
+
+    private Level? LevelAbove(Project p)
+    {
+        var levels = p.Levels.OrderBy(l => l.Elevation).ToList();
+        int i = levels.FindIndex(l => l.Id == LevelId);
+        return i >= 0 && i + 1 < levels.Count ? levels[i + 1] : null;
+    }
+
+    /// <summary>The underside of the floor above at the middle of this ceiling, or null when there is no level above.</summary>
+    public double? UndersideAbove(Project p)
+    {
+        if (LevelAbove(p) is not { } above || Boundary.Count < 3) return null;
+        var c = Polygon.Centroid(Boundary);
+        var floor = p.Elements.OfType<Floor>().FirstOrDefault(f => f.LevelId == above.Id && f.Boundary.Count >= 3 && Editing.AreaSelection.Inside(f.Boundary, c));
+        if (floor == null) return above.Elevation;
+        return above.Elevation + floor.Offset - (p.Assembly(floor.Assembly)?.Thickness ?? 0);
+    }
 
     public override ElementGeometry Generate(RegenContext ctx)
     {
@@ -54,9 +146,30 @@ public sealed class Ceiling : Element
         double t = asm?.Thickness ?? 0.052;
         string mat = asm?.Layers.FirstOrDefault()?.Material ?? "Gypsum Board";
         double z = ctx.Elevation(LevelId) + Height;
+        if (HangFromFloorAbove)
+        {
+            if (UndersideAbove(ctx.Project) is { } under) z = under - t;
+            else g.Warnings.Add("there is no floor above to hang from; the ceiling is at its height");
+        }
         g.For(mat).AddExtrusion(Boundary, z, z + t);
         g.Plan.Add(new PlanCurve(Boundary, true, PlanStyle.Hidden));
         g.Quantities["Area"] = Polygon.Area(Boundary);
+        g.Quantities["Height"] = z - ctx.Elevation(LevelId);
+        if (JoistSize.Trim().Length > 0)
+        {
+            if (Framing.Joists.Depth(JoistSize) is not { } depth) g.Warnings.Add($"'{JoistSize}' is not a joist size (2x4 to 2x14, or a depth like 9-1/2)");
+            else
+            {
+                double dir = JoistDirection >= 0 ? JoistDirection : Framing.Joists.AutoDirection(Boundary);
+                var members = Framing.Joists.Lay(Boundary, null, JoistSpacing, dir);
+                if (ShowFraming) Floor.AddJoists(g, members, z + t, z + t + depth / 12, "Wood Stud");
+                foreach (var m in members.Where(m => !m.Rim))
+                    g.Plan.Add(new PlanCurve(new[] { m.A, m.B }, false, PlanStyle.Hidden, DrawingLayers.CeilingFraming));
+                foreach (var arrow in Framing.Joists.SpanArrow(Polygon.Centroid(Boundary), dir, 6))
+                    g.Plan.Add(new PlanCurve(arrow, false, PlanStyle.Symbol, DrawingLayers.CeilingFraming));
+                Floor.JoistQuantities(g, members, JoistSize.Trim(), "Ceiling joist");
+            }
+        }
         return g;
     }
 }
@@ -103,6 +216,8 @@ public sealed class Beam : Element
         g.Quantities["Length"] = len;
         g.Quantities["Volume"] = g.Meshes.Values.Sum(x => x.Volume());
         g.CutList.Add(new CutPart(Designation ?? $"{Profile} {Width * 12:0.##}x{Depth * 12:0.##}", Material, len, Width, Depth));
+        // the level below sees a beam as the structure over it
+        g.Above.AddRange(g.Plan);
         return g;
     }
 }
@@ -159,9 +274,39 @@ public sealed class Stair : Element
             b.AddExtrusion(prof, 0, sw, m * Mat4.Translation(new Vec3(0, y + sw, 0)) * Mat4.RotationX(Math.PI / 2));
         }
         Vec2 P(double x, double y) => m.TransformPoint(new Vec3(x, y, 0)).XY;
-        g.Plan.Add(new PlanCurve(new[] { P(0, 0), P(run, 0), P(run, Width), P(0, Width) }, true, PlanStyle.Projection));
-        for (int i = 1; i < n - 1; i++) g.Plan.Add(new PlanCurve(new[] { P(i * Tread, 0), P(i * Tread, Width) }, false, PlanStyle.Projection));
-        g.Plan.Add(new PlanCurve(new[] { P(0, Width / 2), P(run, Width / 2) }, false, PlanStyle.Symbol));
+        // ---- the plan, as drafters draw a stair (the plan is cut 4' above the floor) ----
+        // its own floor: the treads up to the cut solid, a break line across the flight at the cut, the treads
+        // beyond it dashed, and the walk line from a dot at the bottom to an arrow at the break ("UP")
+        double xCut = StairPlan.CutAt(n, riser, Tread, run);
+        g.Plan.Add(new PlanCurve(new[] { P(0, 0), P(Math.Min(xCut, run), 0) }, false, PlanStyle.Projection));
+        g.Plan.Add(new PlanCurve(new[] { P(0, Width), P(Math.Min(xCut, run), Width) }, false, PlanStyle.Projection));
+        g.Plan.Add(new PlanCurve(new[] { P(0, 0), P(0, Width) }, false, PlanStyle.Projection));
+        if (xCut < run)
+        {
+            g.Plan.Add(new PlanCurve(new[] { P(xCut, 0), P(run, 0), P(run, Width), P(xCut, Width) }, false, PlanStyle.Hidden));
+            g.Plan.Add(new PlanCurve(StairPlan.BreakLine(xCut, Width).Select(q => P(q.X, q.Y)).ToList(), false, PlanStyle.Projection));
+        }
+        for (int i = 1; i < n - 1; i++)
+        {
+            double x = i * Tread;
+            if (x < xCut - Width * 0.35 - 1e-6) g.Plan.Add(new PlanCurve(new[] { P(x, 0), P(x, Width) }, false, PlanStyle.Projection));
+            else if (x > xCut + Width * 0.35 + 1e-6) g.Plan.Add(new PlanCurve(new[] { P(x, 0), P(x, Width) }, false, PlanStyle.Hidden));
+            else
+            {
+                // a tread the break line crosses: solid to the line, dashed past it
+                double yb = StairPlan.BreakY(x, xCut, Width);
+                g.Plan.Add(new PlanCurve(new[] { P(x, 0), P(x, yb) }, false, PlanStyle.Projection));
+                g.Plan.Add(new PlanCurve(new[] { P(x, yb), P(x, Width) }, false, PlanStyle.Hidden));
+            }
+        }
+        double walkEnd = Math.Min(xCut, run) - 0.15;
+        foreach (var c in StairPlan.WalkLine(new Vec2(Tread * 0.4, Width / 2), new Vec2(walkEnd, Width / 2), dotAtStart: true))
+            g.Plan.Add(new PlanCurve(c.Select(q => P(q.X, q.Y)).ToList(), c.Count > 2 && c[0] == c[^1], PlanStyle.Symbol));
+        // the floor above: the whole flight below it, solid, with the walk line pointing down ("DN")
+        g.FromAbove.Add(new PlanCurve(new[] { P(0, 0), P(run, 0), P(run, Width), P(0, Width) }, true, PlanStyle.Projection));
+        for (int i = 1; i < n - 1; i++) g.FromAbove.Add(new PlanCurve(new[] { P(i * Tread, 0), P(i * Tread, Width) }, false, PlanStyle.Projection));
+        foreach (var c in StairPlan.WalkLine(new Vec2(run - Tread * 0.4, Width / 2), new Vec2(Tread * 0.6, Width / 2), dotAtStart: true))
+            g.FromAbove.Add(new PlanCurve(c.Select(q => P(q.X, q.Y)).ToList(), c.Count > 2 && c[0] == c[^1], PlanStyle.Symbol));
 
         g.Quantities["Risers"] = n;
         g.Quantities["Riser Height"] = riser;
@@ -212,5 +357,47 @@ public sealed class Room : Element
                 g.Warnings.Add($"overlaps room {other.Mark} {other.Name}".Trim());
         }
         return g;
+    }
+}
+
+/// <summary>The drafting conventions of a stair in plan: where the cut falls, the break line, the walk line and its arrow.</summary>
+public static class StairPlan
+{
+    /// <summary>The plan's cut plane, above the floor.</summary>
+    public const double CutHeight = 4.0;
+
+    /// <summary>How far along the flight the 4' cut plane meets the stair: the riser that passes it.</summary>
+    public static double CutAt(int risers, double riser, double tread, double run)
+    {
+        int k = (int)Math.Ceiling(CutHeight / Math.Max(riser, 1e-6));
+        return Math.Min(run + 1, Math.Max(tread, (k - 0.5) * tread));
+    }
+
+    /// <summary>The break line: a diagonal across the width with the zig-zag at its middle, in the stair's own frame (x along it, y across).</summary>
+    public static List<Vec2> BreakLine(double xCut, double width)
+    {
+        Vec2 A = new(xCut - width * 0.35, 0), B = new(xCut + width * 0.35, width);
+        var d = B - A; var n = d.Normalized().Perp;
+        double z = Math.Min(0.35, width * 0.12);
+        return new() { A, A + d * 0.44, A + d * 0.48 + n * z, A + d * 0.52 - n * z, A + d * 0.56, B };
+    }
+
+    /// <summary>Where the break line crosses a tread at x.</summary>
+    public static double BreakY(double x, double xCut, double width)
+    {
+        double t = (x - (xCut - width * 0.35)) / (width * 0.7);
+        return Math.Clamp(t, 0, 1) * width;
+    }
+
+    /// <summary>The walk line: a small circle at its start, the line, and an open arrowhead at its end.</summary>
+    public static List<List<Vec2>> WalkLine(Vec2 from, Vec2 to, bool dotAtStart)
+    {
+        var d = (to - from).Normalized();
+        var n = d.Perp;
+        double h = 0.45;
+        var list = new List<List<Vec2>> { new() { from, to }, new() { to - d * h + n * (h * 0.45), to, to - d * h - n * (h * 0.45) } };
+        if (dotAtStart)
+            list.Add(Enumerable.Range(0, 13).Select(i => from + new Vec2(Math.Cos(i * Math.PI / 6), Math.Sin(i * Math.PI / 6)) * 0.18).ToList());
+        return list;
     }
 }

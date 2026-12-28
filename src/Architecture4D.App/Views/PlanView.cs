@@ -204,7 +204,7 @@ public sealed class PlanView : FrameworkElement
         if (_doc == null) return null;
         Guid? best = null;
         double bestD = 7;
-        foreach (var gl in _doc.Project.Grids)
+        foreach (var gl in _doc.Project.Grids.Where(_ => _doc.Project.LayerShown(DrawingLayers.Grids)))
         {
             // the line, or anywhere in its bubble
             double d = Math.Min(SegmentDistance(screen, ToScreen(gl.Start), ToScreen(gl.End)), Math.Max(0, (screen - ToScreen(gl.Start)).Length - 10));
@@ -225,9 +225,10 @@ public sealed class PlanView : FrameworkElement
         if (best != null) return best;
         foreach (var (e, g) in _doc.All())
         {
-            if (e.LevelId != _levelId) continue;
+            if (e.LevelId != _levelId || !_doc.Project.LayerShown(DrawingLayers.Of(e))) continue;
             foreach (var c in g.Plan)
             {
+                if (!_doc.Project.LayerShown(DrawingLayers.Of(e, c))) continue;
                 int n = c.Points.Count;
                 for (int i = 0; i < (c.Closed ? n : n - 1); i++)
                 {
@@ -241,7 +242,7 @@ public sealed class PlanView : FrameworkElement
         var mp = ToModel(screen);
         foreach (var (e, g) in _doc.All())
         {
-            if (e.LevelId != _levelId || e is Room) continue;
+            if (e.LevelId != _levelId || e is Room || !_doc.Project.LayerShown(DrawingLayers.Of(e))) continue;
             foreach (var c in g.Plan)
                 if (c.Closed && c.Points.Count >= 3 && Core.Editing.AreaSelection.Inside(c.Points, mp)) return e.Id;
         }
@@ -481,19 +482,19 @@ public sealed class PlanView : FrameworkElement
                 dc.Pop();
             }
 
+        // through the layers: what is on, and the structure above when S-FRAM-ABV is on
+        var shown = DrawingLayers.PlanLines(_doc, _levelId).ToList();
         foreach (var (e, g) in _doc.All())
         {
-            if (e.LevelId != _levelId) continue;
-            bool sel = Selection.Contains(e.Id);
-            if (e is Room room && room.Boundary.Count >= 3)
-            {
-                var geo = Poly(room.Boundary, true);
-                dc.DrawGeometry(RoomFill, sel ? SelectPen : null, geo);
-                var c = Polygon.Centroid(room.Boundary);
-                Label(dc, $"{room.Name}\n{room.Mark}  {g.Quantities.GetValueOrDefault("Area"):0} SF", ToScreen(c), center: true);
-                continue;
-            }
-            foreach (var c in g.Plan)
+            if (e.LevelId != _levelId || e is not Room room || room.Boundary.Count < 3 || !_doc.Project.LayerShown(DrawingLayers.Of(e))) continue;
+            dc.DrawGeometry(RoomFill, Selection.Contains(e.Id) ? SelectPen : null, Poly(room.Boundary, true));
+            Label(dc, $"{room.Name}\n{room.Mark}  {g.Quantities.GetValueOrDefault("Area"):0} SF", ToScreen(Polygon.Centroid(room.Boundary)), center: true);
+        }
+        foreach (var line in shown)
+        {
+            var e = line.Element; var c = line.Curve;
+            if (e is Room) continue;
+            bool sel = !line.Above && Selection.Contains(e.Id);
             {
                 var pen = sel ? SelectPen : c.Style switch
                 {
@@ -505,6 +506,10 @@ public sealed class PlanView : FrameworkElement
                 };
                 dc.DrawGeometry(null, pen, Poly(c.Points, c.Closed));
             }
+        }
+        foreach (var (e, g) in _doc.All())
+        {
+            if (e.LevelId != _levelId || !_doc.Project.LayerShown(DrawingLayers.Of(e))) continue;
             if (!string.IsNullOrEmpty(e.Mark) && e is FamilyInstance && g.Plan.Count > 0)
             {
                 var pts = g.Plan.SelectMany(c => c.Points).ToList();

@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Plan.ModelClick += OnPlanClick;
         BuildSelectBar();
+        BuildLayersMenu();
         Plan.GripMoved += (id, grip, to) =>
         {
             try
@@ -186,7 +187,7 @@ public partial class MainWindow : Window
     {
         ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
         ["DI"] = "DIM", ["DLI"] = "DIM", ["DAL"] = "DIMALIGNED", ["TX"] = "TEXT", ["LE"] = "LEADER", ["TG"] = "TAG",
-        ["TITLEBLOCK"] = "SHEETTEMPLATE", ["PROJECTDATA"] = "SHEETFIELDS", ["PUBLISH"] = "BATCHPLOT", ["PLOTALL"] = "BATCHPLOT",
+        ["LAYER"] = "LAYERS", ["LAYERSTATE"] = "LAYERS", ["TITLEBLOCK"] = "SHEETTEMPLATE", ["PROJECTDATA"] = "SHEETFIELDS", ["PUBLISH"] = "BATCHPLOT", ["PLOTALL"] = "BATCHPLOT",
         ["PROJECTCENTER"] = "SETCENTER", ["PROJECTCENTRE"] = "SETCENTER", ["SITECENTER"] = "SETCENTER",
         ["PROJECTCOORDINATES"] = "COORDINATES", ["WORKINGPOINT"] = "COORDINATES", ["PROJECTLOCATION"] = "COORDINATES",
         ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["WB"] = "WALLBUILDER", ["A"] = "SELECT", ["LA"] = "LASSO", ["SA"] = "SELECTALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
@@ -202,7 +203,7 @@ public partial class MainWindow : Window
         "TERRAIN", "TERRAINIMPORT", "PAD", "SPOT", "SLOPEARROW", "EARTHWORK", "SPRAY", "ROTOR", "BUBBLER", "HEADLAYOUT", "TREEBUBBLERS",
         "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE",
         "COORDINATES", "SETCENTER", "ZOOMCENTER", "WPSECTION",
-        "SHEETDESIGNER", "SHEETTEMPLATE", "SHEETFIELDS", "REVISIONS", "SHEETNUMBER", "SCALEBAR", "SAVETEMPLATE", "EXPORTSTANDARDS", "IMPORTSTANDARDS", "PLOTSHEET", "BATCHPLOT", "NORTHARROW", "CAPTURE",
+        "LAYERS", "SHEETDESIGNER", "SHEETTEMPLATE", "SHEETFIELDS", "REVISIONS", "SHEETNUMBER", "SCALEBAR", "SAVETEMPLATE", "EXPORTSTANDARDS", "IMPORTSTANDARDS", "PLOTSHEET", "BATCHPLOT", "NORTHARROW", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -344,6 +345,7 @@ public partial class MainWindow : Window
                 case "TERRAIN": case "TERRAINIMPORT": case "PAD": case "SPOT": case "SLOPEARROW": case "EARTHWORK": case "SPRAY": case "ROTOR":
                 case "BUBBLER": case "HEADLAYOUT": case "TREEBUBBLERS": case "LATERAL": case "MAINLINE": case "DRIPLINE": case "VALVE":
                 case "CONTROLLER": case "BACKFLOW": case "SIZEPIPES": case "IRRIGATIONSCHEDULE": RunGrading(cmd); break;
+                case "LAYERS": RunLayers(args); break;
                 case "COORDINATES": case "SETCENTER": case "ZOOMCENTER": case "WPSECTION": RunCoordinates(cmd, args); break;
                 case "SHEETDESIGNER": case "SHEETTEMPLATE": case "SHEETFIELDS": case "REVISIONS": case "SHEETNUMBER": case "SCALEBAR":
                 case "SAVETEMPLATE": case "EXPORTSTANDARDS": case "IMPORTSTANDARDS": case "PLOTSHEET": case "BATCHPLOT": RunSheetSystem(cmd, args); break;
@@ -1392,7 +1394,7 @@ public partial class MainWindow : Window
 
     // ================================================================== properties
     private static readonly HashSet<string> NotLengths = new(StringComparer.OrdinalIgnoreCase)
-        { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls", "StudSpacing",
+        { "Rotation", "Pitch", "LowerPitch", "Doors", "Drawers", "Shelves", "Pulls", "StudSpacing", "JoistSpacing", "JoistDirection",
           "Arc", "ArcStart", "CutSlope", "FillSlope", "Datum", "Size", "SupplyGpm", "StaticPsi", "EmitterGph" };
     private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
         { "Id", "LevelId", "Params", "Category", "FamilyCategory", "HostId", "Family", "GlobalId", "ImportId", "Source", "SourceClass", "Color", "ShowFraming", "HiddenLayers" };
@@ -1484,7 +1486,7 @@ public partial class MainWindow : Window
 
         foreach (var prop in el.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            if (Hidden.Contains(prop.Name) || !prop.CanWrite || prop.GetIndexParameters().Length > 0) continue;
+            if ((Hidden.Contains(prop.Name) && !(prop.Name == "ShowFraming" && el is Floor or Ceiling)) || !prop.CanWrite || prop.GetIndexParameters().Length > 0) continue;
             if (prop.Name is "Assembly" or "TypeName") continue; // in the type selector
             var t = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
             object? value = prop.GetValue(el);

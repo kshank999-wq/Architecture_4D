@@ -337,6 +337,28 @@ public partial class MainWindow
             if (Core.Preferences.OfficePreferences.Current.Style != Core.Sheets.NorthArrowStyle.CompassRose) throw new InvalidOperationException("the style was not taken");
             OpenSheet(_doc.Project.Sheets.First(s => s.Number == "A-101").Id);
         });
+        // ceilings with joists, the structure above, stairs to drafting standards, and the layer selector
+        await Step("Framing plan: ceiling joists, the floor joists and beams above, UP stair, through the Layers drop-down", () =>
+        {
+            ViewTabs.SelectedIndex = 0;
+            var l1 = _doc.Project.Levels.OrderBy(l => l.Elevation).First();
+            _levelId = l1.Id;
+            _doc.Edit("smoke ceiling", p => p.Elements.Add(new Ceiling { Name = "Smoke ceiling", LevelId = l1.Id, Boundary = new() { new(0, 0), new(16, 0), new(16, 14), new(0, 14) }, JoistSize = "2x6", Height = 8.5 }));
+            Run("LAYERS", new[] { "OFF", "ALL" });
+            Run("LAYERS", new[] { "ON", "A-WALL", "A-CLNG", "A-CLNG-FRAM", "S-FRAM-ABV", "S-BEAM", "A-FLOR-STRS", "A-ANNO-NOTE" });
+            if (_doc.Project.LayerShown("A-FURN") || !_doc.Project.LayerShown(DrawingLayers.StructureAbove)) throw new InvalidOperationException("the layers did not change");
+            RefreshAll();
+            if (_layersButton != null) _layersButton.IsChecked = true;
+        });
+        await Step("Layers back to a floor plan", () =>
+        {
+            if (_layersButton != null) _layersButton.IsChecked = false;
+            Run("LAYERS", new[] { "ON", "ALL" });
+            Run("LAYERS", new[] { "OFF", "A-CLNG-FRAM", "S-FRAM-ABV" });
+            Run("UNDO", Array.Empty<string>()); Run("REDO", Array.Empty<string>());
+            if (!_doc.Project.LayerShown("A-FURN")) throw new InvalidOperationException("the layers are not back on");
+        });
+
         // Civil Survey 4D's sheet system: designer, fields, revisions, template, scale bar, plotting
         await Dialog("sheet designer (A-PLAN)", () => { Core.Sheets.Shared.SheetStore.Use(_doc.Project); return new SheetDesignerWindow(Core.Sheets.Shared.SheetTemplates.For("A-PLAN")); });
         await Dialog("sheet fields", () => { Core.Sheets.Shared.SheetStore.Use(_doc.Project); return new ProjectDataDialog(CurrentSheet); });

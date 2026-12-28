@@ -61,6 +61,7 @@ public sealed class ModelView : Border
         foreach (var (e, g) in doc.All())
         {
             if (e is Room) continue; // rooms are spaces, not solids
+            if (!p.LayerShown(Architecture4D.Core.Model.DrawingLayers.Of(e))) continue; // its layer is off
             var group = new Model3DGroup();
             foreach (var (matName, mesh) in g.Meshes)
                 if (!mesh.IsEmpty) group.Children.Add(ToModel(mesh, p.Material(matName)));

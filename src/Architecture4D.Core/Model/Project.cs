@@ -72,6 +72,9 @@ public sealed class Project
     public string Name { get; set; } = "Untitled";
     public UnitSystem Units { get; set; } = UnitSystem.Imperial;
     public ProjectLocation Location { get; set; } = new();
+    /// <summary>The drawing layers turned off (see <see cref="DrawingLayers"/>); everything else shows.</summary>
+    public HashSet<string> LayersOff { get; set; } = new(StringComparer.OrdinalIgnoreCase) { DrawingLayers.CeilingFraming, DrawingLayers.StructureAbove };
+    public bool LayerShown(string layer) => !LayersOff.Contains(layer);
     /// <summary>Title block templates, field values and revisions: Civil Survey 4D's sheet system, shared (docs/SHARED-FEATURES.md).</summary>
     public Sheets.Shared.SheetData SheetData { get; set; } = new();
     /// <summary>Increments on every committed change (SYNC-01).</summary>
