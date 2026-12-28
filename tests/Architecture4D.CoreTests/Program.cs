@@ -2355,6 +2355,9 @@ Section("Ceilings and floors: heights from their level, joists, the structure ab
     cfd = new Document(cfp);
     Check("a layer turned off leaves the plan", !DrawingLayers.PlanLines(cfd, cl1.Id).Any(l => l.Element is Wall) && !Architecture4D.Core.Annotation.Annotator.Draw(cfp, cl1.Id, 48).Texts.Any(t => t.Owner == Guid.Empty));
     Check("  and is saved", Project.FromJson(cfp.ToJson()).LayersOff.Contains("A-WALL"));
+    var ud = new Document(SampleProject.House());
+    ud.Edit("furniture off", q => q.LayersOff.Add("A-FURN"));
+    Check("  a layer change is an edit that undoes", !ud.Project.LayerShown("A-FURN") && ud.Undo() != null && ud.Project.LayerShown("A-FURN"));
     cfp.LayersOff.Clear();
 
     // stairs: the drafting conventions
