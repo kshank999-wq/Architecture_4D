@@ -2423,6 +2423,22 @@ Section("Details library, detail sheets, wall section linework, bid schedule");
     Check("  on a schedule sheet", Architecture4D.Core.Sheets.SheetRenderer.Render(dd, bs).Texts.Any(t => t.Text == "BID SCHEDULE"));
 }
 
+Section("3D: cut through a storey, posts on the porch slab");
+{
+    var box = new Mesh(); new MeshBuilder(box).AddBox(new Vec3(0, 0, 0), new Vec3(2, 2, 10));
+    var cut = box.ClippedBelow(4);
+    Check("a mesh cut at 4' keeps what is below and no more", !cut.IsEmpty && Math.Abs(cut.Bounds().Max.Z - 4) < 1e-9 && Math.Abs(cut.Bounds().Min.Z) < 1e-9);
+    Check("  and nothing of a mesh wholly above", box.Transformed(Mat4.Translation(new Vec3(0, 0, 20))).ClippedBelow(4).IsEmpty);
+    var pp = SampleProject.House();
+    var pd = new Document(pp);
+    var slab = pp.Elements.OfType<Floor>().First(f => f.Name == "Porch Slab");
+    foreach (var post in pp.Elements.OfType<FamilyInstance>().Where(f => f.Category == Category.Columns))
+        Near("a porch post stands on the slab", pd.Geometry(post).Bounds().Min.Z, slab.Offset, 1e-6);
+    var col = pp.Elements.OfType<FamilyInstance>().First(f => f.Category == Category.Columns);
+    pd.Edit("raise", _ => col.BaseOffset = 0);
+    Near("  its base offset is editable and the top stays at the beam", pd.Geometry(col).Bounds().Max.Z, 9, 1e-6);
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

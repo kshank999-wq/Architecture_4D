@@ -15,6 +15,8 @@ public sealed class FamilyInstance : Element
     public string? TypeName { get; set; }
     /// <summary>Freestanding: plan position and height above the level.</summary>
     public Vec3 Location { get; set; }
+    /// <summary>The height of its base above its level (the Z of <see cref="Location"/>): a post set down on a porch slab, a fixture raised.</summary>
+    [JsonIgnore] public double BaseOffset { get => Location.Z; set => Location = new Vec3(Location.X, Location.Y, value); }
     /// <summary>Degrees counter-clockwise.</summary>
     public double Rotation { get; set; }
     public Guid? HostId { get; set; }

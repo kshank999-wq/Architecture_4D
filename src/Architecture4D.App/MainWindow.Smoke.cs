@@ -186,6 +186,15 @@ public partial class MainWindow
 
         // views
         await Step("3D view", () => Run("3D", none));
+        await Step("3D cut through Level 1, a post selected (orange), X-ray", () =>
+        {
+            var post = _doc.Project.Elements.OfType<FamilyInstance>().First(f => f.Category == Category.Columns);
+            Model3D.Cut(_doc.Project.Levels.OrderBy(l => l.Elevation).First().Id);
+            Select(post.Id);
+            if (Model3D.CutZ == null) throw new InvalidOperationException("no cut");
+        });
+        await Step("3D cut through Level 2", () => Model3D.Cut(_doc.Project.Levels.OrderBy(l => l.Elevation).Skip(1).First().Id));
+        await Step("3D whole building again", () => { Model3D.Cut(null); Select(null); }, shot: false);
         await Step("zoom extents in 3D", () => Run("ZOOMEXT", none));
         await Step("back to plan", () => Run("PLAN", none), shot: false);
         await Step("level 2 plan", () =>

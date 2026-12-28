@@ -34,6 +34,46 @@ public sealed class Mesh
         foreach (int idx in other.Indices) Indices.Add(baseIndex + idx);
     }
 
+    /// <summary>
+    /// The part of the mesh at or below a height, each triangle the plane crosses cut along it - for a 3D
+    /// view cut through a storey like a plan, so the rooms inside show. The cut face is left open.
+    /// </summary>
+    public Mesh ClippedBelow(double z)
+    {
+        var r = new Mesh();
+        bool uv = Uvs.Count == Positions.Count;
+        int Add(Vec3 p, Vec3 n, Vec2 t) { r.Positions.Add(p); r.Normals.Add(n); r.Uvs.Add(t); return r.Positions.Count - 1; }
+        for (int i = 0; i + 2 < Indices.Count; i += 3)
+        {
+            var ids = new[] { Indices[i], Indices[i + 1], Indices[i + 2] };
+            var poly = new List<(Vec3 p, Vec3 n, Vec2 t)>();
+            for (int k = 0; k < 3; k++)
+            {
+                int a = ids[k], b = ids[(k + 1) % 3];
+                var pa = Positions[a]; var pb = Positions[b];
+                var na = a < Normals.Count ? Normals[a] : new Vec3(0, 0, 1); var nb = b < Normals.Count ? Normals[b] : na;
+                var ta = uv ? Uvs[a] : default; var tb = uv ? Uvs[b] : default;
+                bool ina = pa.Z <= z, inb = pb.Z <= z;
+                if (ina) poly.Add((pa, na, ta));
+                if (ina != inb)
+                {
+                    double f = (z - pa.Z) / (pb.Z - pa.Z);
+                    poly.Add((pa + (pb - pa) * f, na, ta + (tb - ta) * f));
+                }
+            }
+            if (poly.Count < 3) continue;
+            int first = Add(poly[0].p, poly[0].n, poly[0].t);
+            int prev = Add(poly[1].p, poly[1].n, poly[1].t);
+            for (int k = 2; k < poly.Count; k++)
+            {
+                int cur = Add(poly[k].p, poly[k].n, poly[k].t);
+                r.Indices.Add(first); r.Indices.Add(prev); r.Indices.Add(cur);
+                prev = cur;
+            }
+        }
+        return r;
+    }
+
     public Mesh Transformed(Mat4 m)
     {
         var r = new Mesh();

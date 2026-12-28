@@ -28,8 +28,45 @@ public sealed class ModelView : Border
     private double _yaw = -55, _pitch = 28, _dist = 90;
     private Point? _drag;
     private MouseButton _dragButton;
+    private Document? _doc;
+    private IReadOnlyList<Vec3>? _cloudShown;
+    private IReadOnlyList<(CivilLink link, CivilData data)>? _civilShown;
+    private readonly Dictionary<Guid, ModelVisual3D> _visuals = new();
+    private readonly Dictionary<Guid, (Model3D plain, Model3D lit)> _looks = new();
+    private readonly HashSet<Guid> _highlighted = new();
+    // clicking the same spot again steps to what is behind
+    private Point _lastClick = new(-99, -99);
+    private List<Guid> _lastHits = new();
+    private int _hitIndex;
+    private readonly ComboBox _cutBox = new() { Width = 170, Margin = new Thickness(0, 0, 6, 0), ToolTip = "Cut the model 4' above a level's floor, like a plan, to see inside; everything above it is left out" };
+    private readonly CheckBox _xray = new() { Content = "X-ray", Margin = new Thickness(4, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Walls and roofs see-through, so what is inside shows" };
+    private readonly CheckBox _walk = new() { Content = "Walk", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Walk through at eye height: W A S D or the arrow keys to move, drag to look, the wheel for speed, Page Up/Down for the next level" };
+    private readonly TextBlock _hint = new() { Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 };
+    private bool _filling;
+
+    /// <summary>The cut height (model feet) or null for the whole building.</summary>
+    public double? CutZ { get; private set; }
+    public bool XRay => _xray.IsChecked == true;
+    public bool Walking => _walk.IsChecked == true;
+    private double _walkSpeed = 1.5;
 
     public event Action<Guid?>? Picked;
+    /// <summary>Double-click on an element.</summary>
+    public event Action<Guid>? Opened;
+
+    /// <summary>Where the camera is and where it looks, for walkthrough keyframes.</summary>
+    public (Vec3 eye, Vec3 target) Camera =>
+        (new Vec3(_cam.Position.X, _cam.Position.Y, _cam.Position.Z), new Vec3(_cam.Position.X + _cam.LookDirection.X, _cam.Position.Y + _cam.LookDirection.Y, _cam.Position.Z + _cam.LookDirection.Z));
+
+    public void SetCamera(Vec3 eye, Vec3 target)
+    {
+        var d = target - eye;
+        _dist = Math.Max(0.5, d.Length);
+        _target = new Point3D(target.X, target.Y, target.Z);
+        _yaw = Math.Atan2(-d.Y, -d.X) * 180 / Math.PI;
+        _pitch = Math.Asin(Math.Clamp(-d.Z / _dist, -1, 1)) * 180 / Math.PI;
+        UpdateCamera();
+    }
 
     public ModelView()
     {
@@ -48,28 +85,107 @@ public sealed class ModelView : Border
             },
         });
         _vp.Children.Add(_scene);
-        Child = _vp;
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 0), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
+        bar.Children.Add(new TextBlock { Text = "Cut ", VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.Gainsboro });
+        bar.Children.Add(_cutBox);
+        bar.Children.Add(_xray);
+        bar.Children.Add(_walk);
+        bar.Children.Add(_hint);
+        foreach (var cb in new[] { _xray, _walk }) cb.Foreground = Brushes.Gainsboro;
+        _hint.Foreground = Brushes.Gainsboro;
+        _cutBox.SelectionChanged += (_, _) =>
+        {
+            if (_filling) return;
+            CutZ = _cutBox.SelectedItem is ComboBoxItem { Tag: double z } ? z : null;
+            Rebuild();
+        };
+        _xray.Click += (_, _) => Rebuild();
+        _walk.Click += (_, _) => { if (Walking) StartWalk(); else _hint.Text = ""; Focus(); };
+        var grid = new Grid();
+        grid.Children.Add(_vp);
+        grid.Children.Add(bar);
+        Child = grid;
+        Focusable = true;
         UpdateCamera();
+    }
+
+    private void FillCuts()
+    {
+        if (_doc == null) return;
+        _filling = true;
+        var keep = CutZ;
+        _cutBox.Items.Clear();
+        _cutBox.Items.Add(new ComboBoxItem { Content = "Whole building", Tag = null });
+        foreach (var l in _doc.Project.Levels.OrderBy(l => l.Elevation))
+            _cutBox.Items.Add(new ComboBoxItem { Content = $"{l.Name} (4' above floor)", Tag = l.Elevation + 4.0 });
+        _cutBox.SelectedItem = _cutBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag is double z && keep is { } k && Math.Abs(z - k) < 1e-6) ?? _cutBox.Items[0];
+        CutZ = (_cutBox.SelectedItem as ComboBoxItem)?.Tag as double?;
+        _filling = false;
+    }
+
+    /// <summary>Cuts the model above a level (its floor plus 4'), or the whole building with null.</summary>
+    public void Cut(Guid? levelId)
+    {
+        if (_doc == null) return;
+        CutZ = levelId is { } id && _doc.Project.Level(id) is { } l ? l.Elevation + 4.0 : null;
+        FillCuts();
+        Rebuild();
+    }
+
+    private void Rebuild() { if (_doc != null) Show(_doc, _cloudShown, _civilShown); }
+
+    /// <summary>Shows these elements selected: tinted orange, the rest as they are.</summary>
+    public void Highlight(IEnumerable<Guid> ids)
+    {
+        var now = ids.ToHashSet();
+        foreach (var id in _highlighted.Concat(now).ToList())
+            if (_visuals.TryGetValue(id, out var v) && _looks.TryGetValue(id, out var look))
+                v.Content = now.Contains(id) ? look.lit : look.plain;
+        _highlighted.Clear();
+        _highlighted.UnionWith(now);
     }
 
     public void Show(Document? doc, IReadOnlyList<Vec3>? cloud = null, IReadOnlyList<(CivilLink link, CivilData data)>? civil = null)
     {
         _scene.Children.Clear();
         _ids.Clear();
+        _visuals.Clear();
+        _looks.Clear();
+        bool newDoc = !ReferenceEquals(doc, _doc);
+        _doc = doc; _cloudShown = cloud; _civilShown = civil;
         if (doc == null) return;
+        if (newDoc || _cutBox.Items.Count != doc.Project.Levels.Count + 1) FillCuts();
         var p = doc.Project;
+        var see = new List<ModelVisual3D>();   // see-through ones go last, so what is behind them is drawn first
         foreach (var (e, g) in doc.All())
         {
             if (e is Room) continue; // rooms are spaces, not solids
             if (!p.LayerShown(Architecture4D.Core.Model.DrawingLayers.Of(e))) continue; // its layer is off
-            var group = new Model3DGroup();
-            foreach (var (matName, mesh) in g.Meshes)
-                if (!mesh.IsEmpty) group.Children.Add(ToModel(mesh, p.Material(matName)));
-            if (group.Children.Count == 0) continue;
-            var v = new ModelVisual3D { Content = group };
-            _scene.Children.Add(v);
+            if (CutZ is { } cz && g.Bounds() is { IsEmpty: false } eb && eb.Min.Z > cz) continue; // above the cut
+            bool xr = XRay && e.Category is Category.Walls or Category.Roofs or Category.Storefronts;
+            var plain = new Model3DGroup();
+            var lit = new Model3DGroup();
+            bool transparent = xr;
+            foreach (var (matName, mesh0) in g.Meshes)
+            {
+                if (mesh0.IsEmpty) continue;
+                var mesh = CutZ is { } z && mesh0.Bounds().Max.Z > z ? mesh0.ClippedBelow(z) : mesh0;
+                if (mesh.IsEmpty) continue;
+                var mat = p.Material(matName);
+                if (xr) mat = new Material { Name = matName, Color = mat?.Color ?? "#BFBFBF", Opacity = 0.22 };
+                if (mat != null && (mat.Opacity < 1 || mat.Transmission > 0.2)) transparent = true;
+                plain.Children.Add(ToModel(mesh, mat));
+                lit.Children.Add(ToModel(mesh, new Material { Name = "Selected", Color = "#FF9A3C", Opacity = Math.Max(0.55, mat?.Opacity ?? 1) }));
+            }
+            if (plain.Children.Count == 0) continue;
+            plain.Freeze(); lit.Freeze();
+            var v = new ModelVisual3D { Content = _highlighted.Contains(e.Id) ? lit : plain };
+            if (transparent) see.Add(v); else _scene.Children.Add(v);
             _ids[v] = e.Id;
+            _visuals[e.Id] = v;
+            _looks[e.Id] = (plain, lit);
         }
+        foreach (var v in see) _scene.Children.Add(v);
         if (civil != null)
             foreach (var (link, data) in civil)
             {
@@ -91,6 +207,7 @@ public sealed class ModelView : Border
                 }
             }
         if (cloud is { Count: > 0 }) _scene.Children.Add(new ModelVisual3D { Content = Points(cloud) });
+        _hint.Text = CutZ != null ? "cut through the storey" : Walking ? WalkHint : "click selects · click again for what is behind · double-click to fly to it";
     }
 
     public void ZoomExtents(Document? doc)
@@ -165,20 +282,97 @@ public sealed class ModelView : Border
         _drag = e.GetPosition(this);
         _dragButton = e.ChangedButton;
         CaptureMouse();
-        if (e.ChangedButton == MouseButton.Left && e.ClickCount == 1)
+        if (e.ChangedButton == MouseButton.Left && e.ClickCount == 1 && !Walking) _pressAt = e.GetPosition(_vp);
+        if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2 && Hits(e.GetPosition(_vp)).FirstOrDefault() is var first && first != Guid.Empty)
         {
-            Guid? hit = null;
-            VisualTreeHelper.HitTest(_vp, null, r =>
-            {
-                if (r is RayMeshGeometry3DHitTestResult m && m.VisualHit is Visual3D v && _ids.TryGetValue(v, out var id))
-                { hit = id; return HitTestResultBehavior.Stop; }
-                return HitTestResultBehavior.Continue;
-            }, new PointHitTestParameters(e.GetPosition(_vp)));
-            Picked?.Invoke(hit);
+            FlyTo(first);
+            Opened?.Invoke(first);
         }
     }
 
-    protected override void OnMouseUp(MouseButtonEventArgs e) { _drag = null; ReleaseMouseCapture(); }
+    private Point? _pressAt;
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        _drag = null;
+        ReleaseMouseCapture();
+        // a click (not a drag): select what is under it, or what is behind that on the next click at the same spot
+        if (e.ChangedButton == MouseButton.Left && _pressAt is { } at && (e.GetPosition(_vp) - at).Length < 4)
+        {
+            var hits = Hits(at);
+            if ((at - _lastClick).Length < 4 && hits.SequenceEqual(_lastHits) && hits.Count > 1) _hitIndex = (_hitIndex + 1) % hits.Count;
+            else _hitIndex = 0;
+            _lastClick = at; _lastHits = hits;
+            Picked?.Invoke(hits.Count == 0 ? null : hits[_hitIndex]);
+        }
+        _pressAt = null;
+    }
+
+    /// <summary>Every element under a point of the view, nearest first, each once.</summary>
+    private List<Guid> Hits(Point at)
+    {
+        var found = new List<(double d, Guid id)>();
+        VisualTreeHelper.HitTest(_vp, null, r =>
+        {
+            if (r is RayMeshGeometry3DHitTestResult m && m.VisualHit is Visual3D v && _ids.TryGetValue(v, out var id)) found.Add((m.DistanceToRayOrigin, id));
+            return HitTestResultBehavior.Continue;
+        }, new PointHitTestParameters(at));
+        return found.OrderBy(f => f.d).Select(f => f.id).Distinct().ToList();
+    }
+
+    /// <summary>Turns the view to frame an element.</summary>
+    public void FlyTo(Guid id)
+    {
+        if (_doc?.Project.Find<Element>(id) is not { } e) return;
+        var b = _doc.Geometry(e).Bounds();
+        if (b.IsEmpty) return;
+        if (Walking) { _walk.IsChecked = false; }
+        _target = new Point3D(b.Center.X, b.Center.Y, b.Center.Z);
+        _dist = Math.Max(b.Size.Length * 2.2, 6);
+        UpdateCamera();
+    }
+
+    // ------------------------------------------------------------------ walking
+    private const string WalkHint = "walking: W A S D / arrows move · drag to look · wheel = speed · PgUp/PgDn = level";
+    private double _eyeLevel;
+
+    private void StartWalk()
+    {
+        // stand at eye height (5'-6") on the storey being cut, or the lowest one, at the middle of the model
+        var levels = _doc?.Project.Levels.OrderBy(l => l.Elevation).ToList() ?? new();
+        _eyeLevel = CutZ is { } z ? z - 4 : levels.FirstOrDefault()?.Elevation ?? 0;
+        _target = new Point3D(_target.X, _target.Y, _eyeLevel + 5.5);
+        _dist = 0.6;
+        _pitch = 0;
+        UpdateCamera();
+        _hint.Text = WalkHint;
+        Focus();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (!Walking) { base.OnKeyDown(e); return; }
+        double y = _yaw * Math.PI / 180;
+        var fwd = new Vector3D(-Math.Cos(y), -Math.Sin(y), 0);   // the camera looks back along its offset
+        var right = new Vector3D(-fwd.Y, fwd.X, 0);
+        Vector3D move = e.Key switch
+        {
+            Key.W or Key.Up => fwd, Key.S or Key.Down => -fwd,
+            Key.A or Key.Left => right, Key.D or Key.Right => -right,
+            _ => new Vector3D(),
+        };
+        if (e.Key is Key.PageUp or Key.PageDown && _doc != null)
+        {
+            var levels = _doc.Project.Levels.OrderBy(l => l.Elevation).Select(l => l.Elevation).ToList();
+            int i = levels.FindIndex(z => Math.Abs(z - _eyeLevel) < 0.01);
+            i = Math.Clamp(i + (e.Key == Key.PageUp ? 1 : -1), 0, levels.Count - 1);
+            _eyeLevel = levels[i];
+            _target = new Point3D(_target.X, _target.Y, _eyeLevel + 5.5);
+            e.Handled = true;
+        }
+        if (move.Length > 0) { _target += move * _walkSpeed; e.Handled = true; }
+        UpdateCamera();
+    }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -203,6 +397,7 @@ public sealed class ModelView : Border
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
+        if (Walking) { _walkSpeed = Math.Clamp(_walkSpeed * (e.Delta > 0 ? 1.25 : 0.8), 0.2, 10); _hint.Text = $"{WalkHint} · step {_walkSpeed:0.0}'"; return; }
         _dist = Math.Clamp(_dist * (e.Delta > 0 ? 0.85 : 1 / 0.85), 1, 10000);
         UpdateCamera();
     }

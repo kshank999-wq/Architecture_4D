@@ -964,6 +964,7 @@ public partial class MainWindow : Window
         Plan.Selection.Clear();
         if (id is { } i) Plan.Selection.Add(i);
         Plan.InvalidateVisual();
+        Model3D.Highlight(Plan.Selection);
         ShowProperties();
     }
 

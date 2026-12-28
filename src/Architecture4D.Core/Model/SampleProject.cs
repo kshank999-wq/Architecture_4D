@@ -158,7 +158,7 @@ public static class SampleProject
         foreach (double x in new[] { 3.0, 21.0 })
         {
             var c = FamilyInstance.Create(p, "Column - Timber Post", "6x6");
-            c.LevelId = l1.Id; c.Location = new Vec3(x, -6, 0); c.TopLevelId = l2.Id; c.Params["Top Offset"] = "-1'";
+            c.LevelId = l1.Id; c.Location = new Vec3(x, -6, -0.5); c.TopLevelId = l2.Id; c.Params["Top Offset"] = "-1'"; // on the porch slab, 6" below the floor
             p.Elements.Add(c);
         }
         p.Elements.Add(new Beam { Name = "Porch Beam", LevelId = l2.Id, Start = new Vec2(2.5, -6), End = new Vec2(21.5, -6), TopOffset = -1, Width = 5.5 / 12, Depth = 11.25 / 12, Profile = BeamProfile.Glulam, Material = "Wood - Oak", Designation = "5-1/2 x 11-1/4 GL" });
