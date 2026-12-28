@@ -59,7 +59,7 @@ public sealed class FamilyDefinition
     public string ToJson() => JsonSerializer.Serialize(this, FamilyJson.Options);
     public static FamilyDefinition FromJson(string json) =>
         JsonSerializer.Deserialize<FamilyDefinition>(json, FamilyJson.Options)
-        ?? throw new InvalidDataException("not a family");
+        ?? throw new InvalidDataException("not a component");
 }
 
 public static class FamilyJson
@@ -198,7 +198,7 @@ public sealed class FamilyLibrary
                 using var r = new StreamReader(s);
                 var json = r.ReadToEnd();
                 try { lib.Add(FamilyDefinition.FromJson(json)); }
-                catch (JsonException e) { throw new InvalidDataException($"built-in family {name}: {e.Message}", e); }
+                catch (JsonException e) { throw new InvalidDataException($"built-in component {name}: {e.Message}", e); }
             }
             return _builtIn = lib;
         }

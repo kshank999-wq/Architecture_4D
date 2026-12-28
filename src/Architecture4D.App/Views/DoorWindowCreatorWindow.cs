@@ -215,7 +215,7 @@ public sealed class DoorWindowCreatorWindow : Window
         header.Children.Add(logo);
         header.Children.Add(new Border { Width = 1, Background = Res("BorderBrush"), Margin = new Thickness(0, 12, 14, 12) });
         header.Children.Add(new TextBlock { Text = "Door & Window Creator", FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0) });
-        header.Children.Add(new TextBlock { Text = "Family", Foreground = Res("TextSubtleBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        header.Children.Add(new TextBlock { Text = "Component", Foreground = Res("TextSubtleBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
         _name.Height = 26;
         header.Children.Add(_name);
         _chip.Child = _chipText;
@@ -666,7 +666,7 @@ public sealed class DoorWindowCreatorWindow : Window
         var typeRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         var dup = Btn("Duplicate…"); var addType = Btn("New…");
         dup.ToolTip = "A copy of this type under a new name; the original type is not changed";
-        addType.ToolTip = "A new type with the family's defaults";
+        addType.ToolTip = "A new type with the component's defaults";
         dup.Margin = addType.Margin = new Thickness(6, 0, 0, 0);
         DockPanel.SetDock(addType, Dock.Right); DockPanel.SetDock(dup, Dock.Right);
         typeRow.Children.Add(addType); typeRow.Children.Add(dup);
@@ -898,7 +898,7 @@ public sealed class DoorWindowCreatorWindow : Window
         _capturePage.Children.Add(Heading("1  Pick the corners"));
         _capturePage.Children.Add(Note("Click two diagonal corners of the opening on the scan, either diagonal. Zoom with the wheel; pan with the right or middle button."));
         var classify = new ComboBox { ItemsSource = Enum.GetValues<BoundaryKind>().Select(k => Spaced(k.ToString())).ToList(), SelectedIndex = (int)(_evidence?.Boundary ?? BoundaryKind.Observed) };
-        classify.ToolTip = "Observed is the outside of what can be seen. Say what the corners are the corners of, so the family is sized from the right edge.";
+        classify.ToolTip = "Observed is the outside of what can be seen. Say what the corners are the corners of, so the component is sized from the right edge.";
         classify.SelectionChanged += (_, _) =>
         {
             if (_evidence == null) return;
@@ -1148,11 +1148,11 @@ public sealed class DoorWindowCreatorWindow : Window
     {
         if (_creator == null) { Status("Nothing to save yet."); return false; }
         var name = _name.Text.Trim();
-        if (name.Length == 0) { Status("Give the family a name."); return false; }
+        if (name.Length == 0) { Status("Give the component a name."); return false; }
         var existing = _doc.Project.Library.Find(name);
         if (_baseRevision == 0 && existing != null)
         {
-            Status($"There is already a family called '{name}'. Choose another name, or open that family to change it.");
+            Status($"There is already a component called '{name}'. Choose another name, or open that component to change it.");
             return false;
         }
         _creator.Family.Name = name;
@@ -1206,7 +1206,7 @@ public sealed class DoorWindowCreatorWindow : Window
             }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException)
             {
-                MessageBox.Show(this, e.Message + "\n\nThe family is saved; place it by hand from the ribbon.", "Not placed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, e.Message + "\n\nThe component is saved; place it by hand from the ribbon.", "Not placed", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
         Close();

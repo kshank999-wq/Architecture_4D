@@ -2472,6 +2472,20 @@ Section("Roofs: ridges, hips, valleys; gutters and downspouts; LID");
     Check("new roofing types to choose", new[] { "Roof - Clay Tile on Rafters", "Roof - Slate on Rafters", "Roof - Concrete Tile on Rafters", "Roof - Corrugated Metal on Rafters", "Roof - Modified Bitumen, Low Slope" }.All(n => rp.Assembly(n) != null));
 }
 
+Section("Views of their own: elevations and sections, found and drawn alone");
+{
+    var vp0 = SampleProject.House();
+    var vd = new Document(vp0);
+    var free = new Architecture4D.Core.Sheets.Viewport { Kind = Architecture4D.Core.Sheets.ViewportKind.Elevation, Direction = Architecture4D.Core.Views.ViewDirection.North, FeetPerInch = 4 };
+    vd.Edit("view", p => p.Views.Add(free));
+    Check("a view not on a sheet is found, without a sheet", vp0.FindView(free.Id) is { sheet: null });
+    var drawn = Architecture4D.Core.Sheets.SheetRenderer.ViewDrawing(vd, free);
+    Check("  drawn alone with its title", drawn.Lines.Count > 20 && drawn.Texts.Any(t => t.Text == "NORTH ELEVATION"));
+    vd.Edit("scale", p => p.FindView(free.Id)!.Value.vp.FeetPerInch = 8);
+    Check("  edits are undoable", vd.Project.FindView(free.Id)!.Value.vp.FeetPerInch == 8 && vd.Undo() != null && vd.Project.FindView(free.Id)!.Value.vp.FeetPerInch == 4);
+    Check("  and saved with the project", Project.FromJson(vd.Project.ToJson()).Views.Count == 1);
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

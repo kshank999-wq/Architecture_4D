@@ -201,6 +201,15 @@ public partial class MainWindow
             Select(roof.Id);
             if (!roof.Gutters || roof.PlacedDownspouts.Count == 0) throw new InvalidOperationException("no gutters on the sample roof");
         });
+        await Step("New elevations as views of their own, listed in the browser", () =>
+        {
+            Run("NEWELEVATIONS", none);
+            if (_doc.Project.Views.Count == 0 && !_doc.Project.Sheets.SelectMany(x => x.Viewports).Any(v => v.Kind == Core.Sheets.ViewportKind.Elevation)) throw new InvalidOperationException("no elevations");
+        });
+        {
+            var view = _doc.Project.Views.FirstOrDefault() ?? _doc.Project.Sheets.SelectMany(x => x.Viewports).First(v => v.Kind == Core.Sheets.ViewportKind.Elevation);
+            await Dialog("view editor", () => new ViewEditorWindow(this, view.Id));
+        }
         await Step("LID schedule", () => Run("STORMSCHEDULE", none), shot: false);
         foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "lid " + w.Title); w.Close(); }
         await Step("back from the roof", () => Select(null), shot: false);

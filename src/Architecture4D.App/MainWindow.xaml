@@ -142,7 +142,7 @@
                                     <TextBlock Text="Window" TextAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource RibbonIconButton}" Tag="COMPONENT" ToolTip="Place any family" Click="Ribbon_Click">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="COMPONENT" ToolTip="Place any component: a door, window, column, fixture, furniture or equipment from the component library" Click="Ribbon_Click">
                                 <StackPanel MinWidth="52">
                                     <icons:VxIcon Kind="ArchComponent" Width="26" Height="26" Margin="0,2,0,4"/>
                                     <TextBlock Text="Component" TextAlignment="Center" FontSize="11"/>

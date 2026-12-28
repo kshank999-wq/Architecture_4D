@@ -217,18 +217,14 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>A sheet as a picture at a resolution (dots per inch), white paper and black ink.</summary>
-    internal static void SavePicture(SheetDrawing d, string path, double dpi)
+    /// <summary>Draws a sheet drawing at a resolution (pixels per inch of paper), its top-left at the origin.</summary>
+    internal static void Paint(DrawingContext dc, SheetDrawing d, double dpi)
     {
-        int w = (int)Math.Round(d.Width * dpi), h = (int)Math.Round(d.Height * dpi);
-        var visual = new DrawingVisual();
         Point S(Vec2 v) => new(v.X * dpi, (d.Height - v.Y) * dpi);
         var regular = new Typeface(new FontFamily("Arial"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         var bold = new Typeface(new FontFamily("Arial"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
         Color G(double g) { byte b = (byte)Math.Round(Math.Clamp(g, 0, 1) * 255); return Color.FromRgb(b, b, b); }
-        using (var dc = visual.RenderOpen())
-        {
-            dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
+
             foreach (var l in d.Lines)
             {
                 if (l.Points.Count < 2) continue;
@@ -249,6 +245,17 @@ public partial class MainWindow
                 dc.DrawText(ft, new Point(x, at.Y - ft.Baseline));
                 if (Math.Abs(t.Angle) > 1e-9) dc.Pop();
             }
+            }
+
+    /// <summary>A sheet as a picture at a resolution (dots per inch), white paper and black ink.</summary>
+    internal static void SavePicture(SheetDrawing d, string path, double dpi)
+    {
+        int w = (int)Math.Round(d.Width * dpi), h = (int)Math.Round(d.Height * dpi);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
+            Paint(dc, d, dpi);
         }
         var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(visual);

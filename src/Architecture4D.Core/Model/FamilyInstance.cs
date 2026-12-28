@@ -39,9 +39,9 @@ public sealed class FamilyInstance : Element
     /// <summary>Places a family, taking its category and default type from the library.</summary>
     public static FamilyInstance Create(Project p, string family, string? type = null)
     {
-        var fam = p.Library.Find(family) ?? throw new ArgumentException($"family '{family}' is not in the library");
+        var fam = p.Library.Find(family) ?? throw new ArgumentException($"component '{family}' is not in the library");
         if (type != null && !fam.Types.ContainsKey(type))
-            throw new ArgumentException($"family '{family}' has no type '{type}' (it has: {string.Join(", ", fam.Types.Keys)})");
+            throw new ArgumentException($"component '{family}' has no type '{type}' (it has: {string.Join(", ", fam.Types.Keys)})");
         return new FamilyInstance { Family = fam.Name, TypeName = type ?? fam.DefaultType, FamilyCategory = fam.Category, Name = fam.Name };
     }
 
@@ -98,10 +98,10 @@ public sealed class FamilyInstance : Element
         var fam = ctx.Library.Find(Family);
         if (fam == null)
         {
-            g.Warnings.Add($"family '{Family}' is not in the library");
+            g.Warnings.Add($"component '{Family}' is not in the library");
             return g;
         }
-        if (fam.Category != FamilyCategory) g.Warnings.Add($"recorded as {FamilyCategory} but the family is now {fam.Category}");
+        if (fam.Category != FamilyCategory) g.Warnings.Add($"recorded as {FamilyCategory} but the component is now {fam.Category}");
         var m = Placement(p, out var host);
         if (HostId != null && host == null)
         {

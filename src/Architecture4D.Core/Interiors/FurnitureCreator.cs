@@ -97,7 +97,7 @@ public sealed class FurnitureCreator
     {
         if (_f.Types.Count == 0) _f.Types["Default"] = new Dictionary<string, object?>();
         var problems = Validate(_f);
-        if (problems.Count > 0) throw new InvalidOperationException($"family '{_f.Name}' is not valid: " + string.Join("; ", problems));
+        if (problems.Count > 0) throw new InvalidOperationException($"component '{_f.Name}' is not valid: " + string.Join("; ", problems));
         return _f;
     }
 

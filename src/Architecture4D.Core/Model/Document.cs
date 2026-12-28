@@ -165,7 +165,7 @@ public sealed class Document
     private static string GridHash(Project p) => JsonSerializer.Serialize(p.Grids, Project.Json);
 
     /// <summary>Sheets and what only the drawings read: the layers that are off and the details. A change to them is an edit, with no geometry to rebuild.</summary>
-    private static string SheetHash(Project p) => JsonSerializer.Serialize(new { p.Sheets, p.LayersOff, p.Details, p.AutoDetailSheets }, Project.Json);
+    private static string SheetHash(Project p) => JsonSerializer.Serialize(new { p.Sheets, p.LayersOff, p.Details, p.AutoDetailSheets, p.Views }, Project.Json);
 
     /// <summary>Annotation is documentation: it changes no geometry but is still an edit.</summary>
     private static string AnnotationHash(Project p) => JsonSerializer.Serialize(p.Annotations, Project.Json);

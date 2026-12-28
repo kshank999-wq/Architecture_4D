@@ -140,6 +140,7 @@ public partial class MainWindow : Window
         LevelBox.SelectedItem = _doc.Project.Level(_levelId)?.Name;
         _refreshingLevels = false;
         Plan.Show(_doc, _levelId);
+        RefreshViewEditors();
         _model3DStale = true;
         if (ViewTabs.SelectedIndex == 1) Show3D();
         if (CurrentSheet == null) _sheetId = null;
@@ -203,7 +204,7 @@ public partial class MainWindow : Window
         "TERRAIN", "TERRAINIMPORT", "PAD", "SPOT", "SLOPEARROW", "EARTHWORK", "SPRAY", "ROTOR", "BUBBLER", "HEADLAYOUT", "TREEBUBBLERS",
         "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE",
         "COORDINATES", "SETCENTER", "ZOOMCENTER", "WPSECTION",
-        "LAYERS", "DETAILS", "WALLDETAIL", "EXPORTDETAIL", "DETAILSHEET", "BIDSCHEDULE", "BIDSHEET", "SHEETDESIGNER", "SHEETTEMPLATE", "SHEETFIELDS", "REVISIONS", "SHEETNUMBER", "SCALEBAR", "SAVETEMPLATE", "EXPORTSTANDARDS", "IMPORTSTANDARDS", "PLOTSHEET", "BATCHPLOT", "NORTHARROW", "CAPTURE",
+        "LAYERS", "NEWELEVATIONS", "DETAILS", "WALLDETAIL", "EXPORTDETAIL", "DETAILSHEET", "BIDSCHEDULE", "BIDSHEET", "SHEETDESIGNER", "SHEETTEMPLATE", "SHEETFIELDS", "REVISIONS", "SHEETNUMBER", "SCALEBAR", "SAVETEMPLATE", "EXPORTSTANDARDS", "IMPORTSTANDARDS", "PLOTSHEET", "BATCHPLOT", "NORTHARROW", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -346,6 +347,7 @@ public partial class MainWindow : Window
                 case "BUBBLER": case "HEADLAYOUT": case "TREEBUBBLERS": case "LATERAL": case "MAINLINE": case "DRIPLINE": case "VALVE":
                 case "CONTROLLER": case "BACKFLOW": case "SIZEPIPES": case "IRRIGATIONSCHEDULE": RunGrading(cmd); break;
                 case "LAYERS": RunLayers(args); break;
+                case "NEWELEVATIONS": NewElevations(); break;
                 case "DETAILS": case "WALLDETAIL": case "EXPORTDETAIL": case "DETAILSHEET": case "BIDSCHEDULE": case "BIDSHEET": RunDetails(cmd, args); break;
                 case "COORDINATES": case "SETCENTER": case "ZOOMCENTER": case "WPSECTION": RunCoordinates(cmd, args); break;
                 case "SHEETDESIGNER": case "SHEETTEMPLATE": case "SHEETFIELDS": case "REVISIONS": case "SHEETNUMBER": case "SCALEBAR":
@@ -472,7 +474,7 @@ public partial class MainWindow : Window
         else
         {
             if (selected != null && fam != null && fam.Category is Category.Doors or Category.Windows)
-                Log($"{fam.Name} is a library family, not made in the creator; starting a new design.");
+                Log($"{fam.Name} is a library component, not made in the creator; starting a new design.");
             DoorWindowCreatorWindow.New(this, _doc).ShowDialog();
         }
     }
@@ -1329,6 +1331,19 @@ public partial class MainWindow : Window
         foreach (var l in _doc.Project.Levels.OrderBy(l => l.Elevation))
             views.Items.Add(Node($"Floor Plan: {l.Name}", ("level", l.Id)));
         views.Items.Add(Node("3D View", ("cmd", "3D")));
+        // every elevation and section: on sheets and not yet placed, each opened and edited on its own
+        var all = _doc.Project.Views.Select(v => (vp: v, sheet: (Sheet?)null))
+            .Concat(_doc.Project.Sheets.SelectMany(sh => sh.Viewports.Select(v => (vp: v, sheet: (Sheet?)sh)))).ToList();
+        var elev = Node("Elevations", open: true);
+        foreach (var (vp, sh) in all.Where(x => x.vp.Kind == ViewportKind.Elevation).OrderBy(x => x.vp.Direction))
+            elev.Items.Add(Node($"{SheetLayout.Name(_doc, vp)}{(sh != null ? $"  ({sh.Number})" : "")}", ("view", vp.Id)));
+        elev.Items.Add(Node("+ New elevations (N, S, E, W)", ("cmd", "NEWELEVATIONS")));
+        views.Items.Add(elev);
+        var secs = Node("Sections", open: true);
+        foreach (var (vp, sh) in all.Where(x => x.vp.Kind == ViewportKind.Section))
+            secs.Items.Add(Node($"{SheetLayout.Name(_doc, vp)}{(sh != null ? $"  ({sh.Number})" : "")}", ("view", vp.Id)));
+        secs.Items.Add(Node("+ New section (draw it in plan)", ("cmd", "SECTION")));
+        views.Items.Add(secs);
         Browser.Items.Add(views);
 
         var sched = Node("Schedules / Quantities", open: true);
@@ -1343,7 +1358,7 @@ public partial class MainWindow : Window
         if (sheets.Items.Count == 0) sheets.Items.Add(Node("(none: SHEETSET makes a set)", ("cmd", "SHEETSET")));
         Browser.Items.Add(sheets);
 
-        var fams = Node("Families");
+        var fams = Node("Components");
         foreach (var g in _doc.Project.Library.All.GroupBy(f => f.Category).OrderBy(g => g.Key.ToString()))
         {
             var c = Node(g.Key.ToString());
@@ -1368,6 +1383,7 @@ public partial class MainWindow : Window
             case ("cmd", string cmd): Run(cmd, Array.Empty<string>()); break;
             case ("family", string fam): StartPlacing(fam); break;
             case ("sheet", Guid sid): OpenSheet(sid); break;
+            case ("view", Guid vid): OpenView(vid); break;
         }
     }
 

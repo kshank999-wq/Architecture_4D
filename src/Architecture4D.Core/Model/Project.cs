@@ -73,6 +73,17 @@ public sealed class Project
     public UnitSystem Units { get; set; } = UnitSystem.Imperial;
     public ProjectLocation Location { get; set; } = new();
     /// <summary>The drawing layers turned off (see <see cref="DrawingLayers"/>); everything else shows.</summary>
+    /// <summary>Elevations and sections not placed on a sheet yet (the browser lists these with the placed ones).</summary>
+    public List<Sheets.Viewport> Views { get; set; } = new();
+
+    /// <summary>A view by id: one of <see cref="Views"/>, or a viewport on a sheet (with its sheet).</summary>
+    public (Sheets.Viewport vp, Sheets.Sheet? sheet)? FindView(Guid id)
+    {
+        if (Views.FirstOrDefault(v => v.Id == id) is { } free) return (free, null);
+        foreach (var s in Sheets) if (s.Viewports.FirstOrDefault(v => v.Id == id) is { } vp) return (vp, s);
+        return null;
+    }
+
     /// <summary>The project's details (wall sections, connections...), placed on detail sheets.</summary>
     public List<Details.Detail> Details { get; set; } = new();
     /// <summary>A detail added to the project goes onto the detail sheets (A-501...) by itself.</summary>

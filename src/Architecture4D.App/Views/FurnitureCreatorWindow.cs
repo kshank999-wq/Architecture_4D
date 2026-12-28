@@ -53,7 +53,7 @@ public sealed class FurnitureCreatorWindow : Window
             form.Children.Add(c);
         }
         Field("Template", _template);
-        Field("Family name", _name);
+        Field("Component name", _name);
         Field("Length / width", _length);
         Field("Depth", _depth);
         Field("Height", _height);
@@ -105,7 +105,7 @@ public sealed class FurnitureCreatorWindow : Window
         try
         {
             string name = _name.Text.Trim();
-            if (name.Length == 0) throw new FormatException("give the family a name");
+            if (name.Length == 0) throw new FormatException("give the component a name");
             if (!int.TryParse(_bays.Text, out int bays) || bays < 1 || bays > 20) throw new FormatException("bays must be 1 to 20");
             if (!int.TryParse(_shelves.Text, out int shelves) || shelves < 0 || shelves > 20) throw new FormatException("shelves must be 0 to 20");
             string m1 = _material.SelectedItem as string ?? "Wood - Oak", m2 = _material2.SelectedItem as string ?? "Wood - Walnut";
@@ -143,9 +143,9 @@ public sealed class FurnitureCreatorWindow : Window
         if (!Build() || _built == null) return;
         var fam = _built;
         if (_doc.Project.Families.Any(f => f.Name == fam.Name) &&
-            MessageBox.Show(this, $"Replace the project family '{fam.Name}'? Placed copies take the new design.", Title, MessageBoxButton.OKCancel) != MessageBoxResult.OK)
+            MessageBox.Show(this, $"Replace the project component '{fam.Name}'? Placed copies take the new design.", Title, MessageBoxButton.OKCancel) != MessageBoxResult.OK)
             return;
-        _doc.Edit($"create family {fam.Name}", p =>
+        _doc.Edit($"create component {fam.Name}", p =>
         {
             p.Families.RemoveAll(f => f.Name == fam.Name);
             p.Families.Add(fam);

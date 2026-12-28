@@ -522,6 +522,32 @@ public static class SheetRenderer
         }
     }
 
+    /// <summary>One view (an elevation, section or plan viewport) alone on paper its own size, for the view editor.</summary>
+    public static SheetDrawing ViewDrawing(Document doc, Viewport vp)
+    {
+        Shared.SheetStore.Use(doc.Project);
+        var paper = SheetSize.Standard[0];
+        var (w, h) = Size(doc, vp, paper);
+        double W = w + 1.0, H = h + 1.4;
+        var copy = new Viewport
+        {
+            Id = vp.Id, Kind = vp.Kind, LevelId = vp.LevelId, Direction = vp.Direction, SectionStart = vp.SectionStart, SectionEnd = vp.SectionEnd,
+            FarClip = vp.FarClip, FeetPerInch = vp.FeetPerInch, Title = vp.Title, Number = vp.Number, Schedule = vp.Schedule, DetailId = vp.DetailId,
+            Center = new Vec2(W / 2, 1.0 + h / 2),
+        };
+        var d = new SheetDrawing { Number = "", Title = SheetLayout.Name(doc, vp), Width = W, Height = H, DrawingArea = new SheetRect(0, 0, W, H) };
+        var sheet = new Sheet { Size = paper.Name };
+        switch (copy.Kind)
+        {
+            case ViewportKind.Plan: DrawPlan(doc, sheet, copy, paper, d); break;
+            case ViewportKind.SitePlan: DrawSitePlan(doc, copy, paper, d); break;
+            case ViewportKind.Elevation: case ViewportKind.Section: DrawProjected(doc, copy, d); break;
+            case ViewportKind.Detail: DrawDetail(doc, copy, d); break;
+            default: DrawSchedule(doc, copy, paper, d); break;
+        }
+        return d;
+    }
+
     /// <summary>One detail on a sheet of its own size, with its title, for a picture or a PDF of it alone.</summary>
     public static SheetDrawing DetailDrawing(Details.Detail det, double? feetPerInch = null)
     {
