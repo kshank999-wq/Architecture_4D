@@ -238,6 +238,17 @@ public partial class MainWindow
             await Dialog("framing view of the wet wall", () => new FramingViewWindow(this, wet.Id));
         }
         await Step("framing cut list", () => Run("CUTLISTFRAMING", none), shot: false);
+        await Step("Construction sequence video (short, small) and a two-key walkthrough video", () =>
+        {
+            var steps = Core.Video.BuildSequence.Construction(_doc.Project);
+            var path = Path.Combine(SmokeFolder!, "sequence.avi");
+            int n = VideoMaker.BuildVideo(path, _doc, steps, 320, 180, 10, 0.3, null);
+            var walk = new List<(Vec3, Vec3)> { (new Vec3(-30, -30, 20), new Vec3(20, 14, 5)), (new Vec3(60, -30, 20), new Vec3(20, 14, 5)) };
+            int m = VideoMaker.Write(Path.Combine(SmokeFolder!, "walk.avi"), _doc, walk, 320, 180, 10, null, null);
+            if (n < steps.Count || m != 2 || new FileInfo(path).Length < 5000) throw new InvalidOperationException("the videos are empty");
+            Log($"sequence: {steps.Count} steps, {n} frames, {new FileInfo(path).Length / 1024} KB");
+        }, shot: false);
+        await Dialog("video window", () => new WalkthroughWindow(this));
         await Step("MEP connections and conflicts", () => { Run("MEPCONNECTIONS", none); Run("MEPCHECK", none); }, shot: false);
         foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "mep " + w.Title); w.Close(); }
         await Step("LID schedule", () => Run("STORMSCHEDULE", none), shot: false);

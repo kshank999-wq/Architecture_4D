@@ -40,6 +40,9 @@ public sealed class RenderSettings
     /// <summary>Photographed textures to put on materials, by material name (<see cref="RenderAssets.Textures"/>).</summary>
     public Dictionary<string, TextureMaps> Textures { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(30);
+    /// <summary>A walkthrough: the camera at every frame (model feet), rendered as an MP4 at <see cref="Fps"/>; null for a still.</summary>
+    public List<(Vec3 eye, Vec3 target)>? Path { get; set; }
+    public int Fps { get; set; } = 30;
 }
 
 /// <summary>Sunlight study input: place, date and local clock time.</summary>
@@ -169,10 +172,28 @@ public sealed class BlenderCyclesEngine : IRenderEngine
 
             # cameras arrive from glTF; pick the named one or the first
             cams = [o for o in scene.objects if o.type == 'CAMERA']
-            if not cams:
+            PATH = [{{string.Join(", ", (s.Path ?? new()).Select(k => string.Create(ci, $"(({k.eye.X - o.X:0.###}, {k.eye.Y - o.Y:0.###}, {k.eye.Z - o.Z:0.###}), ({k.target.X - o.X:0.###}, {k.target.Y - o.Y:0.###}, {k.target.Z - o.Z:0.###}))")))}}]   # model feet from ORIGIN
+            if not cams and not PATH:
                 print('A4D: the scene has no camera', file=sys.stderr); sys.exit(1)
-            cam = next((c for c in cams if CAMERA and c.name.startswith(CAMERA)), cams[0])
+            if cams:
+                cam = next((c for c in cams if CAMERA and c.name.startswith(CAMERA)), cams[0])
+            else:
+                cam = bpy.data.objects.new('Walkthrough', bpy.data.cameras.new('Walkthrough'))
+                scene.collection.objects.link(cam)
             scene.camera = cam
+            if PATH:
+                # the walkthrough: the camera keyed at every frame, looking at its target
+                cam.data.lens = 24
+                for i, (eye, target) in enumerate(PATH):
+                    e = mathutils.Vector(eye) * 0.3048; t = mathutils.Vector(target) * 0.3048
+                    cam.location = e
+                    cam.rotation_mode = 'QUATERNION'
+                    cam.rotation_quaternion = (t - e).to_track_quat('-Z', 'Y')
+                    cam.keyframe_insert('location', frame=i + 1)
+                    cam.keyframe_insert('rotation_quaternion', frame=i + 1)
+                scene.frame_start = 1
+                scene.frame_end = len(PATH)
+                scene.render.fps = {{s.Fps}}
 
             # sky and sun: an HDRI environment, or the physical sky
             world = bpy.data.worlds.new('A4D Sky'); scene.world = world; world.use_nodes = True
@@ -334,7 +355,17 @@ public sealed class BlenderCyclesEngine : IRenderEngine
                     nm = nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = 0.8
                     links.new(image(nor, True).outputs['Color'], nm.inputs['Color'])
                     links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
-            bpy.ops.render.render(write_still=True)
+            if PATH:
+                r = scene.render
+                r.image_settings.file_format = 'FFMPEG'
+                r.ffmpeg.format = 'MPEG4'
+                r.ffmpeg.codec = 'H264'
+                r.ffmpeg.constant_rate_factor = 'HIGH'
+                r.filepath = OUT
+                r.use_file_extension = False
+                bpy.ops.render.render(animation=True)
+            else:
+                bpy.ops.render.render(write_still=True)
             print('A4D: wrote', OUT)
             """;
     }

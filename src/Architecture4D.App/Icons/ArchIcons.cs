@@ -377,6 +377,15 @@ public partial class VxIcon
                 P("M8,3 L8,21", null, F("#FFE74C3C"), 2.4);
                 P("M14,14 L20,20 M20,14 L14,20", null, Accent, 1.8);
                 return true;
+            case "ArchVideo":
+                P("M2,6 L16,6 L16,18 L2,18 Z", PaperFil, Ink, 1.3);
+                P("M16,10 L22,6 L22,18 L16,14 Z", Accent, null, 0);
+                return true;
+            case "ArchBuildVideo":
+                P("M3,20 L21,20", null, Ink, 1.4);
+                P("M5,20 L5,12 L12,6 L19,12 L19,20", null, EdgeDeep, 1.2);
+                P("M8,20 L8,14 M12,20 L12,10 M16,20 L16,14", null, Accent, 1.4);
+                return true;
             case "ArchGutter":
                 P("M3,8 L15,3 L21,8", null, Ink, 1.4);
                 P("M4,9 L4,12 Q4,14 6,14 L18,14 Q20,14 20,12 L20,9", null, Accent, 1.6);

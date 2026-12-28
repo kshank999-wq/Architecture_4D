@@ -133,3 +133,28 @@ public partial class MainWindow
         RefreshAll();
     }
 }
+
+public partial class MainWindow
+{
+    internal (Core.Geometry.Vec3 eye, Core.Geometry.Vec3 target) ModelCamera => Model3D.Camera;
+
+    internal void SetModelCamera(Core.Geometry.Vec3 eye, Core.Geometry.Vec3 target)
+    {
+        if (ViewTabs.SelectedIndex != 1) Run("3D", Array.Empty<string>());
+        Model3D.SetCamera(eye, target);
+    }
+
+    internal void LogLine(string s) => Log(s);
+
+    /// <summary>A photoreal walkthrough through the Blender bridge, as an MP4; returns what happened.</summary>
+    internal async Task<string> RenderWalkthrough(List<(Core.Geometry.Vec3 eye, Core.Geometry.Vec3 target)> frames, int w, int h, int fps, string path)
+    {
+        var engine = new Core.Render.BlenderCyclesEngine();
+        if (engine.Unavailable is { } why) return "Blender is needed for photoreal video: " + why;
+        var scene = Core.Export.Scene.From(_doc);
+        var settings = new Core.Render.RenderSettings { Width = w, Height = h, Samples = 32, Engine = "Eevee", Path = frames, Fps = fps, Timeout = TimeSpan.FromHours(12) };
+        var r = await engine.RenderAsync(scene, settings, path);
+        Log(r.Success ? $"photoreal walkthrough: {path} ({r.Elapsed:hh\\:mm\\:ss})" : "photoreal walkthrough failed: " + r.Log[^Math.Min(r.Log.Length, 600)..]);
+        return r.Success ? $"Wrote {System.IO.Path.GetFileName(path)} in {r.Elapsed:hh\\:mm\\:ss}." : "Blender could not render it; the log is in the History pane.";
+    }
+}

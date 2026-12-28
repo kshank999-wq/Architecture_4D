@@ -84,6 +84,9 @@ public sealed class Project
         return null;
     }
 
+    /// <summary>Walkthroughs recorded from the 3D view, for videos.</summary>
+    public List<Video.Walkthrough> Walkthroughs { get; set; } = new();
+
     /// <summary>The project's details (wall sections, connections...), placed on detail sheets.</summary>
     public List<Details.Detail> Details { get; set; } = new();
     /// <summary>A detail added to the project goes onto the detail sheets (A-501...) by itself.</summary>

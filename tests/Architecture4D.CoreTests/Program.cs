@@ -2571,6 +2571,26 @@ Section("Framing view: hand edits, the cut list, wall systems sections");
     Check("  and becomes a labelled detail", det.Lines.Count > 20 && det.Texts.All(t => t.Text == t.Text.ToUpperInvariant()));
 }
 
+Section("Video: walkthroughs, build sequences, AVI");
+{
+    var wt = new Architecture4D.Core.Video.Walkthrough { Fps = 10, Keys = { new(new Vec3(0, 0, 5), new Vec3(10, 0, 5), 2), new(new Vec3(10, 0, 5), new Vec3(20, 0, 5), 3), new(new Vec3(10, 10, 5), new Vec3(10, 20, 5), 1) } };
+    var frames = wt.Frames();
+    Check("a walkthrough has a frame for every tick and passes through its keys", frames.Count == 2 * 10 + 3 * 10 + 1 && frames[0].eye == wt.Keys[0].Eye && frames[^1].eye == wt.Keys[^1].Eye && frames[20].eye.DistanceTo(wt.Keys[1].Eye) < 1e-9);
+    Check("  smoothly: no frame jumps", frames.Zip(frames.Skip(1)).All(f => f.First.eye.DistanceTo(f.Second.eye) < 1.5));
+    var vp = SampleProject.House();
+    var steps = Architecture4D.Core.Video.BuildSequence.Construction(vp);
+    Check("the construction sequence goes foundation, framing, roof, rough-in, close-in, finishes, landscape", steps.Count >= 8 && steps[0].Caption.StartsWith("Foundation") && steps.Any(x => x.Caption.StartsWith("Wall framing") && x.FramingOnly) && steps.FindIndex(x => x.Caption.StartsWith("Roof")) > steps.FindIndex(x => x.Caption.StartsWith("Wall")) && steps.Any(x => x.Caption.StartsWith("Plumbing")) && steps[^1].Caption.StartsWith("Landscape"), string.Join(" / ", steps.Select(x => x.Caption)));
+    Check("  each step keeps what is built and adds to it", steps.Zip(steps.Skip(1)).All(z => z.First.Visible.IsSubsetOf(z.Second.Visible)) && steps[^1].Visible.Count == vp.Elements.Count(e => e.Category != Category.Rooms));
+    Check("the design history runs in the order things were drawn", Architecture4D.Core.Video.BuildSequence.History(vp).Count is > 1 and <= 13);
+    using var ms = new MemoryStream();
+    using (var avi = new Architecture4D.Core.Video.AviWriter(ms, 64, 36, 30)) { avi.AddFrame(new byte[] { 0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9 }); avi.AddFrame(new byte[] { 0xFF, 0xD8, 4, 0xFF, 0xD9 }); }
+    var bytes = ms.ToArray();
+    string Four(int at) => System.Text.Encoding.ASCII.GetString(bytes, at, 4);
+    Check("an AVI: RIFF, AVI, its frames counted, an index", Four(0) == "RIFF" && Four(8) == "AVI " && BitConverter.ToInt32(bytes, 4) == bytes.Length - 8 && BitConverter.ToInt32(bytes, 48) == 2 && System.Text.Encoding.ASCII.GetString(bytes).Contains("idx1") && System.Text.Encoding.ASCII.GetString(bytes).Contains("MJPG"));
+    var script = Architecture4D.Core.Render.BlenderCyclesEngine.Script("a.glb", "out.mp4", new Architecture4D.Core.Render.RenderSettings { Path = frames, Fps = 10 }, null);
+    Check("a photoreal walkthrough keys the camera every frame and writes an MP4", script.Contains("keyframe_insert('location'") && script.Contains("FFMPEG") && script.Contains("render(animation=True)"));
+}
+
 Section("Clash checks (CLASH-01, CLASH-02, CLASH-03)");
 {
     // exact test: touching is not a clash, running in is, and depth is how far

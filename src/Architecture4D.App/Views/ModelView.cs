@@ -50,6 +50,12 @@ public sealed class ModelView : Border
     public bool Walking => _walk.IsChecked == true;
     private double _walkSpeed = 1.5;
 
+    /// <summary>Only elements this passes are shown (for build-sequence videos); null shows all.</summary>
+    public Func<Element, bool>? Filter { get; set; }
+    private StackPanel? _bar;
+    /// <summary>The Cut / X-ray / Walk bar over the view (off for video frames).</summary>
+    public bool ShowToolbar { get => _bar?.Visibility == Visibility.Visible; set { if (_bar != null) _bar.Visibility = value ? Visibility.Visible : Visibility.Collapsed; } }
+
     public event Action<Guid?>? Picked;
     /// <summary>Double-click on an element.</summary>
     public event Action<Guid>? Opened;
@@ -57,6 +63,19 @@ public sealed class ModelView : Border
     /// <summary>Where the camera is and where it looks, for walkthrough keyframes.</summary>
     public (Vec3 eye, Vec3 target) Camera =>
         (new Vec3(_cam.Position.X, _cam.Position.Y, _cam.Position.Z), new Vec3(_cam.Position.X + _cam.LookDirection.X, _cam.Position.Y + _cam.LookDirection.Y, _cam.Position.Z + _cam.LookDirection.Z));
+
+    /// <summary>The view as it is now, rendered to a picture of a size (for video frames).</summary>
+    public System.Windows.Media.Imaging.BitmapSource Snapshot(int width, int height)
+    {
+        Width = width; Height = height;
+        Measure(new Size(width, height));
+        Arrange(new Rect(0, 0, width, height));
+        UpdateLayout();
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(this);
+        bmp.Freeze();
+        return bmp;
+    }
 
     public void SetCamera(Vec3 eye, Vec3 target)
     {
@@ -86,6 +105,7 @@ public sealed class ModelView : Border
         });
         _vp.Children.Add(_scene);
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 0), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
+        _bar = bar;
         bar.Children.Add(new TextBlock { Text = "Cut ", VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.Gainsboro });
         bar.Children.Add(_cutBox);
         bar.Children.Add(_xray);
@@ -160,6 +180,7 @@ public sealed class ModelView : Border
         foreach (var (e, g) in doc.All())
         {
             if (e is Room) continue; // rooms are spaces, not solids
+            if (Filter != null && !Filter(e)) continue;
             if (!p.LayerShown(Architecture4D.Core.Model.DrawingLayers.Of(e))) continue; // its layer is off
             if (CutZ is { } cz && g.Bounds() is { IsEmpty: false } eb && eb.Min.Z > cz) continue; // above the cut
             bool xr = XRay && e.Category is Category.Walls or Category.Roofs or Category.Storefronts;

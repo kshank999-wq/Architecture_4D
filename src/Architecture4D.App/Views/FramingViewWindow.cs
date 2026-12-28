@@ -161,7 +161,17 @@ public sealed class FramingViewWindow : Window
         foreach (var i in issues.OrderByDescending(i => i.Conflict).Take(25)) T((i.Conflict ? "⚠ " : "✓ ") + i.Description, i.Conflict ? Brushes.OrangeRed : null);
         H("Cut list");
         var cut = Core.Schedules.Schedules.FramingCutList(doc, w.Id);
-        var grid = new DataGrid { ItemsSource = cut.Rows.Select(r => new { Mark = r[0], Part = r[2], Size = r[3], Cut = r[4], From = r[5] }).ToList(), IsReadOnly = true, Height = 260, FontSize = 11, HeadersVisibility = DataGridHeadersVisibility.Column, AutoGenerateColumns = true };
+        Brush R(string k) => (Brush)_main.FindResource(k);
+        var grid = new DataGrid
+        {
+            ItemsSource = cut.Rows.Select(r => new { Mark = r[0], Part = r[2], Size = r[3], Cut = r[4], From = r[5] }).ToList(), IsReadOnly = true, Height = 260, FontSize = 11,
+            HeadersVisibility = DataGridHeadersVisibility.Column, AutoGenerateColumns = true,
+            Background = R("PanelBrush"), RowBackground = R("PanelBrush"), AlternatingRowBackground = R("WindowBrush"), Foreground = R("TextBrush"),
+            BorderBrush = R("BorderBrush"), HorizontalGridLinesBrush = R("BorderSoftBrush"), VerticalGridLinesBrush = R("BorderSoftBrush"),
+        };
+        var hs = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader));
+        hs.Setters.Add(new Setter(BackgroundProperty, R("PanelHeaderBrush"))); hs.Setters.Add(new Setter(ForegroundProperty, R("TextBrush"))); hs.Setters.Add(new Setter(PaddingProperty, new Thickness(4, 2, 4, 2)));
+        grid.ColumnHeaderStyle = hs;
         _side.Children.Add(grid);
         foreach (var t in cut.Totals) T(t, subtle);
         var csv = new Button { Content = "Export cut list (CSV)…", Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(9, 3, 9, 3) };

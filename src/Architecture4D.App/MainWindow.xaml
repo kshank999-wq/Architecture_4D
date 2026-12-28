@@ -990,6 +990,22 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                                    <GroupBox Header="Video" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="VIDEO" ToolTip="Walkthrough: camera keys from the 3D view played as a smooth move; a video from the 3D view (AVI) or photoreal through Blender (MP4)." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchVideo" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Walkthrough" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="BUILDVIDEO" ToolTip="A step-by-step video of the work as it goes up - foundation, framing, roof, rough-in, close-in, finishes, landscape - captioned, the camera circling the building." Click="Ribbon_Click">
+                                <StackPanel MinWidth="52">
+                                    <icons:VxIcon Kind="ArchBuildVideo" Width="26" Height="26" Margin="0,2,0,4"/>
+                                    <TextBlock Text="Build Sequence" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
             </TabItem>
             <TabItem Header="_View" Style="{StaticResource RibbonTabItem}">
