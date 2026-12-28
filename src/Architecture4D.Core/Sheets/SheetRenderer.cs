@@ -357,7 +357,7 @@ public static class SheetRenderer
         var sp = p.Location.SurveyPointOfOrigin;
         d.Texts.Add(new SheetText(new Vec2(box.X0 + 0.1, box.Y0 + 0.12),
             p.Location.CenterSurvey is { } cs
-                ? $"{p.Location.CenterName}: E {cs.X:0.###}, N {cs.Y:0.###}; {p.Location.CoordinateSystem}, angle to north {p.Location.AngleToNorth:0.####}°"
+                ? $"{p.Location.CenterName}: E {Coordinates.F4(cs.X)}, N {Coordinates.F4(cs.Y)}, EL {Coordinates.F4(cs.Z)}; {p.Location.CoordinateSystem}; project north {Coordinates.Bearing(Coordinates.ProjectNorth(p.Location))}"
                 : $"Survey point of the model origin: E {sp.X:0.###}, N {sp.Y:0.###}, angle to north {p.Location.AngleToNorth:0.####}°", 5.5, Gray: 0.4));
         if (p.Location.Center is { } pc)
         {

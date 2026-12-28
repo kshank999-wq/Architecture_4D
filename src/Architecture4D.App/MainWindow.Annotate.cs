@@ -138,25 +138,7 @@ public partial class MainWindow
             {
                 var a = Plan.Picks[0];
                 if (a.DistanceTo(m) < 0.5) { Status("Make the section line longer."); return true; }
-                Sheet? target = null;
-                Viewport? vp = null;
-                _doc.Edit("section", q =>
-                {
-                    // on the last sections sheet if it fits there, else on a new one
-                    var sh = q.Sheets.Where(x => x.Number.StartsWith("A-3", StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Number).LastOrDefault();
-                    if (sh != null)
-                    {
-                        vp = SheetLayout.AddSection(_doc, sh, a, m);
-                        if (SheetLayout.Issues(_doc, sh).Count > 0) { sh.Viewports.Remove(vp); sh = null; }
-                    }
-                    if (sh == null)
-                    {
-                        sh = SheetLayout.AddSheet(q, SheetLayout.NextNumber(q, "A-3"), "Sections");
-                        vp = SheetLayout.AddSection(_doc, sh, a, m);
-                    }
-                    target = sh;
-                });
-                Log($"section {vp!.Number} on {target!.Number} at {DrawingScale.LabelFor(vp.FeetPerInch)}; its mark is on the plans");
+                MakeSection(a, m);
                 EndTool();
                 RefreshAll();
                 return true;
@@ -313,5 +295,29 @@ public partial class MainWindow
                 break;
             }
         }
+    }
+
+    /// <summary>A section from a to b (looking to the left), on the last sections sheet if it fits, else a new one.</summary>
+    private void MakeSection(Vec2 a, Vec2 b)
+    {
+                Sheet? target = null;
+                Viewport? vp = null;
+                _doc.Edit("section", q =>
+                {
+                    // on the last sections sheet if it fits there, else on a new one
+                    var sh = q.Sheets.Where(x => x.Number.StartsWith("A-3", StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Number).LastOrDefault();
+                    if (sh != null)
+                    {
+                        vp = SheetLayout.AddSection(_doc, sh, a, b);
+                        if (SheetLayout.Issues(_doc, sh).Count > 0) { sh.Viewports.Remove(vp); sh = null; }
+                    }
+                    if (sh == null)
+                    {
+                        sh = SheetLayout.AddSheet(q, SheetLayout.NextNumber(q, "A-3"), "Sections");
+                        vp = SheetLayout.AddSection(_doc, sh, a, b);
+                    }
+                    target = sh;
+                });
+                Log($"section {vp!.Number} on {target!.Number} at {DrawingScale.LabelFor(vp.FeetPerInch)}; its mark is on the plans");
     }
 }

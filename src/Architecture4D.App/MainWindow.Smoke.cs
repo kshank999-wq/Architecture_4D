@@ -569,6 +569,12 @@ public partial class MainWindow
             if (((e.min + e.max) / 2 - new Core.Geometry.Vec2(20, 10)).Length > 1e-6) throw new InvalidOperationException("the plan is not centred on the project center");
             _coordMode = CoordinateMode.Survey;
             if (!Pos(new Core.Geometry.Vec2(20, 10)).StartsWith("E ")) throw new InvalidOperationException("positions don't read in survey coordinates");
+            ToggleReadout();
+            if (!Pos(new Core.Geometry.Vec2(25, 10)).StartsWith("P  5'-0\"")) throw new InvalidOperationException($"project reading: {Pos(new Core.Geometry.Vec2(25, 10))}");
+            ToggleReadout();
+            int sections = _doc.Project.Sheets.SelectMany(s => s.Viewports).Count(v => v.Kind == Core.Sheets.ViewportKind.Section);
+            Run("WPSECTION", new[] { "EAST" });
+            if (_doc.Project.Sheets.SelectMany(s => s.Viewports).Count(v => v.Kind == Core.Sheets.ViewportKind.Section) != sections + 1) throw new InvalidOperationException("WPSECTION made no section");
             Run("ZOOMCENTER", none);
             Select(null);
         });

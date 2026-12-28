@@ -186,6 +186,8 @@ public partial class MainWindow : Window
     {
         ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
         ["DI"] = "DIM", ["DLI"] = "DIM", ["DAL"] = "DIMALIGNED", ["TX"] = "TEXT", ["LE"] = "LEADER", ["TG"] = "TAG",
+        ["PROJECTCENTER"] = "SETCENTER", ["PROJECTCENTRE"] = "SETCENTER", ["SITECENTER"] = "SETCENTER",
+        ["PROJECTCOORDINATES"] = "COORDINATES", ["WORKINGPOINT"] = "COORDINATES", ["PROJECTLOCATION"] = "COORDINATES",
         ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["WB"] = "WALLBUILDER", ["A"] = "SELECT", ["LA"] = "LASSO", ["SA"] = "SELECTALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
     };
 
@@ -198,7 +200,7 @@ public partial class MainWindow : Window
         "TREE", "SHRUB", "GROUNDCOVER", "PLANT", "BOULDER", "PLANTROW", "MASSPLANT", "LAWN", "BED", "PAVING", "GRAVEL", "PATH", "PLANTSCHEDULE",
         "TERRAIN", "TERRAINIMPORT", "PAD", "SPOT", "SLOPEARROW", "EARTHWORK", "SPRAY", "ROTOR", "BUBBLER", "HEADLAYOUT", "TREEBUBBLERS",
         "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE",
-        "COORDINATES", "SETCENTER", "ZOOMCENTER", "NORTHARROW", "CAPTURE",
+        "COORDINATES", "SETCENTER", "ZOOMCENTER", "WPSECTION", "NORTHARROW", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -340,7 +342,7 @@ public partial class MainWindow : Window
                 case "TERRAIN": case "TERRAINIMPORT": case "PAD": case "SPOT": case "SLOPEARROW": case "EARTHWORK": case "SPRAY": case "ROTOR":
                 case "BUBBLER": case "HEADLAYOUT": case "TREEBUBBLERS": case "LATERAL": case "MAINLINE": case "DRIPLINE": case "VALVE":
                 case "CONTROLLER": case "BACKFLOW": case "SIZEPIPES": case "IRRIGATIONSCHEDULE": RunGrading(cmd); break;
-                case "COORDINATES": case "SETCENTER": case "ZOOMCENTER": RunCoordinates(cmd); break;
+                case "COORDINATES": case "SETCENTER": case "ZOOMCENTER": case "WPSECTION": RunCoordinates(cmd, args); break;
                 case "NORTHARROW": NorthArrow(args); break;
                 case "WINDOWCREATOR": OpenOpeningCreator(Core.Openings.OpeningKind.Window); break;
                 case "CAPTURE":

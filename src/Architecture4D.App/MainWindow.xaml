@@ -1129,7 +1129,7 @@
                 <Button x:Name="LinkNotice" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,0,12,0" Padding="8,0" FontSize="11"
                         Background="Transparent" BorderThickness="0" Cursor="Hand" Foreground="#FFF0A020" Click="LinkNotice_Click"
                         ToolTip="A linked drawing was saved since it was read. Click to reload it (REFRESHCIVIL)."/>
-                <TextBlock x:Name="CoordText" DockPanel.Dock="Right" Foreground="{DynamicResource TextSubtleBrush}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center"/>
+                <TextBlock x:Name="CoordText" DockPanel.Dock="Right" Cursor="Hand" ToolTip="Click to switch between survey coordinates and distances from the project center" MouseLeftButtonUp="CoordText_Click" Foreground="{DynamicResource TextSubtleBrush}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center"/>
                 <TextBlock x:Name="StatusText" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" VerticalAlignment="Center" Text="Ready"/>
             </DockPanel>
         </Border>

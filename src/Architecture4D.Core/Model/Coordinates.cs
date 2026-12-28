@@ -17,17 +17,38 @@ public static class Coordinates
 {
     public static string N(double v) => v.ToString("#,##0.000", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The status bar's reading, the same in Civil Survey 4D: survey <c>E 5020.0560, N 10018.6740</c> (four places,
+    /// no thousands separators), or project <c>P  x, y</c> - signed distances east and north of the project center
+    /// along project north, in the program's length format.
+    /// </summary>
     public static string Format(Project p, Vec2 model, CoordinateMode mode)
     {
         if (mode == CoordinateMode.Project)
         {
-            var c = p.Location.Center ?? new Vec2(0, 0);
-            var d = model - c;
-            return $"{(d.X < 0 ? "W" : "E")} {Length.Format(Math.Abs(d.X), p.Units)}   {(d.Y < 0 ? "S" : "N")} {Length.Format(Math.Abs(d.Y), p.Units)}"
-                   + (p.Location.Center == null ? "  (from the model origin: set a project center)" : $"  from {p.Location.CenterName}");
+            var d = model - (p.Location.Center ?? new Vec2(0, 0));
+            return $"P  {Length.Format(d.X, p.Units)}, {Length.Format(d.Y, p.Units)}";
         }
         var s = p.Location.ToSurvey(new Vec3(model.X, model.Y, 0));
-        return $"E {N(s.X)}   N {N(s.Y)}";
+        return $"E {F4(s.X)}, N {F4(s.Y)}";
+    }
+
+    public static string F4(double v) => v.ToString("F4", CultureInfo.InvariantCulture);
+
+    /// <summary>Project north, degrees clockwise of true north (Civil Survey 4D's NorthOffset): the model's +Y turned back by the angle to north.</summary>
+    public static double ProjectNorth(ProjectLocation loc) { double a = -loc.AngleToNorth % 360; return a < 0 ? a + 360 : a; }
+
+    /// <summary>A direction, degrees clockwise of north, as a quadrant bearing: N 12°30'00" E.</summary>
+    public static string Bearing(double clockwise)
+    {
+        double a = (clockwise % 360 + 360) % 360;
+        if (a < 1e-9 || 360 - a < 1e-9) return "North";
+        if (Math.Abs(a - 90) < 1e-9) return "East";
+        if (Math.Abs(a - 180) < 1e-9) return "South";
+        if (Math.Abs(a - 270) < 1e-9) return "West";
+        (string ns, double d, string ew) = a < 90 ? ("N", a, "E") : a < 180 ? ("S", 180 - a, "E") : a < 270 ? ("S", a - 180, "W") : ("N", 360 - a, "W");
+        long secs = (long)Math.Round(d * 3600);
+        return $"{ns} {secs / 3600}°{secs / 60 % 60:00}'{secs % 60:00}\" {ew}";
     }
 
     /// <summary>A survey elevation for a model height.</summary>

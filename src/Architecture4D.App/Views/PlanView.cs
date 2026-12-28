@@ -407,24 +407,36 @@ public sealed class PlanView : FrameworkElement
             Label(dc, gl.Name, s, center: true);
         }
 
-        // the project center: a quartered circle, the working point views centre on
-        if (_doc.Project.Location.Center is { } pc)
+        // the project center, drawn as Civil Survey 4D draws it: an orange ring and cross, labelled with its name,
+        // survey coordinates, elevation and project north, and an arrow to true north (this plan is drawn to project north)
+        if (_doc.Project.Location.Center is { } pc && _doc.Project.Location.CenterSurvey is { } pcs)
         {
             var at = ToScreen(pc);
             const double r = 9;
-            var fill = new SolidColorBrush(Color.FromRgb(0x4F, 0xC3, 0xF7));
-            var pen = new Pen(fill, 1.4);
+            var orange = new SolidColorBrush(Color.FromRgb(0xE8, 0x9A, 0x3C));
+            var pen = new Pen(orange, 1.4);
             dc.DrawEllipse(null, pen, at, r, r);
-            var q1 = new StreamGeometry();
-            using (var g = q1.Open())
+            dc.DrawLine(pen, new Point(at.X - r - 6, at.Y), new Point(at.X + r + 6, at.Y));
+            dc.DrawLine(pen, new Point(at.X, at.Y - r - 6), new Point(at.X, at.Y + r + 6));
+            double pn = Coordinates.ProjectNorth(_doc.Project.Location) * Math.PI / 180;
+            var tn = new Vector(-Math.Sin(pn), -Math.Cos(pn));   // true north on screen: up, turned back by project north
+            var tip = at + tn * (r + 22);
+            dc.DrawLine(pen, at + tn * r, tip);
+            var side = new Vector(-tn.Y, tn.X);
+            dc.DrawLine(pen, tip, tip - tn * 6 + side * 3.5);
+            dc.DrawLine(pen, tip, tip - tn * 6 - side * 3.5);
+            var loc = _doc.Project.Location;
+            var lines = new[]
             {
-                g.BeginFigure(at, true, true); g.LineTo(new Point(at.X + r, at.Y), true, false); g.ArcTo(new Point(at.X, at.Y - r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true, false);
-                g.BeginFigure(at, true, true); g.LineTo(new Point(at.X - r, at.Y), true, false); g.ArcTo(new Point(at.X, at.Y + r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true, false);
+                loc.CenterName.ToUpperInvariant(), $"E {Coordinates.F4(pcs.X)}", $"N {Coordinates.F4(pcs.Y)}", $"EL {Coordinates.F4(pcs.Z)}",
+                $"PROJECT NORTH {Coordinates.Bearing(Coordinates.ProjectNorth(loc)).ToUpperInvariant()}",
+            };
+            var mono = new Typeface("Consolas");
+            for (int k = 0; k < lines.Length; k++)
+            {
+                var ft = new FormattedText(lines[k], CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, mono, 10.5, orange, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                dc.DrawText(ft, new Point(at.X + r + 8, at.Y + 4 + k * 12.5));
             }
-            dc.DrawGeometry(fill, null, q1);
-            dc.DrawLine(pen, new Point(at.X - r - 5, at.Y), new Point(at.X + r + 5, at.Y));
-            dc.DrawLine(pen, new Point(at.X, at.Y - r - 5), new Point(at.X, at.Y + r + 5));
-            Label(dc, _doc.Project.Location.CenterName, new Point(at.X + r + 4, at.Y - r - 14), center: false);
         }
 
         // scan points under everything else

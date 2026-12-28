@@ -60,8 +60,20 @@ public sealed class CoordinatesWindow : Window
         Note("Every position is a survey easting, northing and elevation, the same in Civil Survey 4D. Working in the drawing never moves it; change it only to put the building on the survey (Collaborate ▸ Align to Civil does it from two points on a linked drawing).");
         _system.Text = loc.CoordinateSystem; _datum.Text = loc.VerticalDatum;
         Row(("Coordinate system", _system), ("Vertical datum", _datum));
-        _e0.Text = F(loc.SurveyPointOfOrigin.X); _n0.Text = F(loc.SurveyPointOfOrigin.Y); _z0.Text = F(loc.SurveyPointOfOrigin.Z); _angle.Text = F(loc.AngleToNorth);
-        Row(("Model origin at E", _e0), ("N", _n0), ("Elev.", _z0), ("North °", _angle));
+        _e0.Text = F(loc.SurveyPointOfOrigin.X); _n0.Text = F(loc.SurveyPointOfOrigin.Y); _z0.Text = F(loc.SurveyPointOfOrigin.Z);
+        _angle.Text = F(Coordinates.ProjectNorth(loc));
+        Row(("Model origin at E", _e0), ("N", _n0), ("Elev.", _z0));
+        var bearing = new TextBlock { Foreground = subtle, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        void ShowBearing() => bearing.Text = double.TryParse(_angle.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var d) ? Coordinates.Bearing(d) : "";
+        _angle.TextChanged += (_, _) => ShowBearing();
+        ShowBearing();
+        var trueNorth = new Button { Content = "True north", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(10, 0, 0, 0), ToolTip = "Project north on true north (0°)" };
+        trueNorth.Click += (_, _) => _angle.Text = "0";
+        var pnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+        pnRow.Children.Add(new TextBlock { Text = "Project north, degrees clockwise of true north", Foreground = subtle, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        _angle.Width = 80;
+        pnRow.Children.Add(_angle); pnRow.Children.Add(bearing); pnRow.Children.Add(trueNorth);
+        form.Children.Add(pnRow);
 
         Heading("Project center — the working center");
         Note("A point on the project, tied to the survey. Plans, elevations, sections and site plans are centred on it, so every sheet lines up; positions can be read from it. Moving it changes no coordinates.");
@@ -119,7 +131,7 @@ public sealed class CoordinatesWindow : Window
             {
                 CoordinateSystem = _system.Text.Trim().Length == 0 ? "Unspecified" : _system.Text.Trim(),
                 VerticalDatum = _datum.Text.Trim().Length == 0 ? "Unspecified" : _datum.Text.Trim(),
-                SurveyPointOfOrigin = new Vec3(e0, n0, z0), AngleToNorth = ang,
+                SurveyPointOfOrigin = new Vec3(e0, n0, z0), AngleToNorth = -ang,
                 CenterName = _name.Text.Trim().Length == 0 ? "Project Center" : _name.Text.Trim(),
                 Center = loc.Center,
             };

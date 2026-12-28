@@ -15,8 +15,9 @@ public partial class MainWindow
     private string Pos(Vec2 model) => Coordinates.Format(_doc.Project, model, _coordMode);
 
     /// <summary>COORDINATES, SETCENTER, ZOOMCENTER.</summary>
-    private void RunCoordinates(string cmd)
+    private void RunCoordinates(string cmd, string[]? args = null)
     {
+        args ??= Array.Empty<string>();
         switch (cmd)
         {
             case "COORDINATES":
@@ -48,6 +49,24 @@ public partial class MainWindow
                 ViewTabs.SelectedIndex = 0;
                 StartTool(cmd, "Click the project center: the working point plans, elevations and sections centre on. Survey coordinates don't change.", null);
                 break;
+            case "WPSECTION":
+            {
+                // a section through the project center along project north (or, with EAST, along project east), as in Civil Survey 4D
+                if (_doc.Project.Location.Center is not { } wc) { Log("no project center yet: Collaborate ▸ Set Center places one"); break; }
+                bool east = args.Any(a => a.StartsWith("E", StringComparison.OrdinalIgnoreCase));
+                double length = args.Select(a => Core.Units.Length.TryParse(a, _doc.Project.Units, out var v) ? v : 0).FirstOrDefault(v => v > 0);
+                if (length <= 0)
+                {
+                    var lv = _doc.Project.Levels.OrderBy(l => l.Elevation).First().Id;
+                    var e = Core.Sheets.SheetRenderer.PlanExtents(_doc, lv);
+                    length = e is { } x ? Math.Max(20, (x.max - x.min).Length) : 100;
+                }
+                var a = east ? wc + new Vec2(-length / 2, 0) : wc + new Vec2(0, -length / 2);
+                var b = east ? wc + new Vec2(length / 2, 0) : wc + new Vec2(0, length / 2);
+                MakeSection(a, b);
+                Log($"  through {_doc.Project.Location.CenterName} along project {(east ? "east" : "north")}, {Core.Units.Length.Format(length, _doc.Project.Units)} long, the center at its middle");
+                break;
+            }
             case "ZOOMCENTER":
                 ViewTabs.SelectedIndex = 0;
                 if (_doc.Project.Location.Center is { } c) { Plan.CenterOn(c, 80); Status($"{_doc.Project.Location.CenterName}: {Pos(c)}"); }
@@ -66,10 +85,20 @@ public partial class MainWindow
         return true;
     }
 
+    private void CoordText_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => ToggleReadout();
+
+    /// <summary>Clicking the status bar's reading switches it between survey and project coordinates, as in Civil Survey 4D.</summary>
+    private void ToggleReadout()
+    {
+        _coordMode = _coordMode == CoordinateMode.Survey ? CoordinateMode.Project : CoordinateMode.Survey;
+        CoordText.Text = Pos(_cursor);
+        Status(_coordMode == CoordinateMode.Survey ? "Positions in survey coordinates (E, N)." : "Positions from the project center (P  east, north).");
+    }
+
     private void LogCenter()
     {
         var l = _doc.Project.Location;
-        if (l.CenterSurvey is { } s) Log($"{l.CenterName} at E {Coordinates.N(s.X)}, N {Coordinates.N(s.Y)}: plans, elevations, sections and site plans centre on it; no survey coordinate changed");
+        if (l.CenterSurvey is { } s) Log($"{l.CenterName} at E {Coordinates.F4(s.X)}, N {Coordinates.F4(s.Y)}: plans, elevations, sections and site plans centre on it; no survey coordinate changed");
         else Log("no project center: each view centres on what it shows");
     }
 
@@ -85,8 +114,16 @@ public partial class MainWindow
             if (off > 1e-4)
                 Log($"the Civil Survey 4D drawing's project north is {pn:0.####}° clockwise; this model's is {ours:0.####}° ({off:0.####}° apart). ALIGNCIVIL turns the model onto the survey.");
         }
-        if (_doc.Project.Location.Center != null || data.ProjectCenter is not { } c) return;
+        if (data.ProjectCenter is not { } c) return;
+        if (_doc.Project.Location.CenterSurvey is { } mine)
+        {
+            // both have one: say whether they agree (0.01 apart or nearer), as Civil Survey 4D does on its side
+            double apart = new Vec2(mine.X - c.survey.X, mine.Y - c.survey.Y).Length;
+            Log(apart <= 0.01 ? $"the Civil Survey 4D drawing has the same project center ({c.name})"
+                              : $"the Civil Survey 4D drawing's project center ({c.name}, E {Coordinates.F4(c.survey.X)}, N {Coordinates.F4(c.survey.Y)}) is {Core.Units.Length.Format(apart, _doc.Project.Units)} from this project's; Collaborate ▸ Coordinates ▸ Use Civil Survey 4D's takes it");
+            return;
+        }
         _doc.Edit("project center from civil", p => { p.Location.SetCenterFromSurvey(c.survey.X, c.survey.Y); p.Location.CenterName = c.name; });
-        Log($"took the project center from the Civil Survey 4D drawing: {c.name} at E {Coordinates.N(c.survey.X)}, N {Coordinates.N(c.survey.Y)}");
+        Log($"took the project center from the Civil Survey 4D drawing: {c.name} at E {Coordinates.F4(c.survey.X)}, N {Coordinates.F4(c.survey.Y)}");
     }
 }
