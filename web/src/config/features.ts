@@ -84,7 +84,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     title: "Landscape",
     summary: "Planting, grading and irrigation around the building, on the finished grade.",
     items: [
-      "Trees, shrubs, grasses, groundcovers and rocks from 53 species and stones, with rows, mass planting, lawns, beds, paving and paths",
+      "53 trees, shrubs, grasses, groundcovers, rocks and stones to plant, with rows, mass planting, lawns, beds, paving and paths",
       "Grading from survey points: pads cut and filled out to grade, spot elevations, slope arrows and an earthwork schedule",
       "Irrigation heads, drip and bubblers, with laterals, mainline and valves, pipes sized and zones checked",
       "Planting, earthwork and irrigation schedules",
