@@ -26,7 +26,7 @@ export const SCREENSHOTS: Screenshot[] = [
   ["storefront-3d.webp", "The house in 3D with a storefront set into its south wall, and the storefront's own 3D view in Properties", "Storefront and curtain wall, set into a wall."],
   ["landscape-3d.webp", "The house on a lawn in 3D with trees, a hedge, a planting bed and a path, a coast live oak selected in Properties", "Landscape: planting around the building."],
   ["irrigation.webp", "Irrigation laid out around the house in plan: heads with their coverage, drip, tree bubblers, valves, laterals and the mainline", "Irrigation: heads, drip and pipes sized for their flow."],
-  ["coordinates.webp", "The Collaborate tab with Coordinates, Set Center and Zoom to Center, and the project center marked in the plan, its survey coordinates in Properties", "Coordinates: a project center over the survey."],
+  ["coordinates.webp", "The Collaborate tab with Coordinates, Set Center and Zoom to Center; in the plan the project center is marked with an orange ring and cross, labelled with its name and survey coordinates, with a section line cut through it, and the status bar reads the cursor's easting and northing", "Coordinates: a project center over the survey, marked the same way as in Civil Survey 4D."],
   ["site-plan.webp", "The house over the linked civil drawing in plan, with the civil linework and its labels lettered in feet and inches", "Linked to the civil site."],
   ["clash.webp", "The clash issues list, with each issue's elements, depth, severity and status", "Clash checks with the civil utilities and the structure."],
 ].map(([file, alt, caption]) => ({ file, alt, caption, width: 1028, height: 749 }));
@@ -36,3 +36,8 @@ SCREENSHOTS.push(...[
   ["north-arrow-compass.webp", "The North Arrow window with the compass rose chosen and Acme Engineering typed as the company name, its preview showing the eight-point rose with the name in a white disc at its centre", "North arrows: your company name in the middle of the office's arrow."],
   ["north-arrow-modern.webp", "The North Arrow window with the modern band chosen: a heavy ring with a solid arrowhead and Acme Engineering in its centre", "Six styles to choose from, kept for every project."],
 ].map(([file, alt, caption]) => ({ file, alt, caption, width: 612, height: 340 })));
+
+/** The Coordinates window, captured at its own size. */
+SCREENSHOTS.push(...[
+  ["coordinates-window.webp", "The Coordinates window: the survey's coordinate system and vertical datum, the model origin's easting, northing and elevation, project north in degrees clockwise of true north with a True north button, the project center by name and survey coordinates with Pick in plan and Building center, and whether positions read in survey or project coordinates", "The Coordinates window: survey control, project north and the project center in one place."],
+].map(([file, alt, caption]) => ({ file, alt, caption, width: 552, height: 382 })));
