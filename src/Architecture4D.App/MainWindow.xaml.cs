@@ -1084,9 +1084,11 @@ public partial class MainWindow : Window
 
     private void ShowTable(string title, IEnumerable<string> columns, IEnumerable<IEnumerable<string>> rows, IEnumerable<string> totals, string? csv = null)
     {
+        // columns get unique keys (a panel schedule has VA, Wire, Brkr on both sides); the headers show the names
+        var names = columns.ToList();
         var table = new System.Data.DataTable();
-        foreach (var c in columns) table.Columns.Add(c);
-        foreach (var r in rows) table.Rows.Add(r.Cast<object>().ToArray());
+        for (int i = 0; i < names.Count; i++) table.Columns.Add($"c{i}");
+        foreach (var r in rows) table.Rows.Add(r.Cast<object>().Take(names.Count).ToArray());
         // dark like the rest: the TextBlock default makes cell text light, so the grid must not be white
         Brush B(string key) => (Brush)FindResource(key);
         var grid = new DataGrid
@@ -1096,6 +1098,7 @@ public partial class MainWindow : Window
             Foreground = B("TextBrush"), BorderBrush = B("BorderBrush"),
             HorizontalGridLinesBrush = B("BorderSoftBrush"), VerticalGridLinesBrush = B("BorderSoftBrush"),
         };
+        grid.AutoGeneratingColumn += (_, e) => { if (e.PropertyName.Length > 1 && int.TryParse(e.PropertyName[1..], out var k) && k < names.Count) e.Column.Header = names[k]; };
         var header = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader));
         header.Setters.Add(new Setter(BackgroundProperty, B("PanelHeaderBrush")));
         header.Setters.Add(new Setter(ForegroundProperty, B("TextBrush")));
