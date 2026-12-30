@@ -213,6 +213,10 @@ public static class BidSchedule
             Add(div, $"{j.Type}, {j.Size}", 1, "EA", null);
         }
 
+        // breakers, from the circuits
+        foreach (var c in Mep.Electrical.Circuits(p))
+            Add("26 24 16 Panelboards", $"Circuit breaker {c.Breaker} A {c.Poles.Length}-pole", 1, "EA", c.Panel.Length > 0 ? c.Panel : null);
+
         var s = new Schedule { Title = "Bid Schedule" };
         s.Columns.AddRange(new[] { "Division", "Item", "Quantity", "Unit", "Order", "Where" });
         foreach (var l in lines.Values.OrderBy(l => l.Division, StringComparer.Ordinal).ThenBy(l => l.Item))

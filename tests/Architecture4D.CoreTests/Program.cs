@@ -2542,6 +2542,85 @@ Section("MEP: runs, fittings at standard angles, connectors, joints, framing and
     Check("saved and read back", Project.FromJson(md.Project.ToJson()).Elements.OfType<Architecture4D.Core.Mep.MepRun>().Count() == runs.Count);
 }
 
+Section("MEP sizing and panel schedules");
+{
+    var mp = SampleProject.House();
+    var md = new Document(mp);
+    var sizes = Architecture4D.Core.Mep.MepSizing.Check(md);
+    var runs = mp.Elements.OfType<Architecture4D.Core.Mep.MepRun>().ToList();
+    Check("every run in the sample is sized, and none is undersized", sizes.Count == runs.Count && !sizes.Any(z => z.Undersized), string.Join("; ", sizes.Where(z => z.Undersized).Select(z => $"{z.Run} {z.CurrentName}->{z.RequiredName}")));
+    var drain = sizes.First(z => z.Run == "Building Drain");
+    Check("  the building drain carries every fixture's DFU (WC 3 + lav 1 + tub 2) and needs 3\"", Nr(drain.Load, 6) && Nr(drain.Required, 3) && drain.Basis.Contains("building drain"), $"{drain.Load} {drain.Required}");
+    var wcWaste = sizes.First(z => z.Run == "Waste" && Nr(z.Load, 3));
+    Check("  a water closet's waste needs 3\" whatever its DFU", Nr(wcWaste.Required, 3) && wcWaste.Basis.Contains("water closet"));
+    var hot = sizes.First(z => z.Run == "Hot Water Main");
+    var coldMain = sizes.First(z => z.Run == "Cold Water Main");
+    Check("  the hot main carries the lav and tub (1.5 WSFU); the cold main the cold fixtures and the heater's hot side", Nr(hot.Load, 1.5) && Nr(coldMain.Load, 2.2 + 0.5 + 1.0 + 1.5), $"{hot.Load} {coldMain.Load}");
+    var vent = sizes.First(z => z.System == Architecture4D.Core.Mep.MepSystem.Vent);
+    Check("  the vent needs half its 1-1/2\" drain, at least 1-1/4\" (1-1/2\" in PVC DWV)", Nr(vent.Load, 1.5) && Nr(vent.Required, 1.5), $"{vent.Load} {vent.Required}");
+    var duct = sizes.First(z => z.System == Architecture4D.Core.Mep.MepSystem.SupplyAir);
+    Check("  the supply duct carries the diffuser's 100 CFM: 6\" round", Nr(duct.Load, 100) && Nr(duct.Required, 6));
+    Check("  the receptacle cable needs 12 AWG for its 20 A breaker", sizes.Where(z => z.System == Architecture4D.Core.Mep.MepSystem.Power).All(z => Nr(z.Required, 12) && Nr(z.Load, 20)));
+    Check("tables: 21 DFU needs a 4\" branch; 42 DFU a 3\" building drain at 1/4\"; 100 CFM 6\"; 12 WSFU 1\"",
+        Architecture4D.Core.Mep.MepSizing.BranchDfu.First(t => t.dfu >= 21).size == 4 && Architecture4D.Core.Mep.MepSizing.DrainDfuQuarter.First(t => t.dfu >= 42).size == 3
+        && Architecture4D.Core.Mep.MepSizing.DuctCfm.First(t => t.cfm >= 100).size == 6 && Architecture4D.Core.Mep.MepSizing.SupplyWsfu.First(t => t.wsfu >= 12).size == 1);
+    Check("  Hunter's curve: 10 WSFU is 14.6 gpm; a 10x8 duct is about a 9.8\" round", Nr(Architecture4D.Core.Mep.MepSizing.Gpm(10), 14.6) && Math.Abs(Architecture4D.Core.Mep.MepSizing.EquivalentRound(10, 8) - 9.8) < 0.1);
+    Check("  wire: 15 A #14, 20 A #12, 30 A #10, 40 A #8", Architecture4D.Core.Mep.MepSizing.WireGauge(15) == 14 && Architecture4D.Core.Mep.MepSizing.WireGauge(20) == 12 && Architecture4D.Core.Mep.MepSizing.WireGauge(30) == 10 && Architecture4D.Core.Mep.MepSizing.WireGauge(40) == 8);
+
+    // undersize the drain and the duct, then resize
+    md.Edit("shrink", q => { q.Elements.OfType<Architecture4D.Core.Mep.MepRun>().First(r => r.Name == "Building Drain").Size = 2; q.Elements.OfType<Architecture4D.Core.Mep.MepRun>().First(r => r.Name == "Supply Duct").Size = 5; });
+    var under = Architecture4D.Core.Mep.MepSizing.Check(md).Where(z => z.Undersized).Select(z => z.Run).ToList();
+    Check("a 2\" building drain under a water closet and a 5\" duct for 100 CFM are undersized", under.Contains("Building Drain") && under.Contains("Supply Duct"), string.Join(", ", under));
+    int fixedN = Architecture4D.Core.Mep.MepSizing.Apply(md);
+    Check("  RESIZEMEP sets them to what they need in one undo step", fixedN == 2 && md.Project.Elements.OfType<Architecture4D.Core.Mep.MepRun>().First(r => r.Name == "Building Drain").Size == 3 && md.Project.Elements.OfType<Architecture4D.Core.Mep.MepRun>().First(r => r.Name == "Supply Duct").Size == 6 && !Architecture4D.Core.Mep.MepSizing.Check(md).Any(z => z.Undersized));
+    md.Undo();
+    Check("  and undo puts them back", md.Project.Elements.OfType<Architecture4D.Core.Mep.MepRun>().First(r => r.Name == "Building Drain").Size == 2);
+
+    // a gas line: meter, 40 ft to a furnace and water heater
+    var gp = SampleProject.House();
+    var gd = new Document(gp);
+    var lvl = gp.Levels.OrderBy(l => l.Elevation).First().Id;
+    var meter = new Architecture4D.Core.Mep.MepDevice { Name = "Gas Meter", LevelId = lvl, Kind = Architecture4D.Core.Mep.DeviceKind.GasMeter, Location = new Vec3(95, 2.2, 3) };
+    gp.Elements.Add(meter);
+    var furnace = gp.Elements.OfType<Architecture4D.Core.Mep.MepDevice>().First(d => d.Kind == Architecture4D.Core.Mep.DeviceKind.Furnace);
+    var mAt = meter.Placed(gp).First().At; var fAt = furnace.Placed(gp).First(c => c.Connector.Name == "Gas").At;
+    double z0 = gp.LevelElevation(lvl);
+    gp.Elements.Add(new Architecture4D.Core.Mep.MepRun { Name = "Gas", LevelId = lvl, System = Architecture4D.Core.Mep.MepSystem.Gas, Material = "Black Steel Gas", Size = 0.5,
+        Points = new() { new(mAt.X, mAt.Y, mAt.Z - z0), new(mAt.X, fAt.Y, mAt.Z - z0), new(fAt.X, fAt.Y, mAt.Z - z0), new(fAt.X, fAt.Y, fAt.Z - z0) } });
+    var gas = Architecture4D.Core.Mep.MepSizing.Check(gd).First(z => z.System == Architecture4D.Core.Mep.MepSystem.Gas);
+    Check("gas from the meter: the furnace's 80 MBH over its length needs 3/4\" (a 1/2\" pipe is undersized)", Nr(gas.Load, 80) && Nr(gas.Required, 0.75) && gas.Undersized, $"{gas.Load} {gas.Required} {gas.Basis}");
+
+    // circuits and the panel schedule
+    var loads = Architecture4D.Core.Mep.Electrical.Loads(mp);
+    Check("loads: receptacles 180 VA each, the furnace blower 600 VA, light fixtures by their watts", loads.Where(l => l.Kind == "GfciReceptacle").All(l => Nr(l.VA, 180)) && loads.Any(l => l.Kind == "Furnace" && Nr(l.VA, 600)) && loads.Any(l => l.Kind == "Lighting"));
+    var sd = new Document(SampleProject.House());
+    var before = Architecture4D.Core.Mep.Electrical.Schedules(sd);
+    Check("the sample panel: circuit 1 is the bath's two GFCIs on a 20 A breaker, #12, phase A", before.Count == 1 && before[0].Circuits.Count == 1 && before[0].Circuits[0].Breaker == 20 && before[0].Circuits[0].Wire == 12 && Nr(before[0].PhaseA, 360));
+    Check("  and it says what is not yet on a circuit", before[0].Notes.Any(n => n.Contains("not on a circuit")));
+    int assigned = Architecture4D.Core.Mep.Electrical.AutoCircuit(sd);
+    var after = Architecture4D.Core.Mep.Electrical.Schedules(sd)[0];
+    Check("AUTOCIRCUIT puts every load on a circuit in one undo step, the furnace on its own", assigned > 0 && Architecture4D.Core.Mep.Electrical.Loads(sd.Project).All(l => l.Circuit.Length > 0) && after.Circuits.Any(c => c.Loads.Count == 1 && c.Loads[0].Kind == "Furnace"));
+    Check("  lighting is on 15 A circuits of no more than 1,440 VA, and no space is shared", after.Circuits.Where(c => c.Loads.All(l => l.Kind == "Lighting")).All(c => c.Breaker == 15 && c.VA <= 1440) && after.Circuits.SelectMany(c => c.Poles).GroupBy(x => x).All(g => g.Count() == 1));
+    Check("  phases add up to the connected load", Nr(after.PhaseA + after.PhaseB, after.Connected));
+    var cond = new Architecture4D.Core.Mep.MepDevice { Name = "Condenser", LevelId = lvl, Kind = Architecture4D.Core.Mep.DeviceKind.Condenser, Location = new Vec3(45, -4, 1.25) };
+    sd.Edit("condenser", q => q.Elements.Add(cond));
+    Architecture4D.Core.Mep.Electrical.AutoCircuit(sd);
+    var withAc = Architecture4D.Core.Mep.Electrical.Schedules(sd)[0];
+    var acc = withAc.Circuits.First(c => c.Loads.Any(l => l.Kind == "Condenser"));
+    Check("a 3,600 VA condenser goes on a 2-pole 240 V breaker sized at 125% (20 A/2), split across both phases", acc.Poles.Length == 2 && acc.Poles[1] == acc.Poles[0] + 2 && acc.Breaker == 20
+        && Electrical_Phases(acc), $"{string.Join(",", acc.Poles)} {acc.Breaker}");
+    Check("  the demand load counts the larger of heating and cooling, within the 200 A main", withAc.Notes.Any(n => n.Contains("4200 VA")) && withAc.ServiceAmps < 200 && withAc.Notes.Any(n => n.Contains("within it")), string.Join(" / ", withAc.Notes));
+    var ps = Architecture4D.Core.Schedules.Schedules.PanelSchedule(sd);
+    Check("  the panel schedule lists odd spaces left and even right, 20 rows for 40 spaces, with phase A and B", ps.Rows.Count == 20 && ps.Rows[0][0] == "1" && ps.Rows[0][10] == "2" && ps.Rows[0][5] == "A" && ps.Rows[1][5] == "B");
+    var overload = Architecture4D.Core.Mep.Electrical.Loads(sd.Project).First(l => l.Kind == "GfciReceptacle");
+    sd.Edit("overload", q => { foreach (var d in q.Elements.OfType<Architecture4D.Core.Mep.MepDevice>().Where(d => d.Kind == Architecture4D.Core.Mep.DeviceKind.GfciReceptacle)) d.LoadVA = 1000; });
+    Check("a circuit over 80% of its breaker is noted", Architecture4D.Core.Mep.Electrical.Schedules(sd)[0].Notes.Any(n => n.Contains("over 80%")));
+}
+
+static bool Nr(double a, double b) => Math.Abs(a - b) < 1e-6;
+static bool Electrical_Phases(Architecture4D.Core.Mep.BranchCircuit c) =>
+    Architecture4D.Core.Mep.PanelSchedule.Phase(c.Poles[0]) != Architecture4D.Core.Mep.PanelSchedule.Phase(c.Poles[1]);
+
 Section("Framing view: hand edits, the cut list, wall systems sections");
 {
     var fp2 = SampleProject.House();

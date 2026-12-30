@@ -64,6 +64,49 @@ public partial class MainWindow
                 ShowSchedule(s);
                 break;
             }
+            case "MEPSIZE":
+            {
+                var s = Core.Schedules.Schedules.MepSizing(_doc);
+                Log(s.Totals.FirstOrDefault() ?? "");
+                ShowSchedule(s);
+                break;
+            }
+            case "RESIZEMEP":
+            {
+                int n = MepSizing.Apply(_doc);
+                Log(n == 0 ? "every run is big enough for what it carries" : $"resized {n} run{(n == 1 ? "" : "s")} to the size each load needs (Undo puts them back)");
+                RefreshAll();
+                break;
+            }
+            case "AUTOCIRCUIT":
+            {
+                if (Electrical.Panels(_doc.Project).Count == 0) Log("no panel yet: circuits are numbered as if on one; place a Panel from the MEP tab");
+                int n = Electrical.AutoCircuit(_doc);
+                Log(n == 0 ? "every load is already on a circuit" : $"put {n} load{(n == 1 ? "" : "s")} on circuits - PANELSCHEDULE shows them");
+                RefreshAll();
+                break;
+            }
+            case "PANELSCHEDULE":
+            {
+                var panels = Electrical.Schedules(_doc);
+                if (panels.Count == 0) { Log("no panel or electrical loads yet"); break; }
+                for (int i = 0; i < panels.Count; i++) ShowSchedule(Core.Schedules.Schedules.PanelSchedule(_doc, i));
+                Log(string.Join("; ", panels.Select(x => $"{x.Name}: {x.Circuits.Count} circuits, demand {x.ServiceAmps:0} A" + (x.MainAmps > 0 ? $" on {x.MainAmps} A" : ""))));
+                break;
+            }
+            case "PANELSHEET":
+            {
+                Core.Sheets.Sheet? made = null;
+                _doc.Edit("panel schedule sheet", p =>
+                {
+                    made = Core.Sheets.SheetLayout.AddSheet(p, Core.Sheets.SheetLayout.NextNumber(p, "E-6"), "Panel Schedule");
+                    Core.Sheets.SheetLayout.AddSchedule(_doc, made, Core.Sheets.ScheduleKind.PanelSchedule);
+                });
+                Log($"panel schedule on sheet {made?.Number}");
+                if (made != null) _sheetId = made.Id;
+                RefreshAll();
+                break;
+            }
         }
     }
 

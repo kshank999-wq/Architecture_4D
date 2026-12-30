@@ -593,6 +593,8 @@ public static class SheetRenderer
         ScheduleKind.MepConnections => Schedules.Schedules.MepConnections(doc),
         ScheduleKind.MepConflicts => Schedules.Schedules.MepConflicts(doc),
         ScheduleKind.FramingCutList => Schedules.Schedules.FramingCutList(doc),
+        ScheduleKind.MepSizing => Schedules.Schedules.MepSizing(doc),
+        ScheduleKind.PanelSchedule => Schedules.Schedules.PanelSchedule(doc),
         _ => Schedules.Schedules.Furniture(doc),
     };
 

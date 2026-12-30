@@ -263,6 +263,13 @@ public partial class MainWindow
         });
         await Step("back to plan after the pond", () => Run("PLAN", none), shot: false);
         await Step("MEP connections and conflicts", () => { Run("MEPCONNECTIONS", none); Run("MEPCHECK", none); }, shot: false);
+        await Step("MEP sizing, circuits and the panel schedule", () =>
+        {
+            Run("MEPSIZE", none); Run("RESIZEMEP", none); Run("AUTOCIRCUIT", none); Run("PANELSCHEDULE", none);
+            if (Core.Mep.Electrical.Loads(_doc.Project).Any(l => l.Circuit.Length == 0)) throw new InvalidOperationException("AUTOCIRCUIT left loads without a circuit");
+            Run("PANELSHEET", none);
+            if (!_doc.Project.Sheets.Any(s => s.Viewports.Any(v => v.Schedule == Core.Sheets.ScheduleKind.PanelSchedule))) throw new InvalidOperationException("no panel schedule sheet");
+        });
         foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "mep " + w.Title); w.Close(); }
         await Step("LID schedule", () => Run("STORMSCHEDULE", none), shot: false);
         foreach (var w in OwnedWindows.OfType<Window>().ToList()) { Shot(w, "lid " + w.Title); w.Close(); }

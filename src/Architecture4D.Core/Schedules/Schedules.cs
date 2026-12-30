@@ -379,6 +379,63 @@ public static class Schedules
         return s;
     }
 
+    /// <summary>Every pipe, duct and cable run against the size its load needs: drainage and supply fixture units, airflow, gas input, the circuit's breaker.</summary>
+    public static Schedule MepSizing(Document doc)
+    {
+        var s = new Schedule { Title = "MEP Sizing" };
+        s.Columns.AddRange(new[] { "Status", "System", "Run", "Load", "Size", "Needs", "Basis" });
+        var rows = Mep.MepSizing.Check(doc);
+        foreach (var r in rows)
+        {
+            s.Rows.Add(new List<string> { r.Undersized ? "UNDERSIZED" : "ok", Mep.MepCatalog.Abbrev(r.System) + " " + r.System, r.Run, r.Unit.Length > 0 ? $"{N(r.Load, "0.#")} {r.Unit}" : "", r.CurrentName, r.RequiredName, r.Basis });
+            s.RowElements.Add(r.RunId);
+        }
+        s.Totals.Add(rows.Count == 0 ? "No MEP runs yet: the MEP tab draws pipe, duct and cable."
+            : $"{rows.Count(r => r.Undersized)} undersized of {rows.Count} runs" + (rows.Any(r => r.Undersized) ? " - RESIZEMEP sets each to the size it needs" : ""));
+        s.Totals.Add(Mep.MepSizing.Source);
+        return s;
+    }
+
+    /// <summary>A panel's schedule: circuits by breaker space, odd on the left and even on the right, with their phase, then the phase loads, connected and demand load and service.</summary>
+    public static Schedule PanelSchedule(Document doc, int panelIndex = 0)
+    {
+        var all = Mep.Electrical.Schedules(doc);
+        string[] cols = { "Ckt", "Description", "Brkr", "Wire", "VA", "Ph", "VA", "Wire", "Brkr", "Description", "Ckt" };
+        if (all.Count == 0)
+        {
+            var none = new Schedule { Title = "Panel Schedule" };
+            none.Columns.AddRange(cols);
+            none.Totals.Add("No panel or loads yet: place a Panel from the MEP tab, then receptacles, equipment and lights, and run AUTOCIRCUIT.");
+            return none;
+        }
+        var ps = all[Math.Clamp(panelIndex, 0, all.Count - 1)];
+        var s = new Schedule { Title = $"Panel Schedule - {ps.Name}" + (ps.MainAmps > 0 ? $", {ps.MainAmps} A main, 120/240 V 1Ø 3W, {ps.Spaces} spaces" : "") };
+        s.Columns.AddRange(cols);
+        int used = ps.Circuits.SelectMany(c => c.Poles).DefaultIfEmpty(0).Max();
+        int last = Math.Max(ps.Spaces, used);
+        if (last % 2 == 1) last++;
+        string[] Side(int space)
+        {
+            var (c, first) = ps.At(space);
+            if (c == null) return new[] { space.ToString(CultureInfo.InvariantCulture), "SPACE", "", "", "" };
+            string va = N(c.VA / c.Poles.Length, "0");
+            return first ? new[] { space.ToString(CultureInfo.InvariantCulture), c.Description, $"{c.Breaker}/{c.Poles.Length}", $"#{c.Wire}", va }
+                         : new[] { space.ToString(CultureInfo.InvariantCulture), $"  (circuit {c.Name}, 2nd pole)", "", "", va };
+        }
+        for (int odd = 1; odd <= last; odd += 2)
+        {
+            var l = Side(odd); var r = Side(odd + 1);
+            s.Rows.Add(new List<string> { l[0], l[1], l[2], l[3], l[4], PanelSchedule_Phase(odd), r[4], r[3], r[2], r[1], r[0] });
+            s.RowElements.Add(ps.At(odd).circuit?.Loads.FirstOrDefault()?.Id ?? ps.At(odd + 1).circuit?.Loads.FirstOrDefault()?.Id);
+        }
+        s.Totals.Add($"Phase A {N(ps.PhaseA, "0")} VA ({N(ps.PhaseA / 120, "0.#")} A), phase B {N(ps.PhaseB, "0")} VA ({N(ps.PhaseB / 120, "0.#")} A); connected {N(ps.Connected, "0")} VA");
+        s.Totals.AddRange(ps.Notes);
+        s.Totals.Add(Mep.Electrical.Source);
+        return s;
+    }
+
+    private static string PanelSchedule_Phase(int space) => Mep.PanelSchedule.Phase(space).ToString();
+
     /// <summary>Where MEP meets the building: holes bored through framing (and whether they are within the limits) and every conflict.</summary>
     public static Schedule MepConflicts(Document doc)
     {

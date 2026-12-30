@@ -70,7 +70,7 @@ public static class MepSample
         var spine = p.Elements.OfType<Wall>().FirstOrDefault(w => w.LevelId == L && Math.Abs(w.Start.X - w.End.X) < 0.01 && Math.Abs(w.Start.X - 24) < 0.5);
         if (part != null && spine != null)
         {
-            var panel = new MepDevice { Name = "Panel", Mark = "P-1", LevelId = L, Kind = DeviceKind.Panel, HostId = spine.Id, Location = new Vec3(24.4, 4, 5), Circuit = "200A" };
+            var panel = new MepDevice { Name = "Panel", Mark = "P-1", LevelId = L, Kind = DeviceKind.Panel, HostId = spine.Id, Location = new Vec3(24.4, 4, 5), MainAmps = 200, Spaces = 40 };
             p.Elements.Add(panel);
             var recs = new List<MepDevice>();
             foreach (double x in new[] { 27.0, 33.5 })

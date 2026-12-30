@@ -365,6 +365,29 @@ public partial class VxIcon
                 P("M5,2 L19,2 L19,22 L5,22 Z", PaperFil, Ink, 1.3);
                 P("M8,6 L16,6 M8,9 L16,9 M8,12 L16,12 M8,15 L16,15 M8,18 L16,18", null, EdgeDeep, 0.9);
                 return true;
+            case "ArchMepSize":
+                // a pipe with a dimension across it
+                P("M3,9 L17,9 L17,17 L3,17 Z", F("#FFB87333"), EdgeDeep, 1.0);
+                P("M20.5,6 L20.5,20 M18.5,9 L22.5,9 M18.5,17 L22.5,17", null, Ink, 1.1);
+                P("M20.5,6 L19.3,8 M20.5,6 L21.7,8 M20.5,20 L19.3,18 M20.5,20 L21.7,18", null, Ink, 1.0);
+                return true;
+            case "ArchResize":
+                P("M2,10 L9,10 L9,14 L2,14 Z", F("#FF8A9096"), EdgeDeep, 0.9);
+                P("M13,7 L22,7 L22,17 L13,17 Z", F("#FFB87333"), EdgeDeep, 1.0);
+                P("M9.5,12 L12.5,12 M11,10.5 L12.5,12 L11,13.5", null, Accent, 1.3);
+                return true;
+            case "ArchAutoCircuit":
+                P("M3,3 L12,3 L12,21 L3,21 Z", PaperFil, Ink, 1.1);
+                P("M5.5,7 L9.5,7 M5.5,11 L9.5,11 M5.5,15 L9.5,15", null, EdgeDeep, 0.9);
+                P("M12,7 Q17,7 18,11 M12,11 L20,11 M12,15 Q17,15 18,19", null, F("#FFE8C547"), 1.6);
+                AddDot(new Point(18.5, 11), Accent, 1.8); AddDot(new Point(18, 19), Accent, 1.8);
+                return true;
+            case "ArchPanelSchedule":
+                P("M3.5,3 L20.5,3 L20.5,21 L3.5,21 Z", PaperFil, EdgeDeep, 1.1);
+                P("M12,3 L12,21", null, Ink, 1.3);
+                P("M3.5,7 L20.5,7 M3.5,10.5 L20.5,10.5 M3.5,14 L20.5,14 M3.5,17.5 L20.5,17.5", null, Dim, 0.8);
+                P("M10.2,8.8 L13.8,8.8 M10.2,15.8 L13.8,15.8", null, F("#FFE67E22"), 1.4);
+                return true;
             case "ArchCable": case "ArchConduit":
                 P("M3,18 Q8,4 13,12 T21,6", null, F(Kind == "ArchCable" ? "#FFE8C547" : "#FFA9AEB2"), Kind == "ArchCable" ? 2.0 : 3.0);
                 return true;

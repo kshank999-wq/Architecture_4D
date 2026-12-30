@@ -33,7 +33,44 @@ public sealed class MepDevice : Element
     public double Rotation { get; set; }
     /// <summary>The wall it is in (receptacles, switches, panels, hose bibbs).</summary>
     public Guid? HostId { get; set; }
+    /// <summary>The breaker it is on: "1", or "3,5" for a two-pole circuit; blank until circuited (AUTOCIRCUIT).</summary>
     public string Circuit { get; set; } = "";
+    /// <summary>The panel it is fed from, by its mark; blank for the project's first panel.</summary>
+    public string Panel { get; set; } = "";
+    /// <summary>Its electrical load, volt-amperes; 0 takes the usual figure for its kind (<see cref="DefaultLoad"/>).</summary>
+    public double LoadVA { get; set; }
+    /// <summary>120 or 240; 0 takes the usual voltage for its kind (condensers are 240 V).</summary>
+    public int Volts { get; set; }
+    /// <summary>Breaker amps for its circuit; 0 sizes it from the load.</summary>
+    public int Breaker { get; set; }
+    /// <summary>Airflow, cubic feet per minute, of a diffuser, grille, fan or air handler; 0 takes the usual figure.</summary>
+    public double Cfm { get; set; }
+    /// <summary>Gas input, thousand Btu per hour (MBH), of a furnace or water heater; 0 takes the usual figure.</summary>
+    public double GasMbh { get; set; }
+    /// <summary>A panel's main breaker, amps.</summary>
+    public int MainAmps { get; set; } = 200;
+    /// <summary>A panel's breaker spaces.</summary>
+    public int Spaces { get; set; } = 40;
+
+    /// <summary>The usual load of a device or piece of equipment, VA (receptacle outlets at 180 VA each, NEC 220.14(I)).</summary>
+    public static double DefaultLoad(DeviceKind k) => k switch
+    {
+        DeviceKind.Receptacle or DeviceKind.GfciReceptacle => 180,
+        DeviceKind.Furnace => 600, DeviceKind.AirHandler => 1200, DeviceKind.Condenser => 3600,
+        DeviceKind.ExhaustFan => 60, DeviceKind.TanklessWaterHeater => 120,
+        _ => 0,
+    };
+    public static double DefaultCfm(DeviceKind k) => k switch
+    {
+        DeviceKind.SupplyDiffuser => 100, DeviceKind.ReturnGrille => 200, DeviceKind.ExhaustFan => 80,
+        DeviceKind.Furnace or DeviceKind.AirHandler => 1200, _ => 0,
+    };
+    public static double DefaultGas(DeviceKind k) => k switch { DeviceKind.Furnace => 80, DeviceKind.WaterHeater => 40, DeviceKind.TanklessWaterHeater => 199, _ => 0 };
+
+    [JsonIgnore] public double Load => LoadVA > 0 ? LoadVA : DefaultLoad(Kind);
+    [JsonIgnore] public int Voltage => Volts is 120 or 240 ? Volts : Kind == DeviceKind.Condenser ? 240 : 120;
+    [JsonIgnore] public double Airflow => Cfm > 0 ? Cfm : DefaultCfm(Kind);
+    [JsonIgnore] public double Gas => GasMbh > 0 ? GasMbh : DefaultGas(Kind);
     public override Category Category => Kind switch
     {
         DeviceKind.Receptacle or DeviceKind.GfciReceptacle or DeviceKind.Switch or DeviceKind.ThreeWaySwitch or DeviceKind.JunctionBox or DeviceKind.Thermostat => Category.ElectricalDevices,

@@ -188,7 +188,7 @@ public partial class MainWindow : Window
     {
         ["MV"] = "MOVE", ["M"] = "MOVE", ["CO"] = "COPY", ["CP"] = "COPY", ["RO"] = "ROTATE", ["AL"] = "ALIGN", ["MM"] = "MIRROR", ["MI"] = "MIRROR",
         ["DI"] = "DIM", ["DLI"] = "DIM", ["DAL"] = "DIMALIGNED", ["TX"] = "TEXT", ["LE"] = "LEADER", ["TG"] = "TAG",
-        ["LAYER"] = "LAYERS", ["WALKTHROUGH"] = "VIDEO", ["ANIMATION"] = "VIDEO", ["SEQUENCE"] = "BUILDVIDEO", ["FV"] = "FRAMINGVIEW", ["FRAMEVIEW"] = "FRAMINGVIEW", ["FRAMINGCUTLIST"] = "CUTLISTFRAMING", ["PIPE"] = "PIPECW", ["DUCT"] = "DUCTSA", ["WIRE"] = "CABLE", ["OUTLET"] = "RECEPTACLE", ["MEPCLASH"] = "MEPCHECK", ["FITTINGS"] = "MEPCONNECTIONS", ["GUTTER"] = "GUTTERS", ["DOWNSPOUTS"] = "GUTTERS", ["LID"] = "STORMSCHEDULE", ["RB"] = "RAINBARREL", ["DETAIL"] = "DETAILS", ["DETAILLIBRARY"] = "DETAILS", ["BID"] = "BIDSCHEDULE", ["TAKEOFF"] = "BIDSCHEDULE", ["QUANTITIES"] = "BIDSCHEDULE", ["LAYERSTATE"] = "LAYERS", ["TITLEBLOCK"] = "SHEETTEMPLATE", ["PROJECTDATA"] = "SHEETFIELDS", ["PUBLISH"] = "BATCHPLOT", ["PLOTALL"] = "BATCHPLOT",
+        ["LAYER"] = "LAYERS", ["WALKTHROUGH"] = "VIDEO", ["ANIMATION"] = "VIDEO", ["SEQUENCE"] = "BUILDVIDEO", ["FV"] = "FRAMINGVIEW", ["FRAMEVIEW"] = "FRAMINGVIEW", ["FRAMINGCUTLIST"] = "CUTLISTFRAMING", ["PIPE"] = "PIPECW", ["DUCT"] = "DUCTSA", ["WIRE"] = "CABLE", ["OUTLET"] = "RECEPTACLE", ["MEPCLASH"] = "MEPCHECK", ["SIZING"] = "MEPSIZE", ["PIPESIZE"] = "MEPSIZE", ["DUCTSIZE"] = "MEPSIZE", ["CIRCUITS"] = "AUTOCIRCUIT", ["PANELSCHED"] = "PANELSCHEDULE", ["LOADCALC"] = "PANELSCHEDULE", ["FITTINGS"] = "MEPCONNECTIONS", ["GUTTER"] = "GUTTERS", ["DOWNSPOUTS"] = "GUTTERS", ["LID"] = "STORMSCHEDULE", ["RB"] = "RAINBARREL", ["DETAIL"] = "DETAILS", ["DETAILLIBRARY"] = "DETAILS", ["BID"] = "BIDSCHEDULE", ["TAKEOFF"] = "BIDSCHEDULE", ["QUANTITIES"] = "BIDSCHEDULE", ["LAYERSTATE"] = "LAYERS", ["TITLEBLOCK"] = "SHEETTEMPLATE", ["PROJECTDATA"] = "SHEETFIELDS", ["PUBLISH"] = "BATCHPLOT", ["PLOTALL"] = "BATCHPLOT",
         ["PROJECTCENTER"] = "SETCENTER", ["PROJECTCENTRE"] = "SETCENTER", ["SITECENTER"] = "SETCENTER",
         ["PROJECTCOORDINATES"] = "COORDINATES", ["WORKINGPOINT"] = "COORDINATES", ["PROJECTLOCATION"] = "COORDINATES",
         ["AR"] = "ARRAY", ["SN"] = "SNAP", ["WA"] = "WALL", ["WB"] = "WALLBUILDER", ["A"] = "SELECT", ["LA"] = "LASSO", ["SA"] = "SELECTALL", ["DR"] = "DOOR", ["WN"] = "WINDOW",
@@ -204,7 +204,7 @@ public partial class MainWindow : Window
         "TERRAIN", "TERRAINIMPORT", "PAD", "SPOT", "SLOPEARROW", "EARTHWORK", "SPRAY", "ROTOR", "BUBBLER", "HEADLAYOUT", "TREEBUBBLERS",
         "LATERAL", "MAINLINE", "DRIPLINE", "VALVE", "CONTROLLER", "BACKFLOW", "SIZEPIPES", "IRRIGATIONSCHEDULE",
         "COORDINATES", "SETCENTER", "ZOOMCENTER", "WPSECTION",
-        "LAYERS", "NEWELEVATIONS", "VIDEO", "BUILDVIDEO", "FRAMINGVIEW", "CUTLISTFRAMING", "PIPECW", "PIPEHW", "PIPESAN", "PIPEVENT", "PIPEGAS", "DUCTSA", "DUCTRA", "DUCTEA", "CABLE", "CONDUIT", "RECEPTACLE", "GFCI", "SWITCH", "SWITCH3", "JBOX", "PANEL", "WATERHEATER", "TANKLESS", "FURNACE", "AIRHANDLER", "CONDENSER", "DIFFUSER", "RETURNGRILLE", "EXHAUSTFAN", "THERMOSTAT", "FLOORDRAIN", "CLEANOUT", "HOSEBIBB", "GASMETER", "MEPCONNECTIONS", "MEPCHECK", "DETAILS", "WALLDETAIL", "EXPORTDETAIL", "DETAILSHEET", "BIDSCHEDULE", "BIDSHEET", "SHEETDESIGNER", "SHEETTEMPLATE", "SHEETFIELDS", "REVISIONS", "SHEETNUMBER", "SCALEBAR", "SAVETEMPLATE", "EXPORTSTANDARDS", "IMPORTSTANDARDS", "PLOTSHEET", "BATCHPLOT", "NORTHARROW", "CAPTURE",
+        "LAYERS", "NEWELEVATIONS", "VIDEO", "BUILDVIDEO", "FRAMINGVIEW", "CUTLISTFRAMING", "PIPECW", "PIPEHW", "PIPESAN", "PIPEVENT", "PIPEGAS", "DUCTSA", "DUCTRA", "DUCTEA", "CABLE", "CONDUIT", "RECEPTACLE", "GFCI", "SWITCH", "SWITCH3", "JBOX", "PANEL", "WATERHEATER", "TANKLESS", "FURNACE", "AIRHANDLER", "CONDENSER", "DIFFUSER", "RETURNGRILLE", "EXHAUSTFAN", "THERMOSTAT", "FLOORDRAIN", "CLEANOUT", "HOSEBIBB", "GASMETER", "MEPCONNECTIONS", "MEPCHECK", "MEPSIZE", "RESIZEMEP", "AUTOCIRCUIT", "PANELSCHEDULE", "PANELSHEET", "DETAILS", "WALLDETAIL", "EXPORTDETAIL", "DETAILSHEET", "BIDSCHEDULE", "BIDSHEET", "SHEETDESIGNER", "SHEETTEMPLATE", "SHEETFIELDS", "REVISIONS", "SHEETNUMBER", "SCALEBAR", "SAVETEMPLATE", "EXPORTSTANDARDS", "IMPORTSTANDARDS", "PLOTSHEET", "BATCHPLOT", "NORTHARROW", "CAPTURE",
         "DOORSCHEDULE", "WINDOWSCHEDULE", "ROOMSCHEDULE", "LIGHTSCHEDULE", "FURNSCHEDULE", "CUTLIST", "FRAMING", "SHOWFRAMING", "WALLBUILDER", "WALLSECTION", "PAINT",
         "CLOUD", "CLOUDCLEAR", "FITWALL", "RENDER", "SUN", "PLAN", "3D", "ZOOMEXT",
         "SHEET", "SHEETSET", "SITEPLAN", "PLACEVIEW", "PLACESCHEDULE", "EXPORTPDF", "DELETESHEET",
@@ -347,7 +347,7 @@ public partial class MainWindow : Window
                 case "BUBBLER": case "HEADLAYOUT": case "TREEBUBBLERS": case "LATERAL": case "MAINLINE": case "DRIPLINE": case "VALVE":
                 case "CONTROLLER": case "BACKFLOW": case "SIZEPIPES": case "IRRIGATIONSCHEDULE": RunGrading(cmd); break;
                 case "LAYERS": RunLayers(args); break;
-                case "PIPECW": case "PIPEHW": case "PIPESAN": case "PIPEVENT": case "PIPEGAS": case "DUCTSA": case "DUCTRA": case "DUCTEA": case "CABLE": case "CONDUIT": case "RECEPTACLE": case "GFCI": case "SWITCH": case "SWITCH3": case "JBOX": case "PANEL": case "WATERHEATER": case "TANKLESS": case "FURNACE": case "AIRHANDLER": case "CONDENSER": case "DIFFUSER": case "RETURNGRILLE": case "EXHAUSTFAN": case "THERMOSTAT": case "FLOORDRAIN": case "CLEANOUT": case "HOSEBIBB": case "GASMETER": case "MEPCONNECTIONS": case "MEPCHECK": RunMep(cmd); break;
+                case "PIPECW": case "PIPEHW": case "PIPESAN": case "PIPEVENT": case "PIPEGAS": case "DUCTSA": case "DUCTRA": case "DUCTEA": case "CABLE": case "CONDUIT": case "RECEPTACLE": case "GFCI": case "SWITCH": case "SWITCH3": case "JBOX": case "PANEL": case "WATERHEATER": case "TANKLESS": case "FURNACE": case "AIRHANDLER": case "CONDENSER": case "DIFFUSER": case "RETURNGRILLE": case "EXHAUSTFAN": case "THERMOSTAT": case "FLOORDRAIN": case "CLEANOUT": case "HOSEBIBB": case "GASMETER": case "MEPCONNECTIONS": case "MEPCHECK": case "MEPSIZE": case "RESIZEMEP": case "AUTOCIRCUIT": case "PANELSCHEDULE": case "PANELSHEET": RunMep(cmd); break;
                 case "NEWELEVATIONS": NewElevations(); break;
                 case "VIDEO": case "BUILDVIDEO": new WalkthroughWindow(this).Show(); break;
                 case "FRAMINGVIEW": OpenFramingView(); break;
@@ -1510,6 +1510,7 @@ public partial class MainWindow : Window
         {
             if ((Hidden.Contains(prop.Name) && !(prop.Name == "ShowFraming" && el is Floor or Ceiling)) || !prop.CanWrite || prop.GetIndexParameters().Length > 0) continue;
             if (prop.Name is "Assembly" or "TypeName") continue; // in the type selector
+            if (!Applies(el, prop.Name)) continue;
             var t = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
             object? value = prop.GetValue(el);
             if (prop.Name.EndsWith("LevelId") && t == typeof(Guid))
@@ -1626,6 +1627,18 @@ public partial class MainWindow : Window
             }
         });
     }
+
+    /// <summary>Fields that only some elements use: circuits for lights and electrical devices, airflow for air devices, gas for gas appliances, a panel's main and spaces.</summary>
+    private static bool Applies(Element el, string prop) => (el, prop) switch
+    {
+        (FamilyInstance fi, "Circuit" or "Panel") => fi.Category == Category.LightingFixtures,
+        (Core.Mep.MepDevice d, "MainAmps" or "Spaces") => d.Kind == Core.Mep.DeviceKind.Panel,
+        (Core.Mep.MepDevice d, "Circuit" or "Panel" or "LoadVA" or "Volts" or "Breaker") => d.Kind != Core.Mep.DeviceKind.Panel
+            && (Core.Mep.MepDevice.DefaultLoad(d.Kind) > 0 || d.LoadVA > 0 || d.Kind is Core.Mep.DeviceKind.Switch or Core.Mep.DeviceKind.ThreeWaySwitch or Core.Mep.DeviceKind.JunctionBox or Core.Mep.DeviceKind.WaterHeater),
+        (Core.Mep.MepDevice d, "Cfm") => Core.Mep.MepDevice.DefaultCfm(d.Kind) > 0,
+        (Core.Mep.MepDevice d, "GasMbh") => Core.Mep.MepDevice.DefaultGas(d.Kind) > 0,
+        _ => true,
+    };
 
     private void SetProp(Guid id, PropertyInfo prop, object? value) =>
         _doc.Edit($"set {prop.Name}", p => { if (p.Elements.FirstOrDefault(e => e.Id == id) is { } e) prop.SetValue(e, value); });

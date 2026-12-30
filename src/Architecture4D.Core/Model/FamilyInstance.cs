@@ -34,6 +34,9 @@ public sealed class FamilyInstance : Element
 
     /// <summary>The family's category, recorded when the instance is placed (see <see cref="Create"/>).</summary>
     public Category FamilyCategory { get; set; } = Category.GenericModels;
+    /// <summary>A light fixture's or appliance's breaker ("1", or "3,5" two-pole) and panel mark; blank until circuited.</summary>
+    public string Circuit { get; set; } = "";
+    public string Panel { get; set; } = "";
     [JsonIgnore] public override Category Category => FamilyCategory;
 
     /// <summary>Places a family, taking its category and default type from the library.</summary>

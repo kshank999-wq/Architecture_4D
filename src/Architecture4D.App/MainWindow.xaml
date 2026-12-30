@@ -592,6 +592,44 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Sizing" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="MEPSIZE" ToolTip="Every pipe, duct and cable against the size its load needs: drainage and supply fixture units, airflow, gas over the longest run, the circuit's breaker." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchMepSize" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Size Check" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="RESIZEMEP" ToolTip="Sets every undersized run to the size its load needs, in one undo step." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchResize" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Resize" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Panels" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="AUTOCIRCUIT" ToolTip="Puts every receptacle, light and piece of equipment not yet on a circuit onto one: equipment on its own breaker, GFCIs four to a 20 A circuit, receptacles eight, lighting up to 1,440 VA on 15 A." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchAutoCircuit" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Circuits" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PANELSCHEDULE" ToolTip="The panel schedule: circuits space by space with breaker, wire, load and phase; phase loads, the demand load and the service against the main." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchPanelSchedule" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Panel Schedule" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="PANELSHEET" ToolTip="Puts the panel schedule on a new electrical sheet." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchSheet" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="On Sheet" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
             </TabItem>
             <TabItem Header="_Interiors" Style="{StaticResource RibbonTabItem}">

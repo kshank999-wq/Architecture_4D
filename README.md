@@ -147,6 +147,14 @@ The sample house, exported to glTF and viewed in three.js:
   connector, and open ends; MEPCHECK lists the holes bored through studs, plates and joists against
   the framing limits (IRC R602.6 and R502.8 as samples) and every conflict with headers, beams,
   columns and other runs. A systems section through any wall shows what runs inside it.
+  MEPSIZE sizes every run from what it serves, traced from its source: drainage fixture units for
+  waste (a water closet needs 3"; a drain never shrinks downstream), supply fixture units and gallons
+  per minute for cold and hot water, vents at half their drain, airflow for duct, gas input over the
+  longest run from the meter, and the wire a circuit's breaker needs; RESIZEMEP fixes what is
+  undersized in one undo step. AUTOCIRCUIT puts receptacles, lights and equipment on circuits, and
+  PANELSCHEDULE lists each panel space by space - breaker, wire, load and phase - with the dwelling
+  demand load (NEC 220.82) against the main; PANELSHEET puts it on a sheet. The code tables are
+  samples, labelled as such.
 - **Export:**
   - IFC4, with storeys, spaces, openings and property sets;
   - glTF/GLB, with PBR materials, glass, real light fixtures and BIM data;
