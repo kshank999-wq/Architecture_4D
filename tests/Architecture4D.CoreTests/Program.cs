@@ -2621,6 +2621,48 @@ static bool Nr(double a, double b) => Math.Abs(a - b) < 1e-6;
 static bool Electrical_Phases(Architecture4D.Core.Mep.BranchCircuit c) =>
     Architecture4D.Core.Mep.PanelSchedule.Phase(c.Poles[0]) != Architecture4D.Core.Mep.PanelSchedule.Phase(c.Poles[1]);
 
+Section("Heating and cooling loads");
+{
+    static bool Nh(double a, double b, double tol = 1e-6) => Math.Abs(a - b) < tol;
+    var hp = SampleProject.House();
+    var hd = new Document(hp);
+    var h = Architecture4D.Core.Mep.HvacLoads.Calculate(hd);
+    Check("every room has a load", h.Rooms.Count == 4 && h.Rooms.All(r => r.Heating > 0 && r.CoolSensible > 0));
+    var living = h.Rooms.First(r => r.Room.StartsWith("Living"));
+    var bedroom = h.Rooms.First(r => r.Room == "Bedroom");
+    var kitchen = h.Rooms.First(r => r.Room == "Kitchen");
+    Check("  exterior walls found where nothing is beyond them: living S, N, W; kitchen S, E; bedroom all four",
+        living.Surfaces.Where(x => x.Kind == "Wall").Select(x => x.Facing).OrderBy(x => x).SequenceEqual(new[] { "N", "S", "W" })
+        && kitchen.Surfaces.Where(x => x.Kind == "Wall").Select(x => x.Facing).OrderBy(x => x).SequenceEqual(new[] { "E", "S" })
+        && bedroom.Surfaces.Count(x => x.Kind == "Wall") == 4, string.Join(",", living.Surfaces.Select(x => x.Kind + x.Facing)));
+    Check("  the upstairs room has the attic ceiling, the ground floor rooms the slab edge and no ceiling",
+        bedroom.Surfaces.Any(x => x.Kind == "Ceiling") && !living.Surfaces.Any(x => x.Kind == "Ceiling") && living.Surfaces.Any(x => x.Kind == "Slab edge") && !bedroom.Surfaces.Any(x => x.Kind is "Slab edge" or "Floor"));
+    Check("  windows and the sliding door are glass with the sun on them; the entry door is a door", living.Surfaces.Any(x => x.Kind == "Glass" && x.Facing == "S" && x.Area > 50) && living.Surfaces.Any(x => x.Kind == "Door"));
+    var wallS = living.Surfaces.First(x => x.Kind == "Wall" && x.Facing == "S");
+    double u = Architecture4D.Core.Mep.HvacLoads.WallU(hp, "Exterior - 2x6 Wood Stud, Fiber Cement");
+    Check("  a 2x6 batt wall: R-19.3 less a quarter for the studs, with films: U about 0.062", Nh(u, 1 / (19.3 * 0.75 + 0.85 + 0.9), 1e-3) && Nh(wallS.Heat, u * wallS.Area * 50, 1e-6), $"{u}");
+    Check("  occupants (bedrooms + 1) in the living room, appliances in the kitchen", living.Notes.Any(n => n.Contains("2 occupants")) && kitchen.Notes.Any(n => n.Contains("kitchen")));
+    Check("the totals are the rooms plus 10% for the ducts", Nh(h.Heating, h.Rooms.Sum(r => r.Heating) * 1.1, 1e-6) && Nh(h.CoolSensible, h.Rooms.Sum(r => r.CoolSensible) * 1.1, 1e-6));
+    Check("  equipment: cooling rounded up to the half ton, the smallest furnace whose output covers the heating", h.Tons * 12000 >= h.Cooling && h.Tons * 12000 - h.Cooling < 6000 && h.FurnaceInput * 1000 * 0.95 >= h.Heating && (h.FurnaceInput == 40 || (h.FurnaceInput - 20) * 1000 * 0.95 < h.Heating), $"{h.Tons} {h.FurnaceInput}");
+    Check("  room airflow is the larger of the cooling and heating needs", h.Rooms.All(r => Nh(r.Cfm, Math.Max(r.CoolSensible / 21.6, r.Heating / 54), 1e-6)));
+    Check("  rooms without a supply diffuser are named", h.Notes.Any(n => n.Contains("no supply diffuser") || n.Contains("Rooms with no supply diffuser")) && kitchen.Diffusers == 1);
+    Check("facing: a wall whose outside points down the plan faces south; turned 90° by the angle to north it faces west",
+        Architecture4D.Core.Mep.HvacLoads.Facing(hp, new Vec2(0, -1)) == "S" && Architecture4D.Core.Mep.HvacLoads.Facing(new Project { Location = new ProjectLocation { AngleToNorth = 90 } }, new Vec2(0, -1)) == "W");
+    hd.Edit("colder and leakier glass", q => { q.Hvac.HeatingOutdoor = 0; q.Hvac.WindowU = 0.5; });
+    var colder = Architecture4D.Core.Mep.HvacLoads.Calculate(hd);
+    Check("a colder design day and worse windows raise the heating load", colder.Heating > h.Heating * 1.3);
+    hd.Undo();
+    Check("  design conditions are saved with the project and undo", hd.Project.Hvac.HeatingOutdoor == 20 && Project.FromJson(hd.Project.ToJson()).Hvac.WindowU == 0.30);
+    int changed = Architecture4D.Core.Mep.HvacLoads.Apply(hd);
+    var diff = hd.Project.Elements.OfType<Architecture4D.Core.Mep.MepDevice>().First(x => x.Kind == Architecture4D.Core.Mep.DeviceKind.SupplyDiffuser);
+    var furn = hd.Project.Elements.OfType<Architecture4D.Core.Mep.MepDevice>().First(x => x.Kind == Architecture4D.Core.Mep.DeviceKind.Furnace);
+    Check("APPLYLOADS sets the kitchen diffuser's airflow and the furnace's airflow and gas input in one step", changed == 2 && Nh(diff.Cfm, Math.Ceiling(kitchen.Cfm / 5) * 5) && furn.GasMbh == h.FurnaceInput && furn.Cfm >= h.Cfm, $"{changed} {diff.Cfm} {furn.GasMbh}");
+    var duct = Architecture4D.Core.Mep.MepSizing.Check(hd).First(z => z.System == Architecture4D.Core.Mep.MepSystem.SupplyAir);
+    Check("  and the supply duct is then sized for that airflow", Nh(duct.Load, diff.Cfm));
+    var ls = Architecture4D.Core.Schedules.Schedules.HvacLoads(hd);
+    Check("the loads schedule lists the rooms with the equipment in its totals", ls.Rows.Count == 4 && ls.Totals.Any(t => t.Contains("ton air conditioner")));
+}
+
 Section("Framing view: hand edits, the cut list, wall systems sections");
 {
     var fp2 = SampleProject.House();

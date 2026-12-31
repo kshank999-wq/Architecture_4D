@@ -50,7 +50,7 @@ public static class Electrical
     public static MepDevice? PanelFor(Project p, string mark)
     {
         var panels = Panels(p);
-        return panels.FirstOrDefault(x => !string.IsNullOrWhiteSpace(mark) && (x.Mark.Equals(mark, StringComparison.OrdinalIgnoreCase) || x.Name.Equals(mark, StringComparison.OrdinalIgnoreCase))) ?? panels.FirstOrDefault();
+        return panels.FirstOrDefault(x => !string.IsNullOrWhiteSpace(mark) && ((x.Mark ?? "").Equals(mark, StringComparison.OrdinalIgnoreCase) || x.Name.Equals(mark, StringComparison.OrdinalIgnoreCase))) ?? panels.FirstOrDefault();
     }
 
     public static double FixtureWatts(Project p, FamilyInstance fi)

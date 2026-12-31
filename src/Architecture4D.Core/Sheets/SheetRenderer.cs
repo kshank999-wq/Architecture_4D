@@ -595,6 +595,7 @@ public static class SheetRenderer
         ScheduleKind.FramingCutList => Schedules.Schedules.FramingCutList(doc),
         ScheduleKind.MepSizing => Schedules.Schedules.MepSizing(doc),
         ScheduleKind.PanelSchedule => Schedules.Schedules.PanelSchedule(doc),
+        ScheduleKind.HvacLoads => Schedules.Schedules.HvacLoads(doc),
         _ => Schedules.Schedules.Furniture(doc),
     };
 

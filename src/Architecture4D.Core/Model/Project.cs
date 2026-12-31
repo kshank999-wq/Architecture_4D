@@ -72,6 +72,8 @@ public sealed class Project
     public string Name { get; set; } = "Untitled";
     public UnitSystem Units { get; set; } = UnitSystem.Imperial;
     public ProjectLocation Location { get; set; } = new();
+    /// <summary>Design conditions for the heating and cooling loads (HVACDESIGN).</summary>
+    public Mep.HvacDesign Hvac { get; set; } = new();
     /// <summary>The drawing layers turned off (see <see cref="DrawingLayers"/>); everything else shows.</summary>
     /// <summary>Elevations and sections not placed on a sheet yet (the browser lists these with the placed ones).</summary>
     public List<Sheets.Viewport> Views { get; set; } = new();

@@ -365,6 +365,23 @@ public partial class VxIcon
                 P("M5,2 L19,2 L19,22 L5,22 Z", PaperFil, Ink, 1.3);
                 P("M8,6 L16,6 M8,9 L16,9 M8,12 L16,12 M8,15 L16,15 M8,18 L16,18", null, EdgeDeep, 0.9);
                 return true;
+            case "ArchHvacLoads":
+                // a house with a warm and a cool arrow
+                P("M3,12 L12,4 L21,12 L21,21 L3,21 Z", PaperFil, Ink, 1.2);
+                P("M8,18 L8,11 M6.3,12.8 L8,11 L9.7,12.8", null, F("#FFE74C3C"), 1.6);
+                P("M16,11 L16,18 M14.3,16.2 L16,18 L17.7,16.2", null, F("#FF2E86DE"), 1.6);
+                return true;
+            case "ArchDesignConditions":
+                P("M10,3.5 A2,2 0 0 1 14,3.5 L14,14.5 A4,4 0 1 1 10,14.5 Z", PaperFil, Ink, 1.1);
+                AddDot(new Point(12, 18), F("#FFE74C3C"), 2.6);
+                P("M12,8 L12,17", null, F("#FFE74C3C"), 1.6);
+                P("M16,6 L19,6 M16,9 L18,9 M16,12 L19,12", null, Dim, 0.9);
+                return true;
+            case "ArchSetAirflow":
+                P("M4,5 L20,5 L20,8 L4,8 Z", F("#FFB7BCC0"), EdgeDeep, 1.0);
+                P("M7,10 L5,19 M12,10 L12,20 M17,10 L19,19", null, F("#FF3498DB"), 1.5);
+                P("M3.8,17.2 L5,19 L6.6,17.6 M10.5,18.4 L12,20 L13.5,18.4 M17.4,17.6 L19,19 L20.2,17.2", null, F("#FF3498DB"), 1.2);
+                return true;
             case "ArchMepSize":
                 // a pipe with a dimension across it
                 P("M3,9 L17,9 L17,17 L3,17 Z", F("#FFB87333"), EdgeDeep, 1.0);

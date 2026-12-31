@@ -592,6 +592,34 @@
                             </Button>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Loads" Style="{StaticResource RibbonGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="HVACDESIGN" ToolTip="Design conditions for the loads: outdoor and indoor temperatures, infiltration, window U-factor and SHGC, attic and floor insulation, duct losses." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchDesignConditions" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Design" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="HVACLOADS" ToolTip="Heating and cooling loads room by room - walls, glass and sun, ceiling, slab, infiltration, people and lights - with the airflow each room needs and the furnace and air conditioner sizes." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchHvacLoads" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Loads" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="APPLYLOADS" ToolTip="Sets each room's supply diffusers to its airflow and the furnace, air handler and condenser from the loads, in one undo step." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchSetAirflow" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="Set Airflow" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonIconButton}" Tag="LOADSHEET" ToolTip="Puts the heating and cooling loads on a new mechanical sheet." Click="Ribbon_Click">
+                                <StackPanel MinWidth="46">
+                                    <icons:VxIcon Kind="ArchSheet" Width="24" Height="24" Margin="0,1,0,3"/>
+                                    <TextBlock Text="On Sheet" TextAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="Sizing" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonIconButton}" Tag="MEPSIZE" ToolTip="Every pipe, duct and cable against the size its load needs: drainage and supply fixture units, airflow, gas over the longest run, the circuit's breaker." Click="Ribbon_Click">

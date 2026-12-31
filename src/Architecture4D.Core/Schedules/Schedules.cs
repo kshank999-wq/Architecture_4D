@@ -396,6 +396,24 @@ public static class Schedules
         return s;
     }
 
+    /// <summary>Heating and cooling loads room by room: what each loses and gains and the air it needs, then the house's totals and the equipment.</summary>
+    public static Schedule HvacLoads(Document doc)
+    {
+        var h = Mep.HvacLoads.Calculate(doc);
+        var s = new Schedule { Title = "Heating & Cooling Loads" };
+        s.Columns.AddRange(new[] { "Room", "Level", "Area", "Heating (Btu/h)", "Cooling sensible", "Latent", "Cooling total", "Airflow (CFM)", "Diffusers", "Largest parts" });
+        foreach (var r in h.Rooms)
+        {
+            string parts = string.Join(", ", r.Surfaces.OrderByDescending(x => x.Heat + x.CoolSensible).Take(3).Select(x => $"{x.Kind.ToLowerInvariant()} {x.Facing}".Trim()));
+            s.Rows.Add(new List<string> { r.Room, r.Level, Area(r.Area, doc.Project), N(r.Heating, "#,0"), N(r.CoolSensible, "#,0"), N(r.CoolLatent, "#,0"), N(r.Cooling, "#,0"),
+                N(r.Cfm, "0"), r.Diffusers == 0 ? "none" : r.Diffusers.ToString(CultureInfo.InvariantCulture), parts + (r.Notes.Count > 0 ? "; " + string.Join("; ", r.Notes) : "") });
+            s.RowElements.Add(r.RoomId);
+        }
+        s.Totals.AddRange(h.Notes);
+        s.Totals.Add(Mep.HvacLoads.Source);
+        return s;
+    }
+
     /// <summary>A panel's schedule: circuits by breaker space, odd on the left and even on the right, with their phase, then the phase loads, connected and demand load and service.</summary>
     public static Schedule PanelSchedule(Document doc, int panelIndex = 0)
     {

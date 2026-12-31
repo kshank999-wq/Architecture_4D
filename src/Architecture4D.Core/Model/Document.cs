@@ -184,7 +184,7 @@ public sealed class Document
     /// <summary>Clash issues are coordination records: they change no geometry but are still edits.</summary>
     private static string IssueHash(Project p) => JsonSerializer.Serialize(p.Issues, Project.Json);
 
-    private static string MetaHash(Project p) => JsonSerializer.Serialize(new { p.Levels, p.Assemblies, p.Families, p.Materials, p.Location }, Project.Json);
+    private static string MetaHash(Project p) => JsonSerializer.Serialize(new { p.Levels, p.Assemblies, p.Families, p.Materials, p.Location, p.Hvac }, Project.Json);
 
     // -------------------------------------------------------------- regeneration
     /// <param name="previous">

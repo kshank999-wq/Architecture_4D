@@ -155,6 +155,12 @@ The sample house, exported to glTF and viewed in three.js:
   PANELSCHEDULE lists each panel space by space - breaker, wire, load and phase - with the dwelling
   demand load (NEC 220.82) against the main; PANELSHEET puts it on a sheet. The code tables are
   samples, labelled as such.
+  HVACLOADS works out heating and cooling loads room by room from the model - exterior walls found
+  where no room is beyond them, their windows with the sun on each by the way it faces, the attic
+  ceiling, the slab edge, infiltration, people, appliances and lights - for the design conditions
+  set in HVACDESIGN, with each room's airflow and the furnace and air conditioner sizes. APPLYLOADS
+  sets the diffusers and equipment to match, so MEPSIZE sizes the ducts for real airflow. A
+  simplified method on the lines of ACCA Manual J, labelled as such.
 - **Export:**
   - IFC4, with storeys, spaces, openings and property sets;
   - glTF/GLB, with PBR materials, glass, real light fixtures and BIM data;

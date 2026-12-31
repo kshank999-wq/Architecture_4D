@@ -263,6 +263,11 @@ public partial class MainWindow
         });
         await Step("back to plan after the pond", () => Run("PLAN", none), shot: false);
         await Step("MEP connections and conflicts", () => { Run("MEPCONNECTIONS", none); Run("MEPCHECK", none); }, shot: false);
+        await Step("Heating and cooling loads, design conditions and airflow", () =>
+        {
+            Run("HVACDESIGN", none); Run("HVACLOADS", none); Run("APPLYLOADS", none); Run("LOADSHEET", none);
+            if (!_doc.Project.Sheets.Any(s => s.Viewports.Any(v => v.Schedule == Core.Sheets.ScheduleKind.HvacLoads))) throw new InvalidOperationException("no loads sheet");
+        });
         await Step("MEP sizing, circuits and the panel schedule", () =>
         {
             Run("MEPSIZE", none); Run("RESIZEMEP", none); Run("AUTOCIRCUIT", none); Run("PANELSCHEDULE", none);

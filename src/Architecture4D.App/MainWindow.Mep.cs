@@ -64,6 +64,45 @@ public partial class MainWindow
                 ShowSchedule(s);
                 break;
             }
+            case "HVACDESIGN":
+            {
+                var w = new Views.HvacDesignWindow(_doc.Project.Hvac) { Owner = this };
+                if (SmokeFolder != null) { w.Show(); w.Close(); Log("design conditions window opened and closed"); break; }  // the smoke run cannot answer a dialog
+                if (w.ShowDialog() == true)
+                {
+                    var r = w.Result;
+                    _doc.Edit("design conditions", p => p.Hvac = r);
+                    Log($"design conditions: {r.HeatingOutdoor:0}°F winter, {r.CoolingOutdoor:0}°F summer outdoors");
+                }
+                break;
+            }
+            case "HVACLOADS":
+            {
+                var s = Core.Schedules.Schedules.HvacLoads(_doc);
+                Log(s.Totals.Skip(1).FirstOrDefault() ?? s.Totals.FirstOrDefault() ?? "");
+                ShowSchedule(s);
+                break;
+            }
+            case "APPLYLOADS":
+            {
+                int n = HvacLoads.Apply(_doc);
+                Log(n == 0 ? "no diffusers or equipment to set: place supply diffusers in the rooms and a furnace or air handler" : $"set {n} diffuser{(n == 1 ? "" : "s")} and equipment from the loads (Undo puts them back); MEPSIZE sizes the ducts for the new airflow");
+                RefreshAll();
+                break;
+            }
+            case "LOADSHEET":
+            {
+                Core.Sheets.Sheet? made = null;
+                _doc.Edit("loads sheet", p =>
+                {
+                    made = Core.Sheets.SheetLayout.AddSheet(p, Core.Sheets.SheetLayout.NextNumber(p, "M-6"), "Heating & Cooling Loads");
+                    Core.Sheets.SheetLayout.AddSchedule(_doc, made, Core.Sheets.ScheduleKind.HvacLoads);
+                });
+                Log($"loads on sheet {made?.Number}");
+                if (made != null) _sheetId = made.Id;
+                RefreshAll();
+                break;
+            }
             case "MEPSIZE":
             {
                 var s = Core.Schedules.Schedules.MepSizing(_doc);
