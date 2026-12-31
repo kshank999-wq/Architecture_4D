@@ -1,0 +1,151 @@
+{
+  "name": "Light - Linear Suspended",
+  "category": "LightingFixtures",
+  "description": "Linear LED pendant on aircraft cables.",
+  "tags": [
+    "light",
+    "linear",
+    "suspended",
+    "office",
+    "LED"
+  ],
+  "parameters": [
+    {
+      "name": "Type Mark",
+      "kind": "Text",
+      "isType": true,
+      "default": "L",
+      "group": "Identity"
+    },
+    {
+      "name": "Lumens",
+      "kind": "Number",
+      "isType": true,
+      "default": "4000",
+      "group": "Photometrics",
+      "min": 0
+    },
+    {
+      "name": "Watts",
+      "kind": "Number",
+      "isType": true,
+      "default": "32",
+      "group": "Electrical",
+      "min": 0
+    },
+    {
+      "name": "CCT",
+      "kind": "Number",
+      "isType": true,
+      "default": "3500",
+      "group": "Photometrics",
+      "min": 1500,
+      "max": 10000
+    },
+    {
+      "name": "Beam Angle",
+      "kind": "Angle",
+      "isType": true,
+      "default": "110",
+      "group": "Photometrics",
+      "min": 1,
+      "max": 360
+    },
+    {
+      "name": "Efficacy",
+      "kind": "Number",
+      "formula": "Lumens / max(Watts, 0.001)",
+      "group": "Photometrics"
+    },
+    {
+      "name": "Finish",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Length",
+      "kind": "Length",
+      "isType": true,
+      "default": "4'"
+    },
+    {
+      "name": "Body Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "3\""
+    },
+    {
+      "name": "Drop",
+      "kind": "Length",
+      "default": "18\"",
+      "group": "Constraints"
+    }
+  ],
+  "types": {
+    "4' 4000 lm": {},
+    "8' 8000 lm": {
+      "Length": "8'",
+      "Lumens": "8000",
+      "Watts": "64",
+      "Type Mark": "L1"
+    }
+  },
+  "parts": [
+    {
+      "name": "Body",
+      "shape": "box",
+      "material": "=Finish",
+      "x": "-Length/2",
+      "y": "-[Body Width]/2",
+      "z": "-Drop - 2\"",
+      "sx": "Length",
+      "sy": "[Body Width]",
+      "sz": "2\""
+    },
+    {
+      "name": "Lens",
+      "shape": "box",
+      "material": "Lamp Lens",
+      "x": "-Length/2 + 1/2\"",
+      "y": "-[Body Width]/2 + 1/4\"",
+      "z": "-Drop - 2 1/8\"",
+      "sx": "Length - 1\"",
+      "sy": "[Body Width] - 1/2\"",
+      "sz": "1/8\""
+    },
+    {
+      "name": "Cable",
+      "shape": "cylinder",
+      "material": "Stainless Steel",
+      "x": "-Length/2 + 6\"",
+      "y": "0",
+      "z": "-Drop",
+      "radius": "1/16\"",
+      "height": "Drop"
+    },
+    {
+      "name": "Cable",
+      "shape": "cylinder",
+      "material": "Stainless Steel",
+      "x": "Length/2 - 6\"",
+      "y": "0",
+      "z": "-Drop",
+      "radius": "1/16\"",
+      "height": "Drop"
+    }
+  ],
+  "light": {
+    "lumens": "Lumens",
+    "cct": "CCT",
+    "beamAngle": "[Beam Angle]",
+    "shape": "Area",
+    "z": "-Drop - 2 1/4\"",
+    "width": "[Body Width]",
+    "length": "Length"
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

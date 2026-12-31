@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+/*
+ * Colours as tokens, redefined for dark mode. The desktop program is dark-themed, so the site
+ * goes dark when the visitor's system does, and stays light otherwise. The accent is the blue of
+ * the "4D" in the logo (public/brand), lightened in dark mode so it still reads on near-black.
+ */
+:root {
+  --background: #f7f7f5;
+  --surface: #ffffff;
+  --foreground: #1b1d21;
+  --muted: #5b6069;
+  --line: #dfe1e5;
+  --accent: #1a56b0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e8eff9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #111318;
+    --surface: #191c22;
+    --foreground: #e9eaec;
+    --muted: #9aa0aa;
+    --line: #2a2e36;
+    --accent: #6b9cf0;
+    --accent-ink: #08142b;
+    --accent-soft: #142238;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}

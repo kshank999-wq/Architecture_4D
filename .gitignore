@@ -1,0 +1,9 @@
+bin/
+obj/
+artifacts/
+out/
+*.user
+*.suo
+.vs/
+*.glb
+*.a4d.bak

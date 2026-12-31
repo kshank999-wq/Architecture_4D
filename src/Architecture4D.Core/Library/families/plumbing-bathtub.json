@@ -1,0 +1,118 @@
+{
+  "name": "Plumbing - Bathtub",
+  "category": "PlumbingFixtures",
+  "description": "Alcove bathtub.",
+  "tags": [
+    "bathtub",
+    "tub",
+    "bathroom",
+    "plumbing"
+  ],
+  "parameters": [
+    {
+      "name": "Length",
+      "kind": "Length",
+      "isType": true,
+      "default": "60\""
+    },
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "30\""
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "20\""
+    },
+    {
+      "name": "Wall",
+      "kind": "Length",
+      "isType": true,
+      "default": "3\""
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Porcelain - White",
+      "group": "Materials"
+    },
+    {
+      "name": "Utility Service",
+      "kind": "Text",
+      "isType": true,
+      "default": "Sanitary",
+      "group": "Utility"
+    }
+  ],
+  "types": {
+    "60\" x 30\"": {},
+    "66\" x 32\"": {
+      "Length": "66\"",
+      "Width": "32\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Floor",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Length/2",
+      "y": "-Width/2",
+      "z": "0",
+      "sx": "Length",
+      "sy": "Width",
+      "sz": "4\""
+    },
+    {
+      "name": "Side",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Length/2",
+      "y": "-Width/2",
+      "z": "4\"",
+      "sx": "Length",
+      "sy": "Wall",
+      "sz": "Height - 4\""
+    },
+    {
+      "name": "Side",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Length/2",
+      "y": "Width/2 - Wall",
+      "z": "4\"",
+      "sx": "Length",
+      "sy": "Wall",
+      "sz": "Height - 4\""
+    },
+    {
+      "name": "End",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Length/2",
+      "y": "-Width/2 + Wall",
+      "z": "4\"",
+      "sx": "Wall",
+      "sy": "Width - 2*Wall",
+      "sz": "Height - 4\""
+    },
+    {
+      "name": "End",
+      "shape": "box",
+      "material": "=Material",
+      "x": "Length/2 - Wall",
+      "y": "-Width/2 + Wall",
+      "z": "4\"",
+      "sx": "Wall",
+      "sy": "Width - 2*Wall",
+      "sz": "Height - 4\""
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

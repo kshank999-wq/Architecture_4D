@@ -1,0 +1,83 @@
+{
+  "name": "Column - Timber Post",
+  "category": "Columns",
+  "description": "Sawn timber post on a standoff base.",
+  "tags": [
+    "column",
+    "post",
+    "wood",
+    "timber"
+  ],
+  "parameters": [
+    {
+      "name": "Size",
+      "kind": "Length",
+      "isType": true,
+      "default": "5 1/2\""
+    },
+    {
+      "name": "Top Offset",
+      "kind": "Length",
+      "default": "0",
+      "group": "Constraints"
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "formula": "LevelHeight + [Top Offset]",
+      "group": "Constraints"
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Oak",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "6x6": {
+      "Size": "5 1/2\""
+    },
+    "8x8": {
+      "Size": "7 1/2\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Post",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Size/2",
+      "y": "-Size/2",
+      "z": "1\"",
+      "sx": "Size",
+      "sy": "Size",
+      "sz": "Height - 1\""
+    },
+    {
+      "name": "Standoff Base",
+      "shape": "box",
+      "material": "Steel",
+      "x": "-Size/2 - 1/4\"",
+      "y": "-Size/2 - 1/4\"",
+      "z": "0",
+      "sx": "Size + 1/2\"",
+      "sy": "Size + 1/2\"",
+      "sz": "1\""
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-Size/2",
+      "y": "-Size/2",
+      "sx": "Size",
+      "sy": "Size",
+      "style": "Cut"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

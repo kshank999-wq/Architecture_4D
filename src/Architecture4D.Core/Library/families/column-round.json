@@ -1,0 +1,71 @@
+{
+  "name": "Column - Round",
+  "category": "Columns",
+  "description": "Round concrete column.",
+  "tags": [
+    "column",
+    "round",
+    "concrete",
+    "structural"
+  ],
+  "parameters": [
+    {
+      "name": "Diameter",
+      "kind": "Length",
+      "isType": true,
+      "default": "18\""
+    },
+    {
+      "name": "Top Offset",
+      "kind": "Length",
+      "default": "0",
+      "group": "Constraints"
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "formula": "LevelHeight + [Top Offset]",
+      "group": "Constraints"
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Concrete",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "12\" dia": {
+      "Diameter": "12\""
+    },
+    "18\" dia": {},
+    "24\" dia": {
+      "Diameter": "24\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Column",
+      "shape": "cylinder",
+      "material": "=Material",
+      "x": "0",
+      "y": "0",
+      "z": "0",
+      "radius": "Diameter/2",
+      "height": "Height"
+    }
+  ],
+  "plan": [
+    {
+      "type": "circle",
+      "x": "0",
+      "y": "0",
+      "r": "Diameter/2",
+      "style": "Cut"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

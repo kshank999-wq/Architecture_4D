@@ -1,0 +1,201 @@
+{
+  "name": "Door - Single Flush",
+  "category": "Doors",
+  "host": "Wall",
+  "description": "Single swing flush or panel door with frame; swings to the interior.",
+  "tags": [
+    "door",
+    "swing",
+    "interior",
+    "exterior"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "3'",
+      "min": 1.0,
+      "max": 12.0
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "6'-8\"",
+      "min": 5.0,
+      "max": 12.0
+    },
+    {
+      "name": "Leaf Thickness",
+      "kind": "Length",
+      "isType": true,
+      "default": "1 3/4\""
+    },
+    {
+      "name": "Frame Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "2\""
+    },
+    {
+      "name": "Leaf Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Oak",
+      "group": "Materials"
+    },
+    {
+      "name": "Frame Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Hardware Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Stainless Steel",
+      "group": "Materials"
+    },
+    {
+      "name": "Fire Rating",
+      "kind": "Text",
+      "isType": true,
+      "default": "",
+      "group": "Identity"
+    },
+    {
+      "name": "Rough Width",
+      "kind": "Length",
+      "formula": "Width + 2*[Frame Width] + 1/2\"",
+      "group": "Rough Opening"
+    },
+    {
+      "name": "Rough Height",
+      "kind": "Length",
+      "formula": "Height + [Frame Width] + 1/4\"",
+      "group": "Rough Opening"
+    }
+  ],
+  "types": {
+    "30\" x 80\"": {
+      "Width": "2'-6\"",
+      "Height": "6'-8\""
+    },
+    "32\" x 80\"": {
+      "Width": "2'-8\"",
+      "Height": "6'-8\""
+    },
+    "36\" x 80\"": {
+      "Width": "3'",
+      "Height": "6'-8\""
+    },
+    "36\" x 84\" (20 min)": {
+      "Width": "3'",
+      "Height": "7'",
+      "Fire Rating": "20 min"
+    }
+  },
+  "parts": [
+    {
+      "name": "Jamb",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2 - [Frame Width]",
+      "y": "-HostThickness/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "HostThickness",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Jamb",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "Width/2",
+      "y": "-HostThickness/2",
+      "z": "0",
+      "sx": "[Frame Width]",
+      "sy": "HostThickness",
+      "sz": "Height + [Frame Width]"
+    },
+    {
+      "name": "Head",
+      "shape": "box",
+      "material": "=Frame Material",
+      "x": "-Width/2",
+      "y": "-HostThickness/2",
+      "z": "Height",
+      "sx": "Width",
+      "sy": "HostThickness",
+      "sz": "[Frame Width]"
+    },
+    {
+      "name": "Leaf",
+      "shape": "box",
+      "material": "=Leaf Material",
+      "x": "-Width/2",
+      "y": "-[Leaf Thickness]/2",
+      "z": "0",
+      "sx": "Width",
+      "sy": "[Leaf Thickness]",
+      "sz": "Height - 1/2\""
+    },
+    {
+      "name": "Lever",
+      "shape": "cylinder",
+      "material": "=Hardware Material",
+      "x": "Width/2 - 2.75\"",
+      "y": "-[Leaf Thickness]/2 - 2.5\"",
+      "z": "3'",
+      "radius": "1\"",
+      "height": "[Leaf Thickness] + 5\"",
+      "axis": "y"
+    }
+  ],
+  "plan": [
+    {
+      "type": "rect",
+      "x": "-Width/2",
+      "y": "-HostThickness/2 - Width",
+      "sx": "[Leaf Thickness]",
+      "sy": "Width"
+    },
+    {
+      "type": "arc",
+      "x": "-Width/2",
+      "y": "-HostThickness/2",
+      "r": "Width",
+      "start": "0",
+      "sweep": "-90",
+      "style": "Swing"
+    },
+    {
+      "type": "line",
+      "x1": "-Width/2",
+      "y1": "-HostThickness/2",
+      "x2": "-Width/2",
+      "y2": "HostThickness/2",
+      "style": "Cut"
+    },
+    {
+      "type": "line",
+      "x1": "Width/2",
+      "y1": "-HostThickness/2",
+      "x2": "Width/2",
+      "y2": "HostThickness/2",
+      "style": "Cut"
+    }
+  ],
+  "opening": {
+    "width": "[Rough Width]",
+    "height": "[Rough Height]",
+    "sill": "0"
+  },
+  "frontClearance": "Width",
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

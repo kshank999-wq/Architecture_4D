@@ -1,0 +1,115 @@
+{
+  "name": "Furniture - Nightstand",
+  "category": "Furniture",
+  "description": "Bedside table with one or two drawers.",
+  "tags": [
+    "nightstand",
+    "bedside",
+    "bedroom",
+    "furniture"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "22\""
+    },
+    {
+      "name": "Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "16\""
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "24\""
+    },
+    {
+      "name": "Drawers",
+      "kind": "Integer",
+      "isType": true,
+      "default": "2",
+      "group": "Construction",
+      "min": 0,
+      "max": 4
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Oak",
+      "group": "Materials"
+    },
+    {
+      "name": "Pull Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Brass",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "22\" Two Drawer": {},
+    "18\" One Drawer": {
+      "Width": "18\"",
+      "Drawers": "1"
+    }
+  },
+  "parts": [
+    {
+      "name": "Case",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Width/2",
+      "y": "-Depth/2",
+      "z": "3\"",
+      "sx": "Width",
+      "sy": "Depth",
+      "sz": "Height - 3\"",
+      "cut": true
+    },
+    {
+      "name": "Leg",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Width/2 + 1\" + mod(i,2)*(Width - 2*1\" - 1 1/2\")",
+      "y": "-Depth/2 + 1\" + rounddown(i/2)*(Depth - 2*1\" - 1 1/2\")",
+      "z": "0",
+      "sx": "1 1/2\"",
+      "sy": "1 1/2\"",
+      "sz": "3\"",
+      "repeat": "4"
+    },
+    {
+      "name": "Drawer Front",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Width/2 + 1/2\"",
+      "y": "-Depth/2 - 3/4\"",
+      "z": "Height - (i+1)*(Height - 4\")/max(Drawers,1) + 1/8\"",
+      "sx": "Width - 1\"",
+      "sy": "3/4\"",
+      "sz": "(Height - 4\")/max(Drawers,1) - 1/4\"",
+      "repeat": "Drawers",
+      "cut": true
+    },
+    {
+      "name": "Pull",
+      "shape": "box",
+      "material": "=Pull Material",
+      "x": "-2\"",
+      "y": "-Depth/2 - 1 1/2\"",
+      "z": "Height - (i+0.5)*(Height - 4\")/max(Drawers,1)",
+      "sx": "4\"",
+      "sy": "3/4\"",
+      "sz": "3/8\"",
+      "repeat": "Drawers"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

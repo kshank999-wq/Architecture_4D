@@ -1,0 +1,92 @@
+{
+  "name": "Plumbing - Lavatory Wall-Hung",
+  "category": "PlumbingFixtures",
+  "description": "Wall-hung lavatory; back against the wall at +Y.",
+  "tags": [
+    "sink",
+    "lavatory",
+    "basin",
+    "bathroom",
+    "plumbing"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "20\""
+    },
+    {
+      "name": "Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "18\""
+    },
+    {
+      "name": "Rim Height",
+      "kind": "Length",
+      "default": "34\"",
+      "group": "Constraints"
+    },
+    {
+      "name": "Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Porcelain - White",
+      "group": "Materials"
+    },
+    {
+      "name": "Utility Service",
+      "kind": "Text",
+      "isType": true,
+      "default": "Sanitary",
+      "group": "Utility"
+    }
+  ],
+  "types": {
+    "20\" x 18\"": {},
+    "24\" x 20\"": {
+      "Width": "24\"",
+      "Depth": "20\""
+    }
+  },
+  "parts": [
+    {
+      "name": "Basin",
+      "shape": "box",
+      "material": "=Material",
+      "x": "-Width/2",
+      "y": "-Depth/2",
+      "z": "[Rim Height] - 6\"",
+      "sx": "Width",
+      "sy": "Depth",
+      "sz": "6\""
+    },
+    {
+      "name": "Faucet",
+      "shape": "cylinder",
+      "material": "Stainless Steel",
+      "x": "0",
+      "y": "Depth/2 - 2\"",
+      "z": "[Rim Height]",
+      "radius": "5/8\"",
+      "height": "6\""
+    },
+    {
+      "name": "Spout",
+      "shape": "cylinder",
+      "material": "Stainless Steel",
+      "x": "0",
+      "y": "Depth/2 - 2\"",
+      "z": "[Rim Height] + 5\"",
+      "radius": "1/2\"",
+      "height": "4\"",
+      "axis": "y",
+      "rotZ": "180"
+    }
+  ],
+  "frontClearance": "30\"",
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

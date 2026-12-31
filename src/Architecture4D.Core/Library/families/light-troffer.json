@@ -1,0 +1,126 @@
+{
+  "name": "Light - Troffer 2x4",
+  "category": "LightingFixtures",
+  "description": "Recessed LED troffer for lay-in ceilings.",
+  "tags": [
+    "light",
+    "troffer",
+    "recessed",
+    "office",
+    "2x4",
+    "2x2"
+  ],
+  "parameters": [
+    {
+      "name": "Type Mark",
+      "kind": "Text",
+      "isType": true,
+      "default": "T",
+      "group": "Identity"
+    },
+    {
+      "name": "Lumens",
+      "kind": "Number",
+      "isType": true,
+      "default": "4500",
+      "group": "Photometrics",
+      "min": 0
+    },
+    {
+      "name": "Watts",
+      "kind": "Number",
+      "isType": true,
+      "default": "36",
+      "group": "Electrical",
+      "min": 0
+    },
+    {
+      "name": "CCT",
+      "kind": "Number",
+      "isType": true,
+      "default": "3500",
+      "group": "Photometrics",
+      "min": 1500,
+      "max": 10000
+    },
+    {
+      "name": "Beam Angle",
+      "kind": "Angle",
+      "isType": true,
+      "default": "110",
+      "group": "Photometrics",
+      "min": 1,
+      "max": 360
+    },
+    {
+      "name": "Efficacy",
+      "kind": "Number",
+      "formula": "Lumens / max(Watts, 0.001)",
+      "group": "Photometrics"
+    },
+    {
+      "name": "Finish",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Warm White",
+      "group": "Materials"
+    },
+    {
+      "name": "Length",
+      "kind": "Length",
+      "isType": true,
+      "default": "4'"
+    },
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "2'"
+    }
+  ],
+  "types": {
+    "2x4 4500 lm": {},
+    "2x2 3300 lm": {
+      "Length": "2'",
+      "Lumens": "3300",
+      "Watts": "27",
+      "Type Mark": "T1"
+    }
+  },
+  "parts": [
+    {
+      "name": "Door Frame",
+      "shape": "box",
+      "material": "=Finish",
+      "x": "-Length/2",
+      "y": "-Width/2",
+      "z": "-1/2\"",
+      "sx": "Length",
+      "sy": "Width",
+      "sz": "1/2\""
+    },
+    {
+      "name": "Lens",
+      "shape": "box",
+      "material": "Lamp Lens",
+      "x": "-Length/2 + 1\"",
+      "y": "-Width/2 + 1\"",
+      "z": "-5/8\"",
+      "sx": "Length - 2\"",
+      "sy": "Width - 2\"",
+      "sz": "1/8\""
+    }
+  ],
+  "light": {
+    "lumens": "Lumens",
+    "cct": "CCT",
+    "beamAngle": "[Beam Angle]",
+    "shape": "Area",
+    "z": "-3/4\"",
+    "width": "Width",
+    "length": "Length"
+  },
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}

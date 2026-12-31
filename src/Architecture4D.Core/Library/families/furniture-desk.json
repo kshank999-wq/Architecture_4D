@@ -1,0 +1,144 @@
+{
+  "name": "Furniture - Desk",
+  "category": "Furniture",
+  "description": "Writing desk with optional drawer pedestal on the right.",
+  "tags": [
+    "desk",
+    "office",
+    "study",
+    "furniture"
+  ],
+  "parameters": [
+    {
+      "name": "Width",
+      "kind": "Length",
+      "isType": true,
+      "default": "60\""
+    },
+    {
+      "name": "Depth",
+      "kind": "Length",
+      "isType": true,
+      "default": "30\""
+    },
+    {
+      "name": "Height",
+      "kind": "Length",
+      "isType": true,
+      "default": "30\""
+    },
+    {
+      "name": "Pedestal",
+      "kind": "Boolean",
+      "isType": true,
+      "default": "true",
+      "group": "Construction"
+    },
+    {
+      "name": "Drawers",
+      "kind": "Integer",
+      "isType": true,
+      "default": "3",
+      "group": "Construction"
+    },
+    {
+      "name": "Top Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Wood - Oak",
+      "group": "Materials"
+    },
+    {
+      "name": "Base Material",
+      "kind": "Material",
+      "isType": true,
+      "default": "Paint - Charcoal",
+      "group": "Materials"
+    }
+  ],
+  "types": {
+    "60\" x 30\"": {},
+    "48\" x 24\"": {
+      "Width": "48\"",
+      "Depth": "24\"",
+      "Pedestal": "false"
+    }
+  },
+  "parts": [
+    {
+      "name": "Top",
+      "shape": "box",
+      "material": "=Top Material",
+      "x": "-Width/2",
+      "y": "-Depth/2",
+      "z": "Height - 1\"",
+      "sx": "Width",
+      "sy": "Depth",
+      "sz": "1\"",
+      "cut": true
+    },
+    {
+      "name": "Side",
+      "shape": "box",
+      "material": "=Base Material",
+      "x": "-Width/2",
+      "y": "-Depth/2",
+      "z": "0",
+      "sx": "1\"",
+      "sy": "Depth",
+      "sz": "Height - 1\"",
+      "cut": true
+    },
+    {
+      "name": "Side",
+      "shape": "box",
+      "material": "=Base Material",
+      "x": "Width/2 - 1\"",
+      "y": "-Depth/2",
+      "z": "0",
+      "sx": "1\"",
+      "sy": "Depth",
+      "sz": "Height - 1\"",
+      "cut": true
+    },
+    {
+      "name": "Modesty Panel",
+      "shape": "box",
+      "material": "=Base Material",
+      "x": "-Width/2 + 1\"",
+      "y": "Depth/2 - 1\"",
+      "z": "12\"",
+      "sx": "Width - 2\"",
+      "sy": "3/4\"",
+      "sz": "Height - 13\"",
+      "cut": true
+    },
+    {
+      "name": "Pedestal",
+      "shape": "box",
+      "material": "=Base Material",
+      "x": "Width/2 - 16\"",
+      "y": "-Depth/2",
+      "z": "0",
+      "sx": "15\"",
+      "sy": "Depth - 1\"",
+      "sz": "Height - 1\"",
+      "visible": "Pedestal"
+    },
+    {
+      "name": "Drawer Front",
+      "shape": "box",
+      "material": "=Top Material",
+      "x": "Width/2 - 15 3/4\"",
+      "y": "-Depth/2 - 3/4\"",
+      "z": "1\" + i*(Height - 2\")/Drawers",
+      "sx": "14 1/2\"",
+      "sy": "3/4\"",
+      "sz": "(Height - 2\")/Drawers - 1/4\"",
+      "repeat": "if(Pedestal, Drawers, 0)"
+    }
+  ],
+  "version": 1,
+  "source": "Architecture 4D standard library",
+  "status": "Approved"
+}
